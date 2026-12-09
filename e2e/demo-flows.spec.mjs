@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { ACCOUNTS, api, ok, tokenFor, signIn, signOut, createTender, confirmationTokenFor } from './helpers.mjs';
+import { ACCOUNTS, api, ok, tokenFor, signIn, signOut, createTender, confirmationTokenFor, shownNumber } from './helpers.mjs';
 
 // The two stories a demo of this product tells, each driven through the
 // screens a person actually uses.
@@ -253,6 +253,8 @@ test.describe('demo flows, through the UI', () => {
     // the goods receipt they can act on has arrived.
     await page.goto('/pos');
     await page.getByRole('tab', { name: /Delivery receipts/ }).click();
-    await expect(page.getByText(grn.id).first()).toBeVisible({ timeout: 30_000 });
+    // By SAP's material document number, which is what the receipt is called
+    // once SAP has confirmed it — not the portal's own GRN- reference.
+    await expect(page.getByText(shownNumber(grn, grn.sapMigoDoc)).first()).toBeVisible({ timeout: 30_000 });
   });
 });
