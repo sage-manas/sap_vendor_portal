@@ -5,7 +5,7 @@ const { toNumber: toQty } = require('../../utils/quantity');
 const { EVENTS } = require('../../utils/socketEmitter');
 const { notifyVendor } = require('../notify');
 const { markSynced } = require('../syncState');
-const { ASN_STATUS, ASN_OPEN } = require('../../config/statuses');
+const { ASN_STATUS, ASN_OPEN, SAP_SYNC_STATE } = require('../../config/statuses');
 
 const isUniqueViolation = (err) =>
   err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002';
@@ -168,7 +168,12 @@ module.exports = async ({ job, adapter }) => {
           await markSynced('awaitGoodsReceipt', { asnId: asn.id }, receipt.sapMigoDoc);
         }
 
-        notifyVendor(job.clientId, asn.vendorId, EVENTS.GRN_RECEIVED, result.grn);
+        // With the order's SAP number, which is what the supplier's toast
+        // names — only once SAP has confirmed the order (utils/poNumbers.js).
+        notifyVendor(job.clientId, asn.vendorId, EVENTS.GRN_RECEIVED, {
+          ...result.grn,
+          sapPoNumber: po.sapSyncState === SAP_SYNC_STATE.SYNCED ? po.sapPoNumber : null,
+        });
 
         return result.grn;
       },

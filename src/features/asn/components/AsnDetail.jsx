@@ -9,6 +9,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import { displayDate } from '@/lib/displayDate';
 import CancelShipmentDialog from './CancelShipmentDialog';
 import { ASN_STATUS_TONE } from './AsnDashboard';
+import { poNumberOf } from '@/lib/docNumbers';
 
 // ASN design screen V6: one shipment notice and how far it has got.
 //
@@ -45,7 +46,7 @@ export default function AsnDetail({ asn, asnId, cancelShipment, onChange, onPrin
   ];
 
   const lineColumns = [
-    { key: 'poId', header: 'Order', mono: true, primary: true, render: (item) => item.poId || asn.poId },
+    { key: 'poId', header: 'Order', mono: true, primary: true, render: (item) => poNumberOf(item.poId ? item : asn) },
     { key: 'line', header: 'Line', mono: true },
     { key: 'description', header: 'Item', wrap: true, render: (item) => item.description || item.materialCode },
     { key: 'shipped', header: 'Shipped', align: 'right', render: (item) => <span className="mono">{item.shippedQuantity}</span> },
@@ -119,7 +120,7 @@ export default function AsnDetail({ asn, asnId, cancelShipment, onChange, onPrin
           columns={lineColumns}
           rows={(asn.items || []).map((item) => ({ ...item, key: `${item.poId || asn.poId}:${item.line}` }))}
           getRowId={(item) => item.key}
-          rowLabel={(item) => `${item.poId || asn.poId} line ${item.line}`}
+          rowLabel={(item) => `${poNumberOf(item.poId ? item : asn)} line ${item.line}`}
         />
       </section>
 

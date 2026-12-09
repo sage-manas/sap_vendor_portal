@@ -98,6 +98,11 @@ export const poService = {
     return apiClient.get('/pos/sap-status').catch(() => null);
   },
 
+  /** Everything SAP reports about one order, read live (zpo_grn/Detail). Keyed by portal id or SAP number. */
+  async getSapDetail(poId) {
+    return apiClient.get(`/pos/${encodeURIComponent(poId)}/sap-detail`);
+  },
+
   // --- Invoicing plans (FPLA/FPLT) -----------------------------------------
   //
   // Reading a plan is part of reading the order, so every signed-in principal

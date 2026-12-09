@@ -19,6 +19,7 @@ import { CheckCircle2, ChevronRight, Download, RefreshCw, X } from 'lucide-react
 import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
+import { poNumber, poNumberOf, rfqNumber, grnNumber } from '@/lib/docNumbers';
 
 // Amounts arrive as Decimal strings from the API (utils/money.js on the server).
 const money = (value) => Number(value) || 0;
@@ -171,7 +172,7 @@ export default function DashboardView({ state, setActiveTab }) {
   if (figures?.toAcknowledge > 0) {
     alerts.push({
       type: 'acknowledge',
-      title: `${plural(figures.toAcknowledge, 'purchase order')} awaiting acknowledgement (${listIds(toAcknowledgeRows, po => po.id, figures.toAcknowledge)})`,
+      title: `${plural(figures.toAcknowledge, 'purchase order')} awaiting acknowledgement (${listIds(toAcknowledgeRows, poNumber, figures.toAcknowledge)})`,
       desc: 'Confirm you accept the order so the buyer knows it is in hand.',
       actionText: 'Acknowledge',
       tab: 'pos',
@@ -180,7 +181,7 @@ export default function DashboardView({ state, setActiveTab }) {
   if (figures?.toInvoice > 0) {
     alerts.push({
       type: 'invoice',
-      title: `${plural(figures.toInvoice, 'goods receipt')} awaiting invoice (${listIds(pendingInvoiceRows, g => g.id, figures.toInvoice)})`,
+      title: `${plural(figures.toInvoice, 'goods receipt')} awaiting invoice (${listIds(pendingInvoiceRows, grnNumber, figures.toInvoice)})`,
       desc: 'Submit your invoice against these goods receipts so payment can be processed.',
       actionText: 'Submit invoice',
       tab: 'pos',
@@ -189,7 +190,7 @@ export default function DashboardView({ state, setActiveTab }) {
   if (figures?.toShip > 0) {
     alerts.push({
       type: 'ship',
-      title: `${plural(figures.toShip, 'acknowledged order')} ready to ship (${listIds(toShipRows, po => po.id, figures.toShip)})`,
+      title: `${plural(figures.toShip, 'acknowledged order')} ready to ship (${listIds(toShipRows, poNumber, figures.toShip)})`,
       desc: 'Send the shipment notice when goods leave your dock, so the goods receipt can be matched.',
       actionText: 'Send shipment',
       tab: 'pos',
@@ -198,7 +199,7 @@ export default function DashboardView({ state, setActiveTab }) {
   if (figures?.openRfqs > 0) {
     alerts.push({
       type: 'rfq',
-      title: `${plural(figures.openRfqs, 'RFQ')} open for your quotation (${listIds(openRfqRows, rfq => rfq.id, figures.openRfqs)})`,
+      title: `${plural(figures.openRfqs, 'RFQ')} open for your quotation (${listIds(openRfqRows, rfqNumber, figures.openRfqs)})`,
       desc: `${openRfqRows[0]?.description || 'Request for quotation'}${figures.openRfqs > 1 ? ` and ${figures.openRfqs - 1} more` : ''}.`,
       actionText: 'Submit quotation',
       tab: 'rfqs',
@@ -212,7 +213,6 @@ export default function DashboardView({ state, setActiveTab }) {
 
     let successCount = 0;
     let failCount = 0;
-    let portalOnlyCount = 0;
 
     if (action === 'Acknowledge') {
       for (const id of selectedItemIds) {
@@ -222,16 +222,12 @@ export default function DashboardView({ state, setActiveTab }) {
           continue;
         }
         const result = await portal.poHook.acknowledgePO(id);
-        if (result?.success) {
-          successCount++;
-          if (!result.sapWritten) portalOnlyCount++;
-        } else failCount++;
+        if (result?.success) successCount++;
+        else failCount++;
       }
       portal.addToast(
-        failCount === 0 && portalOnlyCount === 0 ? 'success' : (successCount === 0 ? 'error' : 'info'),
+        failCount === 0 ? 'success' : (successCount === 0 ? 'error' : 'info'),
         `Acknowledged ${successCount} of ${selectedItemIds.length} selected purchase order(s)${failCount ? ` — ${failCount} could not be acknowledged` : ''}.`
-          // Issue #351: an acknowledgement SAP did not receive is not announced as one it did.
-          + (portalOnlyCount ? ` ${portalOnlyCount === successCount ? 'They were' : `${portalOnlyCount} were`} recorded in the portal only; your buyer's SAP system was not updated.` : '')
       );
     } else if (action === 'Download') {
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -279,7 +275,7 @@ export default function DashboardView({ state, setActiveTab }) {
     setSelectedItemIds((prev) => [...prev.filter((id) => !keys.has(id)), ...next]);
 
   const orderColumns = [
-    { key: 'id', header: 'Order', mono: true, primary: true },
+    { key: 'id', header: 'Order', primary: true, render: (row) => <span className="mono">{poNumber(row)}</span> },
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
@@ -288,7 +284,7 @@ export default function DashboardView({ state, setActiveTab }) {
 
   const invoiceColumns = [
     { key: 'no', header: 'Invoice', primary: true, render: (row) => <span className="mono">{invoiceKey(row)}</span> },
-    { key: 'poId', header: 'Order', mono: true },
+    { key: 'poId', header: 'Order', render: (row) => <span className="mono">{poNumberOf(row, pos)}</span> },
     { key: 'date', header: 'Date', render: (row) => displayDate(row.invoiceDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(row.totalAmount)}</span> },
     { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status} variant={invoiceStatusVariant(row.status)} /> },
@@ -489,7 +485,7 @@ export default function DashboardView({ state, setActiveTab }) {
                 selected={selectedItemIds.filter((id) => poIds.has(id))}
                 onSelectedChange={setSelectionWithin(poIds)}
                 onRowClick={(row) => setDrawerContent({ type: 'PO', data: row })}
-                rowLabel={(row) => row.id}
+                rowLabel={poNumber}
                 empty={(
                   <span>
                     No purchase orders have been issued to your company yet.{' '}
@@ -593,7 +589,7 @@ export default function DashboardView({ state, setActiveTab }) {
             <DocumentHero
               status={drawerContent.data.status}
               statusVariant={drawerContent.type === 'PO' ? poStatusVariant(drawerContent.data.status) : invoiceStatusVariant(drawerContent.data.status)}
-              id={drawerContent.type === 'PO' ? drawerContent.data.id : (drawerContent.data.invoiceNumber || drawerContent.data.no)}
+              id={drawerContent.type === 'PO' ? poNumber(drawerContent.data) : (drawerContent.data.invoiceNumber || drawerContent.data.no)}
               age={displayDate(drawerContent.type === 'PO' ? drawerContent.data.createdDate : drawerContent.data.invoiceDate)}
               amount={formatMoney(drawerContent.type === 'PO' ? poTotal(drawerContent.data) : drawerContent.data.totalAmount)}
               amountLabel={`Total value · ${drawerContent.data.items?.length ?? 0} ${(drawerContent.data.items?.length ?? 0) === 1 ? 'line' : 'lines'}`}

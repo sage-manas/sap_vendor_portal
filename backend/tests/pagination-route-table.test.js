@@ -34,6 +34,8 @@ const NOT_A_LIST = new Set([
   'GET /users/roles', 'GET /users/:id',
   'GET /rfqs/:id', 'GET /rfqs/:id/evaluate', 'GET /rfqs/:id/export',
   'GET /pos/:id', 'GET /pos/:id/invoice-plan', 'GET /pos/:id/asn',
+  // One order's detail, read live from SAP: its lines, not a collection.
+  'GET /pos/:id/sap-detail',
   // A supplier's own shipment drafts: capped at MAX_DRAFTS_PER_SUPPLIER (50)
   // when created, so the list is bounded without a page.
   'GET /asn-drafts', 'GET /asn-drafts/:pk',

@@ -1,45 +1,47 @@
-// Issue #351. With no config.fields.poAcknowledgeField the s4_odata driver
-// writes nothing to SAP — the standard OData PATCH has nowhere to go — but it
-// still returned a log, so the tenant's SAP log showed
-// "RFC_PO_ACKNOWLEDGE · SUCCESS" for a call that was never made (seen live:
-// CLT-0003, PO-2026-0008). The log is the record of what SAP was told.
+// Acknowledging an order is a portal-only record: the supplier is telling the
+// buying team, in the portal, and SAP is told nothing. It used to PATCH an
+// extension field on the SAP order when a connection named one, and the
+// simulator logged an RFC_PO_ACKNOWLEDGE call every time (issue #351 is the
+// history of that log claiming calls that were never made).
+//
+// The simulator is the connection under test because it logs every call it is
+// handed: no SapLog row here means the adapter was never asked.
+const request = require('supertest');
+const buildTestApp = require('./testApp');
+const { registerVendor, gstinFor } = require('./helpers');
 const { prisma } = require('../db/prisma');
 const { runWithTenant } = require('../utils/tenantContext');
-const { buildTransientAdapter } = require('../sap');
-const { seedClient } = require('./helpers');
 
-const PO = { id: 'PO-ACK-1', vendorId: 'vendor_ack', sapPoNumber: '4500022854', acknowledgedAt: new Date() };
+const app = buildTestApp();
 
-beforeEach(() => seedClient());
-afterEach(() => { delete global.fetch; });
+// Orders reach the portal from SAP's ledger via the sweep; there is no API
+// that creates one, so the order is seeded.
+const seedPO = (vendorId) => runWithTenant('CLT-0001', () => prisma.purchaseOrder.create({
+  data: {
+    id: 'PO-ACK-1',
+    sapPoNumber: '4500022854',
+    vendorId,
+    buyerName: 'Test Buyer',
+    status: 'Open',
+    createdDate: new Date('2026-09-25'),
+    items: { create: [{ clientId: 'CLT-0001', line: 10, materialCode: 'MAT-0001', description: 'Steel pipe', quantity: 5, grnQuantity: 0, unitPrice: 10000, netValue: 50000 }] },
+  },
+}));
 
-describe('poAcknowledge on an SAP connection with nowhere to record it', () => {
-  const adapter = () => buildTransientAdapter({
-    clientId: 'CLT-0001',
-    driver: 's4_odata',
-    config: { baseUrl: 'http://sandbox', sapClient: '800', companyCode: 'SSDN' },
-    secrets: {},
-  });
+describe('PUT /api/pos/:id/acknowledge', () => {
+  it('records the acknowledgement in the portal and tells SAP nothing', async () => {
+    const { token, vendor } = await registerVendor(app, { vendorId: 'vendor_ack_1', email: 'vendor-ack-1@example.com', gstin: gstinFor('27AAAAA0021A1Z') }, { onboarded: true });
+    await seedPO(vendor.vendorId);
 
-  it('says SAP was not written to, sends nothing, and logs no SAP call', async () => {
-    global.fetch = jest.fn();
+    const res = await request(app).put('/api/pos/PO-ACK-1/acknowledge').set('Authorization', `Bearer ${token}`);
 
-    const result = await runWithTenant('CLT-0001', () => adapter().poAcknowledge({ po: PO }));
+    expect(res.status).toBe(200);
+    expect(res.body.po.status).toBe('Acknowledged');
+    expect(res.body.message).toBe('Purchase Order acknowledged successfully');
+    // No "was SAP updated?" flag: the answer is always no, so there is nothing to report.
+    expect(res.body).not.toHaveProperty('sapWritten');
 
-    expect(result.sapWritten).toBe(false);
-    expect(global.fetch).not.toHaveBeenCalled();
-    const logs = await runWithTenant('CLT-0001', () => prisma.sapLog.findMany({ where: { documentRef: PO.id } }));
+    const logs = await runWithTenant('CLT-0001', () => prisma.sapLog.findMany({}));
     expect(logs).toHaveLength(0);
-  });
-});
-
-describe('poAcknowledge on the simulator', () => {
-  it('still records the acknowledgement it simulates', async () => {
-    const result = await runWithTenant('CLT-0001', () => buildTransientAdapter({ clientId: 'CLT-0001', driver: 'mock', config: {}, secrets: {} })
-      .poAcknowledge({ po: PO }));
-
-    expect(result.sapWritten).toBe(true);
-    const logs = await runWithTenant('CLT-0001', () => prisma.sapLog.findMany({ where: { documentRef: PO.id } }));
-    expect(logs).toHaveLength(1);
   });
 });

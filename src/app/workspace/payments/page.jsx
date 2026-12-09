@@ -9,6 +9,7 @@ import {
 import { useListQuery } from '@/components/console/useListQuery';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatMoney } from '@/lib/money';
+import { paymentNumber } from '@/lib/docNumbers';
 
 // Every settlement made against this workspace's invoices, across every
 // supplier, plus the TDS deducted along the way — the finance (and
@@ -66,7 +67,8 @@ export default function WorkspacePaymentsPage() {
           ) : (
             <Table
               columns={[
-                { key: 'id', header: 'Payment', render: (row) => <span className="mono">{row.id}</span> },
+                // SAP's clearing document (F110), once the payment run has posted.
+                { key: 'id', header: 'Payment', render: (row) => <span className="mono">{paymentNumber(row)}</span> },
                 { key: 'vendorId', header: 'Supplier' },
                 { key: 'invoiceRefs', header: 'Invoice', render: (row) => <span className="mono">{paymentInvoiceLabel(row) || '—'}</span> },
                 { key: 'grossAmount', header: 'Gross', align: 'right', render: (row) => <span className="mono">{formatMoney(row.grossAmount)}</span> },

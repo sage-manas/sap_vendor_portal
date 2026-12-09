@@ -13,6 +13,7 @@ import { initSocket, closeSocket } from '@/lib/socket';
 import { isPlatformPath, isAuthPath } from '@/lib/planes';
 import { useWhoami, forgetWhoami } from '@/lib/whoami';
 import { forgetStoredWorkspace } from '@/lib/workspace-slug';
+import { poNumberOf } from '@/lib/docNumbers';
 
 // Where an account on a provisioned temporary password is sent until it is
 // replaced. Not an auth path — it needs a session — so the redirect below has to
@@ -180,7 +181,7 @@ export function PortalProvider({ children }) {
       poHook.refreshPOs();
       poHook.refreshASNs();
       dashboardHook.refreshSummary();
-      addToast('success', `Delivery confirmed for order ${grn.poId}. Your buyer has accepted the goods.`);
+      addToast('success', `Delivery confirmed for order ${poNumberOf(grn)}. Your buyer has accepted the goods.`);
     });
 
     socket.on('payment:cleared', (pmt) => {

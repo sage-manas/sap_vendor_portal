@@ -7,6 +7,7 @@ const {
   cancelASN,
   getASNForPO,
   getSapPoStatus,
+  getSapPoDetail,
   createAssetPo,
   getInvoicePlan,
   configureInvoicePlan,
@@ -37,6 +38,7 @@ router.get('/sap-status', requirePermission(PERMISSIONS.PO_READ), getSapPoStatus
 // reason as 'sap-status' above.
 router.post('/asset', requirePermission(PERMISSIONS.PO_MANAGE), validate(assetPoSchema), createAssetPo);
 router.get('/:id', requirePermission(PERMISSIONS.PO_READ), getPOById);
+router.get('/:id/sap-detail', requirePermission(PERMISSIONS.PO_READ), getSapPoDetail);
 
 // Invoicing plans (FPLA/FPLT). Reading one is part of reading the order — a
 // supplier has to see what they are allowed to bill. Configuring one is the

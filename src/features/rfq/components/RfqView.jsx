@@ -23,6 +23,7 @@ import FieldCard from '@/components/ui/FieldCard';
 import { displayDate } from '@/lib/displayDate';
 import { rfqStatusVariant } from '@/lib/statusColors';
 import { mergeSapDocuments, countByType, commonPurchasingOrg, DOCUMENT_TYPE } from '@/lib/sapDocuments';
+import { rfqNumber, poNumberById } from '@/lib/docNumbers';
 import { rfqService } from '../services/rfqService';
 
 // Dates here read the same as everywhere else in the app, in the reader's own
@@ -335,7 +336,7 @@ export default function RfqView({
 
   const quotedCount = quotedRfqs.length;
   const matchesSearch = (r) =>
-    r.id.toLowerCase().includes(listSearch.toLowerCase()) || r.description.toLowerCase().includes(listSearch.toLowerCase());
+    [r.sapDocNumber, r.id].some((n) => String(n || '').toLowerCase().includes(listSearch.toLowerCase())) || r.description.toLowerCase().includes(listSearch.toLowerCase());
   const scopedRfqs = listScope === 'quoted' ? quotedRfqs : listScope === 'all' ? state.rfqs : openRfqs;
   const listedRfqs = scopedRfqs.filter(matchesSearch);
   const activeRfq = scopedRfqs.find(r => r.id === selectedRfqId) || scopedRfqs[0];
@@ -464,7 +465,7 @@ export default function RfqView({
                           : 'hover:bg-subtle'}`}
                       >
                         <span className="flex items-center justify-between gap-2">
-                          <span className="mono text-sm text-fg">{rfq.id}</span>
+                          <span className="mono text-sm text-fg">{rfqNumber(rfq)}</span>
                           <StatusBadge label={rfq.status} variant={rfqStatusVariant(rfq.status)} />
                         </span>
                         <span className="mt-1 block truncate text-sm text-fg" title={rfq.description}>{rfq.description}</span>
@@ -490,7 +491,7 @@ export default function RfqView({
               <header className="flex flex-wrap items-start justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="text-lg font-semibold text-fg">
-                    <span className="mono">{activeRfq.id}</span> · {activeRfq.description}
+                    <span className="mono">{rfqNumber(activeRfq)}</span> · {activeRfq.description}
                   </h2>
                   <p className="mt-1 text-sm text-fg-muted">
                     Raised {formatDate(activeRfq.createdDate)}
@@ -574,7 +575,7 @@ export default function RfqView({
                       // A linked purchase order is the only thing that makes
                       // "Order raised" true; an award on its own does not.
                       note: awardedToMe
-                        ? (hasLinkedPo ? `Order raised: ${activeRfq.convertedPoId}` : 'Order pending')
+                        ? (hasLinkedPo ? `Order raised: ${poNumberById(activeRfq.convertedPoId, state.pos)}` : 'Order pending')
                         : isAwarded
                           ? (ownActiveBid ? 'This request is now closed' : 'You did not quote on this request')
                           : 'Awaiting your buyer’s decision',
@@ -870,7 +871,7 @@ export default function RfqView({
                       <option value="">Choose a request…</option>
                       {state.rfqs.map(r => (
                         <option key={r.id} value={r.id}>
-                          {r.id} - {r.description} ({r.status})
+                          {rfqNumber(r)} - {r.description} ({r.status})
                         </option>
                       ))}
                     </select>
@@ -1108,7 +1109,7 @@ export default function RfqView({
                       <option value="">Choose an RFQ…</option>
                       {candidates.map((r) => (
                         <option key={r.id} value={r.id}>
-                          {r.id} - {r.description}
+                          {rfqNumber(r)} - {r.description}
                         </option>
                       ))}
                     </select>

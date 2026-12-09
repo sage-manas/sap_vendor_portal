@@ -114,7 +114,6 @@ const FIXTURES = {
   vendorVerifyKyc: { vendor, result: { gstinValid: true, panValid: true } },
   vendorReject: { vendor, reason: 'Conformance test rejection' },
 
-  poAcknowledge: { po },
 
   // poAssetCreate has NO fixture, deliberately. It is the one contract method
   // that creates a document in SAP, and a conformance run is something an
@@ -132,6 +131,7 @@ const FIXTURES = {
 
   poInvoicePlanDisplay: { po },
   poInvoicePlanNumbers: { po },
+  poDetailDisplay: { po },
   poInvoicePlanUpdate: { po, item: po.items[0], plan: invoicePlan },
 
   awaitGoodsReceipt: { asn, po, vendorId: 'vendor_conformance' },

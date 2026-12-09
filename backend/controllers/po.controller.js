@@ -9,8 +9,9 @@ const { nextSequentialId } = require('../utils/nextSequentialId');
 const { lineNetValue } = require('../utils/lineValue');
 const { TtlCache } = require('../utils/ttlCache');
 
-const { requireVendorScope, withVendorScope, scopedWhere } = require('../utils/requestScope');
+const { requireVendorScope, withVendorScope, scopedWhere, isSupplier } = require('../utils/requestScope');
 const { withVendorNames } = require('../utils/vendorNames');
+const { withPoNumbers } = require('../utils/poNumbers');
 const { listWhere } = require('../utils/listFilters');
 const {
   buildPlan,
@@ -197,7 +198,54 @@ const getPOById = asyncHandler(async (req, res, next) => {
   res.json(withQuantities);
 });
 
-// @desc    Acknowledge PO
+// @desc    Everything SAP reports about one order, read live from
+//          zpo_grn/Detail: parties, addresses, GSTINs, dates, and per line the
+//          plant, storage location, tax, received/invoiced quantities and GRNs.
+//          `:id` is the portal id or SAP's order number — an order SAP raised
+//          that the sweep has not recorded yet has only the latter.
+// @route   GET /api/pos/:id/sap-detail
+// @access  po:read
+const getSapPoDetail = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  const po = await prisma.purchaseOrder.findFirst({
+    where: scopedWhere(req, { OR: [{ id }, { sapPoNumber: id }] }),
+    include: PO_INCLUDE,
+  });
+
+  // A supplier's SAP vendor code is what proves an order is theirs when the
+  // portal has no row to scope by, and what catches a row SAP says belongs to
+  // someone else when it does (issue #315).
+  const vendorId = po?.vendorId || (isSupplier(req) ? req.scopeVendorId : null);
+  const vendor = vendorId ? await prisma.vendor.findFirst({ where: { vendorId } }) : null;
+
+  if (!po && !(isSupplier(req) && vendor?.sapVendorCode && /^\d{10}$/.test(id))) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+
+  const formatted = po ? formatPo(po) : { id, sapPoNumber: id, items: [] };
+  if (!formatted.sapPoNumber) {
+    // Awarded in the portal, not yet numbered by SAP: nothing to ask about.
+    return res.json({ order: null });
+  }
+
+  const sap = await getSapAdapterForClient(req.clientId);
+  const { order = null, source } = await sap.poDetailDisplay({ po: formatted });
+
+  const sapVendorCode = vendor?.sapVendorCode ? String(vendor.sapVendorCode) : null;
+  if (order?.vendor?.code && sapVendorCode && order.vendor.code !== sapVendorCode) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+  if (!po && !order) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+
+  res.json({ order, source });
+});
+
+// @desc    Acknowledge PO — a portal-only record. The supplier is telling the
+//          buying team, here; nothing is written to SAP and no SAP call is
+//          logged. (It used to PATCH an extension field on the SAP order when
+//          one was configured.)
 // @route   PUT /api/pos/:id/acknowledge
 // @access  Public
 const acknowledgePO = asyncHandler(async (req, res, next) => {
@@ -213,21 +261,8 @@ const acknowledgePO = asyncHandler(async (req, res, next) => {
   await prisma.purchaseOrder.update({ where: { pk: po.pk }, data: { acknowledgedAt: new Date() } });
   const updated = await syncPoStatus(prisma, po.pk);
 
-  const sap = await getSapAdapterForClient(req.clientId);
-  const { transaction, sapWritten } = await sap.poAcknowledge({ po: formatPo(updated) });
-
-  // Announced only when SAP was actually written to (issue #351) — the driver
-  // logs nothing otherwise, so the live feed must not claim a call either.
-  if (sapWritten) {
-    const io = req.app.get('io');
-    emitToVendor(io, req.clientId, updated.vendorId, EVENTS.LOG_NEW, { type: transaction.type, name: transaction.code });
-  }
-
   res.json({
-    message: sapWritten
-      ? 'Purchase Order acknowledged successfully'
-      : "Purchase Order acknowledged in the portal. Your buyer's SAP system was not updated.",
-    sapWritten: Boolean(sapWritten),
+    message: 'Purchase Order acknowledged successfully',
     po: formatPo(updated),
   });
 });
@@ -951,7 +986,7 @@ const getASNForPO = asyncHandler(async (req, res, next) => {
   // Every shipment with a line on this order, including one shared with
   // the supplier's other orders.
   const asns = await prisma.aSN.findMany({ where: { items: { some: { poId: req.params.id } } }, include: ASN_INCLUDE, orderBy: { createdAt: 'desc' } });
-  res.json(asns.map(formatAsn));
+  res.json(await withPoNumbers(asns.map(formatAsn)));
 });
 
 // @desc    Get all ASNs for current vendor
@@ -990,7 +1025,8 @@ const getASNs = asyncHandler(async (req, res, next) => {
   ]);
 
   res.json({
-    asns: asns.map(formatAsn),
+    // Each shipment's orders by SAP's number (utils/poNumbers.js).
+    asns: await withPoNumbers(asns.map(formatAsn)),
     pagination: {
       total,
       page,
@@ -1609,6 +1645,7 @@ module.exports = {
   getASNForPO,
   getASNs,
   getSapPoStatus,
+  getSapPoDetail,
   createAssetPo,
   getInvoicePlan,
   configureInvoicePlan,

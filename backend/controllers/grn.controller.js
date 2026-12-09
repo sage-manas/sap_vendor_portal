@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { withVendorScope, scopedWhere } = require('../utils/requestScope');
 const { toNumber } = require('../utils/quantity');
+const { withPoNumbers, withPoNumber } = require('../utils/poNumbers');
 
 // receivedQuantity/acceptedQuantity/rejectedQuantity are Decimal-typed
 // columns (issue #65) — converted here, since this is the one place every
@@ -56,7 +57,8 @@ const getGRNs = asyncHandler(async (req, res, next) => {
   ]);
 
   res.json({
-    grns: grns.map(withVirtuals),
+    // The order each receipt is against, by SAP's number (utils/poNumbers.js).
+    grns: await withPoNumbers(grns.map(withVirtuals)),
     pagination: {
       total,
       page: Number(page),
@@ -74,7 +76,7 @@ const getGRNById = asyncHandler(async (req, res, next) => {
   if (!grn) {
     return next(ApiError.notFound('Delivery receipt not found'));
   }
-  res.json(withVirtuals(grn));
+  res.json(await withPoNumber(withVirtuals(grn)));
 });
 
 module.exports = {

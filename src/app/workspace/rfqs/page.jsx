@@ -6,6 +6,7 @@ import {
   PageHeader, Notice, Status, Table, Loading, ListFilters, useResource, formatDateOnly,
 } from '@/components/console/primitives';
 import { useListQuery } from '@/components/console/useListQuery';
+import { rfqNumber } from '@/lib/docNumbers';
 
 // Every RFQ this workspace's suppliers hold, across every supplier — the
 // buyer's (and client_admin's) tenant-wide sourcing monitor. GET /api/rfqs
@@ -49,7 +50,8 @@ export default function WorkspaceRfqsPage() {
       ) : (
         <Table
           columns={[
-            { key: 'id', header: 'RFQ', render: (row) => <span className="mono">{row.id}</span> },
+            // SAP's quotation number (ME41) — every RFQ here was discovered from SAP.
+            { key: 'id', header: 'RFQ', render: (row) => <span className="mono">{rfqNumber(row)}</span> },
             { key: 'description', header: 'Description', mono: false },
             {
               key: 'invited',

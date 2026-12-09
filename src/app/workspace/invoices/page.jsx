@@ -8,6 +8,7 @@ import {
 } from '@/components/console/primitives';
 import { useListQuery } from '@/components/console/useListQuery';
 import { formatMoney } from '@/lib/money';
+import { poNumberOf } from '@/lib/docNumbers';
 
 // Every invoice submitted against this workspace's purchase orders, across
 // every supplier — the finance (and client_admin) tenant-wide view. GET
@@ -77,7 +78,7 @@ export default function WorkspaceInvoicesPage() {
                 </span>
               ) : <span className="mono">{row.vendorId}</span>),
             },
-            { key: 'poId', header: 'Order', render: (row) => <span className="mono">{row.poId}</span> },
+            { key: 'poId', header: 'Order', render: (row) => <span className="mono">{poNumberOf(row)}</span> },
             { key: 'totalAmount', header: 'Amount', align: 'right', render: (row) => <span className="mono">{formatMoney(row.totalAmount, row.currency)}</span> },
             { key: 'status', header: 'Status', render: (row) => <Status value={row.status} /> },
             { key: 'invoiceDate', header: 'Invoiced', render: (row) => <span className="whitespace-nowrap">{formatDate(row.invoiceDate)}</span> },

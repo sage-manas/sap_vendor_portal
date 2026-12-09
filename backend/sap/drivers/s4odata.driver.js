@@ -274,6 +274,95 @@ const sapDayToIso = (value) => {
   return match ? `${match[1]}-${match[2]}-${match[3]}` : null;
 };
 
+// One PO_LINE_ITEMS row of the PO/GRN family (zpo_grn_vendor/Detail and its
+// single-order sibling zpo_grn/Detail share the line shape), as the portal
+// reads it. Shared so the two reads cannot drift apart.
+const mapPoGrnItem = (item) => {
+  // RECEIVED_QUANTITY is not trustworthy on this endpoint — confirmed
+  // live, it echoes ORDERED_QUANTITY on every line, GRN[] empty or
+  // not (an ABAP bug; see docs/abap-requests). GR_EXPECTED
+  // corroborates: "Closed" iff GRN[] is non-empty, "Open" iff it
+  // isn't. So receipt quantity is summed from GRN[] itself below,
+  // the one field on this payload that actually reports what was
+  // received, rather than taken from this header-ish line field.
+  const grns = (item.GRN || []).filter(isGoodsReceipt).map((gr) => ({
+    grNumber: gr.GR_NUMBER,
+    // A GR document covers several PO lines, so GR_NUMBER repeats
+    // across items (159 of 410 rows in the sandbox). The item
+    // number is what makes a receipt row unique.
+    grItemNumber: gr.GR_ITEM_NUMBER,
+    grDate: sapDayToIso(gr.GR_DATE),
+    // MJAHR (the material document's fiscal year — GR_NUMBER
+    // alone is not unique once SAP recycles a number range) is
+    // nowhere in this payload; see awaitGoodsReceipt below for
+    // where the year this becomes actually comes from.
+    grYear: grFiscalYear(gr),
+    quantity: Number(gr.GR_QUANTITY),
+    uom: gr.UOM,
+    unitPrice: Number(gr.UNIT_PRICE),
+    netAmount: Number(gr.NET_AMOUNT),
+    location: gr.LOCATION || null,
+    // MSEG-VBELN_IM: the inbound delivery this receipt was posted
+    // against. Requested of ABAP alongside the delivery endpoints
+    // (docs/abap-requests/inbound-delivery.md) and absent until that
+    // ships — null then, and matching falls back to elimination.
+    inboundDelivery: String(gr.INB_DELIVERY || '').trim() || null,
+  }));
+
+  return {
+    itemNumber: item.ITEM_NUMBER,
+    materialCode: item.MATERIAL_CODE,
+    description: item.DESCRIPTION,
+    orderedQuantity: Number(item.ORDERED_QUANTITY),
+    receivedQuantity: grns.reduce((sum, gr) => sum + (gr.quantity || 0), 0),
+    invoicedQuantity: Number(item.INVOICED_QUANTITY),
+    // decodeFromSap('MEINS', ...) is a display decode (falls back to
+    // the raw SAP code rather than throwing on an unmapped unit) —
+    // this is a read, and failing a whole PO/GRN listing over one
+    // unfamiliar unit code would be worse than showing it verbatim.
+    // What it must never do is silently become a *different* real
+    // unit — see the fixed default a few lines below in
+    // awaitGoodsReceipt for the bug this replaced.
+    uom: decodeFromSap('MEINS', item.UOM),
+    unitPrice: Number(item.UNIT_PRICE),
+    netAmount: Number(item.NET_AMOUNT),
+    grossAmount: Number(item.GROSS_AMOUNT),
+    grStatus: item.GR_EXPECTED || null,
+    plant: item.PLANT,
+
+    // FPLA-FPLNR. Blank means the line has no invoicing plan, which is
+    // the ordinary case and not a missing field, so blank stays null
+    // rather than becoming "". Added to this endpoint alongside
+    // ACC_ASSIGNMNT_CAT (both were once only on the single-order
+    // sibling zpo_grn/Detail), which is what lets the sweep learn a
+    // plan SAP owns without a second call per order.
+    invoicePlanNumber: String(item.INV_PLANNO || '').trim() || null,
+
+    // EKPO-KNTTP: 'A' asset, 'D' service, 'K' cost centre, blank an
+    // ordinary material line. Added to this endpoint after
+    // ACC_ASSIGNMNT_CAT was already available on zpo_grn/Detail, so
+    // unlike INV_PLANNO above this one is real here — which is what
+    // lets the sweep classify an order from the ledger read alone,
+    // without a second call per order.
+    accountAssignmentCategory: String(item.ACC_ASSIGNMNT_CAT || '').trim().toUpperCase() || null,
+
+    grns,
+
+    // Service lines (TYPE ZSER) are confirmed by service entry sheet,
+    // not by a goods movement, so SAP returns them in the same GRN
+    // array with every receipt field blank and the SSES_* fields
+    // filled instead. Left in `grns` they render as empty receipts
+    // with no number, date or quantity, so they are split out here.
+    serviceEntries: (item.GRN || []).filter((gr) => !isGoodsReceipt(gr)).map((gr) => ({
+      entrySheetNumber: gr.SSES_NO,
+      fiscalYear: gr.SSES_YEAR,
+      netAmount: Number(gr.SNET_AMOUNT || gr.NET_AMOUNT),
+      accountCategory: gr.SACC_CAT || null,
+      itemCategory: gr.SITEM_CAT || null,
+    })),
+  };
+};
+
 // The other direction, for the one write that sends dates: the portal stores
 // invoicing plan dates as Dates/ISO strings, SAP wants bare YYYYMMDD.
 const isoToSapDay = (value) => {
@@ -336,8 +425,6 @@ const bulkWriteFailure = (json, matches) => {
 };
 
 const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
-  const odata = createODataClient({ config });
-  const svc = services(config);
   // Polling cadence and timeout for awaitGoodsReceipt/awaitPaymentRun used to
   // live here (pollIntervalMs, goodsReceiptTimeoutMs, paymentRunTimeoutMs) —
   // moved to jobs/kinds.js's defaultIntervalMs/defaultMaxAttempts, since
@@ -572,91 +659,7 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     return {
       data: {
         orders: rows.filter(inScope).filter(isPurchaseOrder).map((po) => {
-          const items = (po.PO_LINE_ITEMS || []).map((item) => {
-            // RECEIVED_QUANTITY is not trustworthy on this endpoint — confirmed
-            // live, it echoes ORDERED_QUANTITY on every line, GRN[] empty or
-            // not (an ABAP bug; see docs/abap-requests). GR_EXPECTED
-            // corroborates: "Closed" iff GRN[] is non-empty, "Open" iff it
-            // isn't. So receipt quantity is summed from GRN[] itself below,
-            // the one field on this payload that actually reports what was
-            // received, rather than taken from this header-ish line field.
-            const grns = (item.GRN || []).filter(isGoodsReceipt).map((gr) => ({
-              grNumber: gr.GR_NUMBER,
-              // A GR document covers several PO lines, so GR_NUMBER repeats
-              // across items (159 of 410 rows in the sandbox). The item
-              // number is what makes a receipt row unique.
-              grItemNumber: gr.GR_ITEM_NUMBER,
-              grDate: sapDayToIso(gr.GR_DATE),
-              // MJAHR (the material document's fiscal year — GR_NUMBER
-              // alone is not unique once SAP recycles a number range) is
-              // nowhere in this payload; see awaitGoodsReceipt below for
-              // where the year this becomes actually comes from.
-              grYear: grFiscalYear(gr),
-              quantity: Number(gr.GR_QUANTITY),
-              uom: gr.UOM,
-              unitPrice: Number(gr.UNIT_PRICE),
-              netAmount: Number(gr.NET_AMOUNT),
-              location: gr.LOCATION || null,
-              // MSEG-VBELN_IM: the inbound delivery this receipt was posted
-              // against. Requested of ABAP alongside the delivery endpoints
-              // (docs/abap-requests/inbound-delivery.md) and absent until that
-              // ships — null then, and matching falls back to elimination.
-              inboundDelivery: String(gr.INB_DELIVERY || '').trim() || null,
-            }));
-
-            return {
-              itemNumber: item.ITEM_NUMBER,
-              materialCode: item.MATERIAL_CODE,
-              description: item.DESCRIPTION,
-              orderedQuantity: Number(item.ORDERED_QUANTITY),
-              receivedQuantity: grns.reduce((sum, gr) => sum + (gr.quantity || 0), 0),
-              invoicedQuantity: Number(item.INVOICED_QUANTITY),
-              // decodeFromSap('MEINS', ...) is a display decode (falls back to
-              // the raw SAP code rather than throwing on an unmapped unit) —
-              // this is a read, and failing a whole PO/GRN listing over one
-              // unfamiliar unit code would be worse than showing it verbatim.
-              // What it must never do is silently become a *different* real
-              // unit — see the fixed default a few lines below in
-              // awaitGoodsReceipt for the bug this replaced.
-              uom: decodeFromSap('MEINS', item.UOM),
-              unitPrice: Number(item.UNIT_PRICE),
-              netAmount: Number(item.NET_AMOUNT),
-              grossAmount: Number(item.GROSS_AMOUNT),
-              grStatus: item.GR_EXPECTED || null,
-              plant: item.PLANT,
-
-              // FPLA-FPLNR. Blank means the line has no invoicing plan, which is
-              // the ordinary case and not a missing field, so blank stays null
-              // rather than becoming "". Added to this endpoint alongside
-              // ACC_ASSIGNMNT_CAT (both were once only on the single-order
-              // sibling zpo_grn/Detail), which is what lets the sweep learn a
-              // plan SAP owns without a second call per order.
-              invoicePlanNumber: String(item.INV_PLANNO || '').trim() || null,
-
-              // EKPO-KNTTP: 'A' asset, 'D' service, 'K' cost centre, blank an
-              // ordinary material line. Added to this endpoint after
-              // ACC_ASSIGNMNT_CAT was already available on zpo_grn/Detail, so
-              // unlike INV_PLANNO above this one is real here — which is what
-              // lets the sweep classify an order from the ledger read alone,
-              // without a second call per order.
-              accountAssignmentCategory: String(item.ACC_ASSIGNMNT_CAT || '').trim().toUpperCase() || null,
-
-              grns,
-
-              // Service lines (TYPE ZSER) are confirmed by service entry sheet,
-              // not by a goods movement, so SAP returns them in the same GRN
-              // array with every receipt field blank and the SSES_* fields
-              // filled instead. Left in `grns` they render as empty receipts
-              // with no number, date or quantity, so they are split out here.
-              serviceEntries: (item.GRN || []).filter((gr) => !isGoodsReceipt(gr)).map((gr) => ({
-                entrySheetNumber: gr.SSES_NO,
-                fiscalYear: gr.SSES_YEAR,
-                netAmount: Number(gr.SNET_AMOUNT || gr.NET_AMOUNT),
-                accountCategory: gr.SACC_CAT || null,
-                itemCategory: gr.SITEM_CAT || null,
-              })),
-            };
-          });
+          const items = (po.PO_LINE_ITEMS || []).map(mapPoGrnItem);
 
           // The header NET_AMOUNT/GROSS_AMOUNT were confirmed broken against
           // an earlier sandbox capture — NET_AMOUNT "0.00" on most orders,
@@ -1435,6 +1438,108 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
       };
     },
 
+    // Everything SAP reports about ONE purchase order, for the order's detail
+    // page: the parties with their addresses and GSTINs, the header dates, and
+    // per line the plant, storage location, tax, received and invoiced
+    // quantities and goods receipts.
+    //
+    // CONFIRMED against the live sandbox —
+    //   GET /zpo_grn/Detail?sap-client=800  { "PO": "4500022854" }
+    // the same read poInvoicePlanNumbers makes, mapped in full rather than for
+    // two fields. Lines go through mapPoGrnItem, so a line reads exactly as it
+    // does on the vendor-wide ledger.
+    //
+    // `order: null` when the order has no SAP number yet, or belongs to a
+    // company code this tenant has not declared (the same filter
+    // vendorPoGrnDisplay applies, issue #62).
+    poDetailDisplay: async ({ po }) => {
+      if (!po?.sapPoNumber) return { data: { order: null } };
+
+      const base = String(config.baseUrl || '').replace(/\/$/, '');
+      const path = config.poDetailPath || '/zpo_grn/Detail';
+      const url = `${base}${path}${config.sapClient ? `?sap-client=${encodeURIComponent(config.sapClient)}` : ''}`;
+
+      const response = await getWithBody(url, {
+        headers: baseHeaders(config, secrets),
+        body: { PO: String(po.sapPoNumber) },
+        timeoutMs: timeoutFor('poDetailDisplay', config),
+      });
+
+      let json;
+      try { json = response.text ? JSON.parse(response.text) : null; } catch { json = null; }
+
+      if (response.status < 200 || response.status >= 300 || !json || !Array.isArray(json.PO_LINE_ITEMS)) {
+        const error = new Error(`SAP PO detail GET ${path} failed for order ${po.sapPoNumber}: ${response.status} ${response.statusText}`);
+        error.status = response.status;
+        throw error;
+      }
+
+      const allowed = declaredCompanyCodes(config);
+      if (allowed.length && !allowed.includes(String(json.COM_CODE || ''))) return { data: { order: null } };
+
+      // Blank is SAP's "not set", for text and amounts alike.
+      const text = (value) => String(value ?? '').trim() || null;
+      const amount = (value) => {
+        const raw = String(value ?? '').trim();
+        if (!raw) return null;
+        const parsed = Number(raw);
+        return Number.isFinite(parsed) ? parsed : null;
+      };
+      const party = (prefix) => ({
+        name: text(json[`${prefix}_NAME`]),
+        street: text(json[`${prefix}_STREET`]),
+        street2: text(json[`${prefix}_STREET2`]),
+        city: text(json[`${prefix}_CITY`]),
+        state: text(json[`${prefix}_STATE`]),
+        postalCode: text(json[`${prefix}_POSTAL_CODE`]),
+        gstin: text(json[`${prefix}_GSTIN`])?.toUpperCase() || null,
+      });
+
+      const lines = json.PO_LINE_ITEMS.map((item) => ({
+        ...mapPoGrnItem(item),
+        line: Number(item.ITEM_NUMBER),
+        documentType: text(item.TYPE),
+        storageLocation: text(item.STORAGE_LOC),
+        taxCode: text(item.TAX_CODE),
+        // Up to three tax components (CGST/SGST, or IGST alone). The rate
+        // arrives as display text ("9 %"), so it is passed on as text.
+        taxes: [1, 2, 3]
+          .map((n) => ({ rate: text(item[`TAX${n}_RATE`]), amount: amount(item[`TAX${n}_AMOUNT`]) }))
+          .filter((tax) => tax.rate || tax.amount),
+        expenseAccount: text(item.EXPENSE_ACCOUNT),
+        costCode: text(item.COST_CODE),
+        status: text(item.STATUS),
+      })).filter((line) => Number.isInteger(line.line));
+
+      // Header NET_AMOUNT is still "0.00" on a live order whose line is worth
+      // ₹50,000 (captured 2026-12-09, PO 4500022854), so the totals are summed
+      // from the lines, as vendorPoGrnDisplay does.
+      const sumOf = (field) => lines.reduce((total, line) => total + (line[field] || 0), 0);
+
+      return {
+        data: {
+          order: {
+            poNumber: text(json.PO_NUMBER) || String(po.sapPoNumber),
+            poDate: sapDotDateToIso(json.PO_DATE),
+            lastChangedOn: sapDotDateToIso(json.LAST_CHANGED_ON),
+            createdBy: text(json.PO_CREATOR),
+            companyCode: text(json.COM_CODE),
+            region: text(json.REGION),
+            status: text(json.STATUS),
+            currency: text(json.CURRENCY),
+            requisitionNumber: text(json.REQUISITION_NO),
+            transporter: text(json.TRANSPORTER),
+            netAmount: sumOf('netAmount'),
+            grossAmount: sumOf('grossAmount'),
+            buyer: { code: text(json.BUYER_ID), ...party('BUYER') },
+            shipTo: party('SHIP_TO'),
+            vendor: { code: text(json.VENDOR_ID), ...party('VENDOR') },
+            lines,
+          },
+        },
+      };
+    },
+
     // CONFIRMED against the live sandbox —
     //   POST /zinv_plan/update?sap-client=800  { "DATA": [ … ] }
     // This replaced an unverified guess at a `/zpo_invplan/PLAN_UPD` endpoint
@@ -1608,28 +1713,6 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     // would claim an SAP call that never happened. Falls through to
     // notImplementedDriver until a real endpoint is confirmed and this can
     // make one, same as every other not-yet-built method on this driver.
-
-    // Logged only when something was actually written (issue #351): with no
-    // poAcknowledgeField this used to return a log anyway, so the tenant's
-    // SAP log showed "RFC_PO_ACKNOWLEDGE · SUCCESS" for a call never made.
-    // `sapWritten` tells the caller which of the two happened.
-    poAcknowledge: async ({ po }) => {
-      const ackField = config.fields?.poAcknowledgeField;
-      if (!ackField) {
-        logger.warn('[sap:s4_odata] poAcknowledge: no config.fields.poAcknowledgeField set — recording locally only, nothing written to SAP');
-        return { data: { sapWritten: false } };
-      }
-
-      await odata.call({
-        service: svc.purchaseOrder, method: 'PATCH', secrets,
-        path: `/A_PurchaseOrder('${po.sapPoNumber}')`,
-        body: { [ackField]: true },
-      });
-      return {
-        data: { sapWritten: true },
-        log: { vendorId: po.vendorId, payload: { poId: po.id, sapPoNumber: po.sapPoNumber, acknowledgedAt: po.acknowledgedAt }, documentRef: po.id },
-      };
-    },
 
     // Create an asset purchase order (account assignment category A) in SAP.
     //
@@ -2261,7 +2344,6 @@ module.exports = {
     // the observation behind it, and `vendorPoGrnDisplayTimeoutMs` (generated
     // below) is the one to set on a new connection.
     { name: 'poGrnTimeoutMs', label: 'PO/GRN detail request timeout (ms) — superseded by vendorPoGrnDisplayTimeoutMs; still honoured where already set', type: 'number' },
-    { name: 'fields.poAcknowledgeField', label: 'PO field to set on supplier acknowledgement (extension field, optional)', type: 'text' },
     // One override per SAP method, generated from the contract so a method
     // added there is tunable the day it exists (sap/timeouts.js). Empty means
     // "use the shared Request timeout above", which is what every unmeasured

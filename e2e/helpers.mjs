@@ -20,6 +20,25 @@ export const futureDate = (days = 30) =>
   new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
 
 /**
+ * The number a document is shown by on screen — SAP's once SAP has confirmed
+ * it, the portal's reference until then (invariant I5).
+ *
+ * The rule itself lives in `src/lib/docNumbers.js`, which these specs cannot
+ * import: it resolves through the `@/` alias and Playwright runs outside the
+ * Next build. This mirrors it for the one case a spec asserts, and
+ * `src/lib/docNumbers.test.js` is what guards the rule.
+ *
+ * It matters here because a goods receipt discovered in SAP is stored with
+ * `sapMigoDoc` and `sapSyncState: 'synced'` (backend/jobs/handlers/
+ * awaitGoodsReceipt.js), so its `GRN-…` id is deliberately never on screen.
+ */
+export const shownNumber = (doc, sapNumber) => (
+  sapNumber && (doc?.sapSyncState == null || doc.sapSyncState === 'synced')
+    ? sapNumber
+    : doc?.id
+);
+
+/**
  * A token for one account, taken from the real login endpoint.
  *
  * Used for the setup and the cross-checks a spec makes as a role whose screen

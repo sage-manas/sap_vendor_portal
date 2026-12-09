@@ -11,6 +11,7 @@ import { useResource } from '@/components/console/primitives';
 import { poService } from '@/features/purchase-order/services/poService';
 import { EWAY_BILL_THRESHOLD_INR, ewayBillRequired, quantityErrors, shipmentErrors } from '../rules';
 import { lineKey, plantOf, shippableLines } from '../lines';
+import { poNumber } from '@/lib/docNumbers';
 
 // ASN design screens V2–V5: a shipment notice in four steps. Save draft keeps
 // the form, at any step, with no ASN number; Submit gives it one. Each step's
@@ -273,7 +274,7 @@ export default function AsnWizard({
   }
 
   const lineColumns = [
-    { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => po.id },
+    { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => poNumber(po) },
     { key: 'line', header: 'Line', mono: true, render: ({ item }) => item.line },
     { key: 'material', header: 'Item', wrap: true, render: ({ item }) => <span><span className="mono">{item.materialCode || '—'}</span> {item.description}</span> },
     { key: 'due', header: 'Due', render: ({ item, po }) => displayDate(item.deliveryDate || po.createdDate) },
@@ -285,7 +286,7 @@ export default function AsnWizard({
   ];
 
   const quantityColumns = [
-    { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => po.id },
+    { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => poNumber(po) },
     { key: 'line', header: 'Line', mono: true, render: ({ item }) => item.line },
     { key: 'material', header: 'Item', wrap: true, render: ({ item }) => item.description || item.materialCode },
     { key: 'open', header: 'Open', align: 'right', render: ({ open }) => <span className="mono">{open}</span> },
@@ -379,7 +380,7 @@ export default function AsnWizard({
                   columns={lineColumns}
                   rows={plantLines}
                   getRowId={(line) => line.key}
-                  rowLabel={(line) => `${line.po.id} line ${line.item.line}`}
+                  rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`}
                   selectable
                   selected={selected}
                   onSelectedChange={setSelected}
@@ -396,7 +397,7 @@ export default function AsnWizard({
       {step === 2 && (
         <section aria-label="Quantities" className="space-y-3">
           <p className="text-sm text-fg-muted">Each line starts at what is still open. Lower it for a part shipment.</p>
-          <DataTable caption="Quantities" columns={quantityColumns} rows={chosen} getRowId={(line) => line.key} rowLabel={(line) => `${line.po.id} line ${line.item.line}`} />
+          <DataTable caption="Quantities" columns={quantityColumns} rows={chosen} getRowId={(line) => line.key} rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`} />
         </section>
       )}
 
@@ -517,7 +518,7 @@ export default function AsnWizard({
             <ul className="divide-y divide-border text-sm">
               {chosen.map(({ key, po, item }) => (
                 <li key={key} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span><span className="mono">{po.id} / {item.line}</span> {item.description || item.materialCode}</span>
+                  <span><span className="mono">{poNumber(po)} / {item.line}</span> {item.description || item.materialCode}</span>
                   <span className="mono">{quantities[key]} {item.uom || 'EA'}</span>
                 </li>
               ))}

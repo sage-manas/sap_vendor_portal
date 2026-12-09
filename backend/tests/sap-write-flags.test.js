@@ -37,7 +37,6 @@ const DRIVER_DIR = path.join(__dirname, '..', 'sap', 'drivers');
 // repeatable. Adding a name here is the decision this file exists to force --
 // it should be a conscious edit with a comment, not a way to quiet a failure.
 const EXERCISED_WRITES = {
-  poAcknowledge: 'PATCHes an acknowledgement flag SAP already holds, and only when config.fields.poAcknowledgeField is set',
   quotationUpdatePrice: 'sets the net price on a quotation SAP already holds; re-sending the same price is a no-op',
   poInvoicePlanUpdate: 'replaces the invoicing plan on a PO line SAP already holds; the same plan re-sent is the same plan',
 };
