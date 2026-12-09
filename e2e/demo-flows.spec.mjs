@@ -179,7 +179,7 @@ test.describe('demo flows, through the UI', () => {
     // --- The dashboard tells the supplier there is an order to acknowledge ---
     await expect(page.getByText(new RegExp(`awaiting acknowledgement.*${po.id}`))).toBeVisible();
 
-    // --- Acknowledge ----------------------------------------------------------
+    // --- Acknowledge, by opening the order -------------------------------------
     await page.goto('/pos');
     await page.getByPlaceholder('PO number or material').fill(po.id);
     await page.getByRole('button', { name: `Open ${po.id}` }).click();
@@ -198,7 +198,8 @@ test.describe('demo flows, through the UI', () => {
     ]).then(([d]) => d);
     expect(download.suggestedFilename()).toBe(`${po.id}.csv`);
 
-    await page.getByRole('button', { name: 'Acknowledge purchase order' }).click();
+    // Opening the order acknowledged it — there is no button to press.
+    await expect(page.getByRole('button', { name: 'Acknowledge purchase order' })).toHaveCount(0);
     // The reference header carries the order number as the heading and the
     // status as a badge beside it, so the badge is read from the same section.
     const poHeader = page.getByRole('heading', { name: po.id }).locator('xpath=ancestor::section[1]');
