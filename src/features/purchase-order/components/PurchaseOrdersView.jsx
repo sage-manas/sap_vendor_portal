@@ -23,6 +23,7 @@ import { useWhoami } from '@/lib/whoami';
 import { rfqService } from '@/features/rfq/services/rfqService';
 import { poService } from '@/features/purchase-order/services/poService';
 import InvoicePlanPanel from './InvoicePlanPanel';
+import { useSapOrderDetail } from '@/features/purchase-order/hooks/useSapOrderDetail';
 
 import { useLabelledControl } from '@/components/ui/FieldCard';
 import { displayDate } from '@/lib/displayDate';
@@ -41,6 +42,26 @@ function SapReadOnlyField({ label, value, isFile, isMonospace = true, valueClass
         {value || '—'}
       </dd>
     </div>
+  );
+}
+
+// One party to the order as SAP names it: buyer, ship-to or supplier.
+function SapParty({ title, party }) {
+  const place = [party?.city, party?.state, party?.postalCode].filter(Boolean).join(', ');
+  return (
+    <section className="min-w-0">
+      <h3 className="mb-2 text-sm font-medium text-fg-muted">{title}</h3>
+      <address className="text-sm not-italic text-fg">
+        <p className="font-medium">
+          {party?.name || '—'}
+          {party?.code && <span className="mono ml-2 text-xs text-fg-subtle">{party.code}</span>}
+        </p>
+        {party?.street && <p>{party.street}</p>}
+        {party?.street2 && <p>{party.street2}</p>}
+        {place && <p>{place}</p>}
+        <p className="mt-1 text-fg-muted">GSTIN <span className="mono text-fg">{party?.gstin || '—'}</span></p>
+      </address>
+    </section>
   );
 }
 
@@ -219,6 +240,10 @@ export default function PurchaseOrdersView({
   // addresses a PurchaseOrder row by id, and there is no such row for this
   // order until jobs/handlers/sweepPurchaseOrders.js records it.
   const activePoIsSapOnly = Boolean(activePo?.sapOnly);
+  // The order as SAP reports it — parties, addresses, GSTINs, plant, tax,
+  // receipts — read live when the order is opened. The portal's own copy is
+  // shown while it loads, and if SAP cannot be reached.
+  const { status: sapDetailStatus, order: sapOrder } = useSapOrderDetail(activePo);
   // The export bridge (Phase 5.2): downloads the awarded PO as a file for
   // the buyer's own MM team to import into SAP on their own schedule — not
   // a live SAP write. Keyed by rfqId (the export endpoint is RFQ-scoped) so
@@ -446,6 +471,83 @@ export default function PurchaseOrdersView({
     { key: 'uom', header: 'Unit', render: (item) => item.uom || 'EA' },
     { key: 'qc', header: 'Inspection', render: (item) => inspectionBadge(isInspected(item) ? [item] : []) },
     { key: 'date', header: 'Received on', render: () => displayDate(grn.postingDate) },
+  ];
+
+  // ── The order as SAP reports it ───────────────────────────────────────
+  // SAP's lines, with the portal's own record of each line underneath for
+  // what SAP does not report (delivery date, asset number, a portal-held
+  // invoicing plan).
+  const detailLines = sapOrder
+    ? sapOrder.lines.map((line) => {
+      const portalItem = (activePo?.items || []).find((item) => Number(item?.line) === line.line) || {};
+      return {
+        ...portalItem,
+        line: line.line,
+        materialCode: line.materialCode || portalItem.materialCode || '',
+        description: line.description || portalItem.description || '',
+        quantity: line.orderedQuantity,
+        grnQuantity: line.receivedQuantity,
+        invoicedQuantity: line.invoicedQuantity,
+        uom: line.uom || portalItem.uom,
+        unitPrice: line.unitPrice,
+        netValue: line.netAmount,
+        grossValue: line.grossAmount,
+        plant: line.plant || portalItem.plant,
+        storageLocation: line.storageLocation,
+        taxCode: line.taxCode || portalItem.taxCode,
+        taxes: line.taxes || [],
+        grStatus: line.grStatus,
+        grns: line.grns || [],
+        accountAssignmentCategory: line.accountAssignmentCategory || portalItem.accountAssignmentCategory,
+        invoicePlanNumber: line.invoicePlanNumber || portalItem.invoicePlanNumber,
+        serviceEntries: line.serviceEntries?.length ? line.serviceEntries : portalItem.serviceEntries,
+      };
+    })
+    : (activePo?.items || []).filter(Boolean);
+
+  const columnFor = (key) => lineColumns.find((column) => column.key === key);
+  const qty = (value) => <span className="mono">{value ?? '—'}</span>;
+  const sapLineColumns = [
+    columnFor('line'),
+    columnFor('kind'),
+    columnFor('materialCode'),
+    columnFor('description'),
+    { key: 'plant', header: 'Plant / storage', render: (item) => <span className="mono">{[item.plant, item.storageLocation].filter(Boolean).join(' / ') || '—'}</span> },
+    columnFor('quantity'),
+    { key: 'received', header: 'Received', align: 'right', render: (item) => qty(item.grnQuantity) },
+    { key: 'invoiced', header: 'Invoiced', align: 'right', render: (item) => qty(item.invoicedQuantity) },
+    columnFor('uom'),
+    columnFor('unitPrice'),
+    {
+      key: 'taxCode',
+      header: 'Tax',
+      render: (item) => (
+        <span className="mono" title={(item.taxes || []).map((tax) => `${tax.rate || ''} ₹${money2(tax.amount)}`).join(' + ') || undefined}>
+          {item.taxCode || '—'}
+          {(item.taxes || []).some((tax) => Number(tax.amount) > 0) && (
+            <span className="ml-1 text-xs text-fg-subtle">₹{money2(item.taxes.reduce((sum, tax) => sum + (Number(tax.amount) || 0), 0))}</span>
+          )}
+        </span>
+      ),
+    },
+    ...(detailLines.some((item) => item.deliveryDate) ? [columnFor('deliveryDate')] : []),
+    columnFor('netValue'),
+    { key: 'grossValue', header: 'Gross value (₹)', align: 'right', render: (item) => <span className="mono">{money2(item.grossValue)}</span> },
+    { key: 'grStatus', header: 'Receipt', render: (item) => <span className="text-fg-muted">{item.grStatus || '—'}</span> },
+  ];
+
+  // One row per receipt line; a GR document covering several order lines
+  // appears once per line, as SAP reports it.
+  const sapReceipts = detailLines.flatMap((item) => (item.grns || []).map((gr) => ({ ...gr, line: item.line })));
+  const sapReceiptColumns = [
+    { key: 'grNumber', header: 'Receipt', mono: true, primary: true },
+    { key: 'line', header: 'Order line', mono: true },
+    { key: 'grDate', header: 'Posted', render: (gr) => displayDate(gr.grDate) },
+    { key: 'quantity', header: 'Quantity', align: 'right', render: (gr) => qty(gr.quantity) },
+    { key: 'uom', header: 'Unit', render: (gr) => gr.uom || '—' },
+    { key: 'location', header: 'Location', render: (gr) => gr.location || '—' },
+    { key: 'inboundDelivery', header: 'Inbound delivery', render: (gr) => <span className="mono">{gr.inboundDelivery || '—'}</span> },
+    { key: 'netAmount', header: 'Net value (₹)', align: 'right', render: (gr) => <span className="mono">{money2(gr.netAmount)}</span> },
   ];
 
   // ── List columns ──────────────────────────────────────────────────────
@@ -826,7 +928,7 @@ export default function PurchaseOrdersView({
               status={renderStatusChip(activePo.status)}
               id={poNumber(activePo)}
               idAs="h1"
-              age={`Raised ${displayDate(activePo.createdDate)}`}
+              age={`Raised ${displayDate(sapOrder?.poDate || activePo.createdDate)}`}
               amount={`${!activePo.currency || activePo.currency === 'INR' ? '₹' : `${activePo.currency} `}${money2((activePo.items || []).reduce((s, i) => s + (Number(i?.netValue) || 0), 0))}`}
               amountLabel={`Order value · ${(activePo.items || []).filter(Boolean).length} ${(activePo.items || []).filter(Boolean).length === 1 ? 'line' : 'lines'}`}
             />
@@ -889,6 +991,19 @@ export default function PurchaseOrdersView({
               {/* TAB 1: PO Detail View */}
               {activeDetailTab === 'po_detail' && (
                 <div className="space-y-8">
+                  {sapDetailStatus === 'loading' && (
+                    <p className="flex items-center gap-2 text-sm text-fg-muted" role="status">
+                      <Loader2 className="size-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                      Reading this order from SAP…
+                    </p>
+                  )}
+                  {sapDetailStatus === 'error' && (
+                    <p className="flex items-center gap-2 text-sm text-fg-muted" role="status">
+                      <AlertCircle className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                      Could not read this order from SAP just now. Showing the portal&apos;s copy.
+                    </p>
+                  )}
+
                   <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
                     <SapReadOnlyField label="Order number" value={poNumber(activePo)} />
                     {/* The portal's own reference, for an order SAP has
@@ -896,29 +1011,69 @@ export default function PurchaseOrdersView({
                     {poNumber(activePo) !== activePo.id && (
                       <SapReadOnlyField label="Portal reference" value={activePo.id} />
                     )}
-                    <SapReadOnlyField label="Raised" value={displayDate(activePo.createdDate)} isMonospace={false} />
-                    <SapReadOnlyField label="Buying company" value={activePo.companyCode || '—'} />
-                    <SapReadOnlyField label="Buyer GSTIN" value={activePo.buyerGstin || '—'} />
-                    <SapReadOnlyField label="Plant" value={activePo.plant || '—'} isMonospace={false} />
-                    <SapReadOnlyField label="Buyer" value={activePo.buyerName || '—'} isMonospace={false} />
+                    <SapReadOnlyField label="Order date" value={displayDate(sapOrder?.poDate || activePo.createdDate)} isMonospace={false} />
+                    <SapReadOnlyField label="Buying company" value={sapOrder?.companyCode || activePo.companyCode || '—'} />
+                    <SapReadOnlyField label="Plant" value={[...new Set(detailLines.map((item) => item.plant).filter(Boolean))].join(', ') || activePo.plant || '—'} />
+                    <SapReadOnlyField label="Currency" value={sapOrder?.currency || activePo.currency || '—'} />
+                    {sapOrder ? (
+                      <>
+                        <SapReadOnlyField label="Last changed" value={displayDate(sapOrder.lastChangedOn)} isMonospace={false} />
+                        <SapReadOnlyField label="Created by" value={sapOrder.createdBy || '—'} />
+                        {sapOrder.requisitionNumber && <SapReadOnlyField label="Requisition" value={sapOrder.requisitionNumber} />}
+                        {sapOrder.transporter && <SapReadOnlyField label="Transporter" value={sapOrder.transporter} isMonospace={false} />}
+                        {sapOrder.status && <SapReadOnlyField label="SAP status" value={sapOrder.status} isMonospace={false} />}
+                        <SapReadOnlyField label="Gross value" value={money2(sapOrder.grossAmount)} />
+                      </>
+                    ) : (
+                      <>
+                        <SapReadOnlyField label="Buyer GSTIN" value={activePo.buyerGstin || '—'} />
+                        <SapReadOnlyField label="Buyer" value={activePo.buyerName || '—'} isMonospace={false} />
+                      </>
+                    )}
                   </dl>
+
+                  {sapOrder && (
+                    <section>
+                      <h2 className="mb-3 text-lg font-semibold text-fg">Parties</h2>
+                      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
+                        <SapParty title="Buyer" party={sapOrder.buyer} />
+                        <SapParty title="Ship to" party={sapOrder.shipTo} />
+                        <SapParty title="Supplier" party={sapOrder.vendor} />
+                      </div>
+                    </section>
+                  )}
 
                   <section>
                     <h2 className="mb-3 text-lg font-semibold text-fg">Line items</h2>
                     <DataTable
                       caption="Line items"
-                      columns={lineColumns}
-                      rows={(activePo.items || []).filter(Boolean)}
+                      columns={sapOrder ? sapLineColumns : lineColumns}
+                      rows={detailLines}
                       getRowId={(item, i) => item.line || i}
                       rowLabel={(item) => `line ${item.line}`}
                       maxHeight="560px"
                       empty="This order has no lines."
-                      totals={(activePo.items || []).length > 1 ? {
-                        label: `${activePo.items.length} lines`,
-                        netValue: <span className="mono">{money2((activePo.items || []).reduce((s, i) => s + (Number(i?.netValue) || 0), 0))}</span>,
+                      totals={detailLines.length > 1 ? {
+                        label: `${detailLines.length} lines`,
+                        netValue: <span className="mono">{money2(detailLines.reduce((s, i) => s + (Number(i?.netValue) || 0), 0))}</span>,
+                        ...(sapOrder ? { grossValue: <span className="mono">{money2(detailLines.reduce((s, i) => s + (Number(i?.grossValue) || 0), 0))}</span> } : {}),
                       } : undefined}
                     />
                   </section>
+
+                  {sapReceipts.length > 0 && (
+                    <section>
+                      <h2 className="mb-3 text-lg font-semibold text-fg">Goods receipts in SAP</h2>
+                      <DataTable
+                        caption="Goods receipts in SAP"
+                        columns={sapReceiptColumns}
+                        rows={sapReceipts}
+                        getRowId={(gr, i) => `${gr.grNumber}-${gr.grItemNumber || gr.line}-${i}`}
+                        rowLabel={(gr) => `receipt ${gr.grNumber}`}
+                        maxHeight="400px"
+                      />
+                    </section>
+                  )}
                 </div>
               )}
 

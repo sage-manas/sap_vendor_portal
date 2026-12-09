@@ -1123,3 +1123,146 @@ describe('zpo_grn_vendor/Detail — the live contract (order parties)', () => {
     });
   });
 });
+
+// Captured read-only from the live sandbox on 2026-12-09:
+//   GET /zpo_grn/Detail?sap-client=800  { "PO": "4500022854" }
+// Verbatim apart from line wrapping. Note the header NET_AMOUNT of "0.00" on a
+// ₹50,000 order, and the trailing spaces SAP leaves on every amount.
+const LIVE_ASSET_PO_DETAIL = {
+  REGION: 'India', PO_NUMBER: '4500022854', PO_DATE: '25.09.2026', PO_CREATOR: 'ABAP', CORPORATE_GROUP_ID: '',
+  BUYER_ID: 'SSDN', BUYER_NAME: 'SSDN Technologies Pvt. Ltd.', BUYER_STREET: 'Block-M, Old DLF Colony', BUYER_STREET2: 'Near Rajiv chowk',
+  BUYER_CITY: 'Gurgaon', BUYER_STATE: 'Haryana', BUYER_POSTAL_CODE: '122001', BUYER_GSTIN: '07AAACC1206D2ZJ',
+  SHIP_TO_NAME: 'SSDN Technologies Pvt. Ltd.', SHIP_TO_STREET: 'Block-M, Old DLF Colony', SHIP_TO_STREET2: 'Near Rajiv chowk',
+  SHIP_TO_CITY: 'Gurgaon', SHIP_TO_STATE: 'Haryana', SHIP_TO_GSTIN: '07AAACC1206D2ZJ',
+  VENDOR_ID: '1120250081', VENDOR_NAME: 'Kaveri Forge & Fittings', VENDOR_STREET: 'Plot 14, MIDC Bhosari', VENDOR_STREET2: '',
+  VENDOR_CITY: 'Pune', VENDOR_STATE: 'Maharashtra', VENDOR_GSTIN: '27AAECK4821M1Z6',
+  CURRENCY: 'INR', NET_AMOUNT: '0.00 ', GROSS_AMOUNT: '50000.00 ', REQUISITION_NO: '', TRANSPORTER: '', STATUS: '',
+  COM_CODE: 'SSDN', LAST_CHANGED_ON: '28.09.2026',
+  PO_LINE_ITEMS: [{
+    REGION: 'India', PO_NUMBER: '4500022854', ITEM_NUMBER: '00010', TYPE: 'NB', MATERIAL_CODE: '', STORAGE_LOC: 'SSDN',
+    DESCRIPTION: 'ASSET TESTING', CODE: '', ORDERED_QUANTITY: '5.000 ', GR_EXPECTED: 'Open', RECEIVED_QUANTITY: '0.000',
+    INVOICED_QUANTITY: '0.000', UOM: 'EA', UNIT_PRICE: '10000.00 ', NET_AMOUNT: '50000.00 ',
+    TAX1_RATE: '0 %', TAX1_AMOUNT: '0 ', TAX2_RATE: '0 %', TAX2_AMOUNT: '0 ', TAX3_RATE: '', TAX3_AMOUNT: '',
+    TAX_CODE: 'V0', GROSS_AMOUNT: '50000.00 ', EXPENSE_ACCOUNT: '', COST_CODE: '', STATUS: '', PLANT: 'SSDN',
+    INV_PLANNO: '', ACC_ASSIGNMNT_CAT: 'A', GRN: [],
+  }],
+};
+
+describe('zpo_grn/Detail — the whole order, for its detail page (poDetailDisplay)', () => {
+  const driverFor = (config = {}) => createS4ODataDriver({
+    config: { baseUrl: 'http://103.206.131.27:8081', sapClient: '800', ...config },
+    secrets: {},
+  });
+
+  it('asks for the one order, GET-with-body, uppercase PO key', async () => {
+    const { capture, restore } = mockHttpRequest(JSON.stringify(LIVE_ASSET_PO_DETAIL));
+    try {
+      await driverFor().poDetailDisplay({ po: { id: 'PO-2026-0008', sapPoNumber: '4500022854' } });
+    } finally { restore(); }
+
+    expect(capture.method).toBe('GET');
+    expect(capture.url).toBe('http://103.206.131.27:8081/zpo_grn/Detail?sap-client=800');
+    expect(capture.body).toEqual({ PO: '4500022854' });
+  });
+
+  it('maps the header, all three parties and every line field', async () => {
+    const { restore } = mockHttpRequest(JSON.stringify(LIVE_ASSET_PO_DETAIL));
+    let result;
+    try {
+      result = await driverFor().poDetailDisplay({ po: { id: 'PO-2026-0008', sapPoNumber: '4500022854' } });
+    } finally { restore(); }
+
+    const { order } = result.data;
+    expect(order).toMatchObject({
+      poNumber: '4500022854',
+      poDate: '2026-09-25',
+      lastChangedOn: '2026-09-28',
+      createdBy: 'ABAP',
+      companyCode: 'SSDN',
+      currency: 'INR',
+      // Blank on SAP's side is null here, never "".
+      requisitionNumber: null,
+      transporter: null,
+      status: null,
+      // Summed from the lines: the header NET_AMOUNT says 0.00.
+      netAmount: 50000,
+      grossAmount: 50000,
+      buyer: {
+        code: 'SSDN', name: 'SSDN Technologies Pvt. Ltd.', street: 'Block-M, Old DLF Colony', street2: 'Near Rajiv chowk',
+        city: 'Gurgaon', state: 'Haryana', postalCode: '122001', gstin: '07AAACC1206D2ZJ',
+      },
+      shipTo: { name: 'SSDN Technologies Pvt. Ltd.', city: 'Gurgaon', postalCode: null, gstin: '07AAACC1206D2ZJ' },
+      vendor: { code: '1120250081', name: 'Kaveri Forge & Fittings', street2: null, city: 'Pune', gstin: '27AAECK4821M1Z6' },
+    });
+    expect(order.lines).toHaveLength(1);
+    expect(order.lines[0]).toMatchObject({
+      line: 10,
+      documentType: 'NB',
+      description: 'ASSET TESTING',
+      orderedQuantity: 5,
+      receivedQuantity: 0,
+      invoicedQuantity: 0,
+      unitPrice: 10000,
+      netAmount: 50000,
+      grossAmount: 50000,
+      plant: 'SSDN',
+      storageLocation: 'SSDN',
+      taxCode: 'V0',
+      // TAX3 is blank and is left out, not reported as an empty tax.
+      taxes: [{ rate: '0 %', amount: 0 }, { rate: '0 %', amount: 0 }],
+      grStatus: 'Open',
+      accountAssignmentCategory: 'A',
+      invoicePlanNumber: null,
+      grns: [],
+      serviceEntries: [],
+    });
+  });
+
+  it('reads goods receipts on a line the same way the vendor-wide ledger does', async () => {
+    const payload = {
+      ...LIVE_ASSET_PO_DETAIL,
+      PO_LINE_ITEMS: [{
+        ...LIVE_ASSET_PO_DETAIL.PO_LINE_ITEMS[0],
+        GR_EXPECTED: 'Closed',
+        GRN: [{ GR_NUMBER: '5000012345', GR_ITEM_NUMBER: '0001', GR_DATE: '20261001', GR_QUANTITY: '5.000', UOM: 'EA', UNIT_PRICE: '10000.00', NET_AMOUNT: '50000.00', LOCATION: 'SSDN' }],
+      }],
+    };
+    const { restore } = mockHttpRequest(JSON.stringify(payload));
+    let result;
+    try {
+      result = await driverFor().poDetailDisplay({ po: { id: 'PO-2026-0008', sapPoNumber: '4500022854' } });
+    } finally { restore(); }
+
+    const [line] = result.data.order.lines;
+    expect(line.receivedQuantity).toBe(5);
+    expect(line.grns).toEqual([expect.objectContaining({ grNumber: '5000012345', grDate: '2026-10-01', quantity: 5, location: 'SSDN', inboundDelivery: null })]);
+  });
+
+  it('answers order null for a company code the tenant has not declared (issue #62)', async () => {
+    const { restore } = mockHttpRequest(JSON.stringify(LIVE_ASSET_PO_DETAIL));
+    let result;
+    try {
+      result = await driverFor({ companyCodes: 'OTHR' }).poDetailDisplay({ po: { id: 'PO-1', sapPoNumber: '4500022854' } });
+    } finally { restore(); }
+    expect(result.data).toEqual({ order: null });
+  });
+
+  it('never calls SAP for an order with no SAP number', async () => {
+    const { capture, restore } = mockHttpRequest(JSON.stringify(LIVE_ASSET_PO_DETAIL));
+    let result;
+    try {
+      result = await driverFor().poDetailDisplay({ po: { id: 'PO-1', sapPoNumber: null } });
+    } finally { restore(); }
+    expect(capture.url).toBeUndefined();
+    expect(result.data).toEqual({ order: null });
+  });
+
+  it('treats a response with no PO_LINE_ITEMS as a failure', async () => {
+    // A missing order answers HTTP 500 "Bad Requst" on this sandbox.
+    const { restore } = mockHttpRequest('Bad Requst', { status: 500, statusText: 'Bad Requst' });
+    try {
+      await expect(driverFor().poDetailDisplay({ po: { id: 'PO-1', sapPoNumber: '4500000001' } }))
+        .rejects.toThrow(/PO detail/i);
+    } finally { restore(); }
+  });
+});

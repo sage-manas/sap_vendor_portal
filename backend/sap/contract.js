@@ -224,6 +224,10 @@ const SAP_METHODS = {
   poInvoicePlanNumbers: { transaction: null, logged: false, fields: { 'po.sapPoNumber': 'EBELN' } },
   poInvoicePlanUpdate:  { transaction: 'PO_INVOICE_PLAN_UPDATE', fields: { 'po.sapPoNumber': 'EBELN' } },
 
+  // Everything SAP reports about one order (zpo_grn/Detail, mapped in full),
+  // for the order's detail page. Read-only and unlogged.
+  poDetailDisplay:      { transaction: null, logged: false, fields: { 'po.sapPoNumber': 'EBELN' } },
+
   // Delivery and goods receipt.
   //
   // A supplier's shipment notice becomes an inbound delivery in SAP (VL31N),

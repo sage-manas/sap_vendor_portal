@@ -132,6 +132,7 @@ const FIXTURES = {
 
   poInvoicePlanDisplay: { po },
   poInvoicePlanNumbers: { po },
+  poDetailDisplay: { po },
   poInvoicePlanUpdate: { po, item: po.items[0], plan: invoicePlan },
 
   awaitGoodsReceipt: { asn, po, vendorId: 'vendor_conformance' },

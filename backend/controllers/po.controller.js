@@ -9,7 +9,7 @@ const { nextSequentialId } = require('../utils/nextSequentialId');
 const { lineNetValue } = require('../utils/lineValue');
 const { TtlCache } = require('../utils/ttlCache');
 
-const { requireVendorScope, withVendorScope, scopedWhere } = require('../utils/requestScope');
+const { requireVendorScope, withVendorScope, scopedWhere, isSupplier } = require('../utils/requestScope');
 const { withVendorNames } = require('../utils/vendorNames');
 const { withPoNumbers } = require('../utils/poNumbers');
 const { listWhere } = require('../utils/listFilters');
@@ -196,6 +196,50 @@ const getPOById = asyncHandler(async (req, res, next) => {
   }
   const [withQuantities] = await withShippableQuantities(prisma, [formatPo(po)]);
   res.json(withQuantities);
+});
+
+// @desc    Everything SAP reports about one order, read live from
+//          zpo_grn/Detail: parties, addresses, GSTINs, dates, and per line the
+//          plant, storage location, tax, received/invoiced quantities and GRNs.
+//          `:id` is the portal id or SAP's order number — an order SAP raised
+//          that the sweep has not recorded yet has only the latter.
+// @route   GET /api/pos/:id/sap-detail
+// @access  po:read
+const getSapPoDetail = asyncHandler(async (req, res, next) => {
+  const { id } = req.params;
+  const po = await prisma.purchaseOrder.findFirst({
+    where: scopedWhere(req, { OR: [{ id }, { sapPoNumber: id }] }),
+    include: PO_INCLUDE,
+  });
+
+  // A supplier's SAP vendor code is what proves an order is theirs when the
+  // portal has no row to scope by, and what catches a row SAP says belongs to
+  // someone else when it does (issue #315).
+  const vendorId = po?.vendorId || (isSupplier(req) ? req.scopeVendorId : null);
+  const vendor = vendorId ? await prisma.vendor.findFirst({ where: { vendorId } }) : null;
+
+  if (!po && !(isSupplier(req) && vendor?.sapVendorCode && /^\d{10}$/.test(id))) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+
+  const formatted = po ? formatPo(po) : { id, sapPoNumber: id, items: [] };
+  if (!formatted.sapPoNumber) {
+    // Awarded in the portal, not yet numbered by SAP: nothing to ask about.
+    return res.json({ order: null });
+  }
+
+  const sap = await getSapAdapterForClient(req.clientId);
+  const { order = null, source } = await sap.poDetailDisplay({ po: formatted });
+
+  const sapVendorCode = vendor?.sapVendorCode ? String(vendor.sapVendorCode) : null;
+  if (order?.vendor?.code && sapVendorCode && order.vendor.code !== sapVendorCode) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+  if (!po && !order) {
+    return next(ApiError.notFound('Purchase Order not found'));
+  }
+
+  res.json({ order, source });
 });
 
 // @desc    Acknowledge PO
@@ -1611,6 +1655,7 @@ module.exports = {
   getASNForPO,
   getASNs,
   getSapPoStatus,
+  getSapPoDetail,
   createAssetPo,
   getInvoicePlan,
   configureInvoicePlan,

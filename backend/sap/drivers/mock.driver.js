@@ -442,6 +442,63 @@ const createMockDriver = ({ config = {} } = {}) => {
       },
     }),
 
+    // The single-order detail, built from the caller's own record like every
+    // other read here. Parties the portal does not hold are null, not invented:
+    // the simulator has no vendor or plant master to read an address from.
+    poDetailDisplay: async ({ po }) => {
+      if (!po?.sapPoNumber) return { data: { order: null } };
+      const lines = (po.items || []).map((item) => ({
+        line: item.line,
+        itemNumber: String(item.line).padStart(5, '0'),
+        materialCode: item.materialCode || null,
+        description: item.description,
+        orderedQuantity: item.quantity,
+        receivedQuantity: item.grnQuantity || 0,
+        invoicedQuantity: 0,
+        uom: item.uom,
+        unitPrice: item.unitPrice,
+        netAmount: item.netValue,
+        grossAmount: item.netValue,
+        grStatus: (item.grnQuantity || 0) >= item.quantity ? 'Closed' : 'Open',
+        plant: item.plant || behaviour.plant,
+        storageLocation: null,
+        taxCode: item.taxCode || null,
+        taxes: [],
+        expenseAccount: null,
+        costCode: null,
+        status: null,
+        documentType: null,
+        invoicePlanNumber: item.invoicePlan?.planNumber || null,
+        accountAssignmentCategory: item.accountAssignmentCategory || null,
+        grns: [],
+        serviceEntries: [],
+      }));
+      const emptyParty = { name: null, street: null, street2: null, city: null, state: null, postalCode: null, gstin: null };
+      const total = lines.reduce((sum, line) => sum + (line.netAmount || 0), 0);
+      return {
+        data: {
+          order: {
+            poNumber: po.sapPoNumber,
+            poDate: po.createdDate ? new Date(po.createdDate).toISOString().slice(0, 10) : null,
+            lastChangedOn: null,
+            createdBy: null,
+            companyCode: po.companyCode || behaviour.companyCode,
+            region: null,
+            status: null,
+            currency: po.currency || 'INR',
+            requisitionNumber: null,
+            transporter: null,
+            netAmount: total,
+            grossAmount: total,
+            buyer: { ...emptyParty, code: null, name: po.buyerName || null, gstin: po.buyerGstin || null },
+            shipTo: emptyParty,
+            vendor: { ...emptyParty, code: null },
+            lines,
+          },
+        },
+      };
+    },
+
     poInvoicePlanUpdate: async ({ po, item, plan }) => {
       const planNumber = plan.planNumber || mockPlanNumber(po, item);
       return {
