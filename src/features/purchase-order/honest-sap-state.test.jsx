@@ -58,6 +58,36 @@ describe('what the purchase-order ledger claims about SAP', () => {
     expect(await badge('Confirmed')).toBeInTheDocument();
   });
 
+  // The order SAP confirmed is the order the supplier knows by SAP's number —
+  // it is on their copy of the PO and in their books. The portal's own key is
+  // only a key.
+  it('lists a confirmed order by SAP\'s number, not the portal\'s', async () => {
+    renderLedger([po({ sapSyncState: 'synced', sapPoNumber: '4500022828' })]);
+    await settle();
+
+    expect(await screen.findByText('4500022828')).toBeInTheDocument();
+    expect(screen.queryByText('PO-2026-0001')).not.toBeInTheDocument();
+  });
+
+  it('heads a confirmed order\'s page with SAP\'s number and keeps the portal reference beside it', async () => {
+    const user = userEvent.setup();
+    renderLedger([po({ sapSyncState: 'synced', sapPoNumber: '4500022828' })]);
+    await settle();
+
+    await user.click(await screen.findByRole('button', { name: 'Open 4500022828' }));
+
+    expect(await screen.findByRole('heading', { level: 1, name: /4500022828/ })).toBeInTheDocument();
+    expect(screen.getByText('Portal reference')).toBeInTheDocument();
+    expect(screen.getByText('PO-2026-0001')).toBeInTheDocument();
+  });
+
+  it('lists an order SAP has not numbered by its portal reference', async () => {
+    renderLedger([po({ sapSyncState: 'local', sapPoNumber: null })]);
+    await settle();
+
+    expect(await screen.findByText('PO-2026-0001')).toBeInTheDocument();
+  });
+
   it('says so plainly when SAP never recorded the order', async () => {
     renderLedger([po({ sapSyncState: 'failed', sapPoNumber: '4500000123' })]);
     await settle();
@@ -137,8 +167,10 @@ describe('when the SAP cross-check cannot be reached', () => {
     // The order only SAP knows about is listed, and flagged...
     expect(await screen.findByText('4500000999')).toBeInTheDocument();
     expect(screen.getByText(/not recorded here yet/i)).toBeInTheDocument();
-    // ...while the tracked one is not duplicated by its own ledger entry.
-    expect(screen.getAllByText('PO-2026-0001')).toHaveLength(1);
+    // ...while the tracked one is not duplicated by its own ledger entry. It
+    // is listed by SAP's number, which is also the number the ledger entry
+    // carries, so a duplicate would show it twice.
+    expect(screen.getAllByText('4500000123')).toHaveLength(1);
   });
 
   it('opens the same detail page for an unrecorded order, without offering writes', async () => {

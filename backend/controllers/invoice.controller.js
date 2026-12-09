@@ -9,6 +9,7 @@ const { INVOICE_INCLUDE, formatInvoice } = require('../db/invoiceHelpers');
 const { flattenPaymentItems } = require('../db/paymentHelpers');
 const { mapWithConcurrency } = require('../utils/concurrencyPool');
 const { withVendorNames } = require('../utils/vendorNames');
+const { withPoNumbers, withPoNumber } = require('../utils/poNumbers');
 const { listWhere } = require('../utils/listFilters');
 
 // At most this many invoicePaymentDetail calls run at once (issue #71) — an
@@ -50,7 +51,8 @@ const getInvoices = asyncHandler(async (req, res, next) => {
   res.json({
     // Finding 4.3 — see the same note on getPOs. Finance reads this list
     // across every supplier, so a row names the company, not only the code.
-    invoices: await withVendorNames(invoices.map(formatInvoice)),
+    // And the order each one is against, by SAP's number (utils/poNumbers.js).
+    invoices: await withPoNumbers(await withVendorNames(invoices.map(formatInvoice))),
     pagination: {
       total,
       page: Number(page),
@@ -68,7 +70,7 @@ const getInvoiceById = asyncHandler(async (req, res, next) => {
   if (!invoice) {
     return next(ApiError.notFound('Invoice not found'));
   }
-  res.json(formatInvoice(invoice));
+  res.json(await withPoNumber(formatInvoice(invoice)));
 });
 
 // @desc    Update Invoice status

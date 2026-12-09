@@ -8,6 +8,7 @@ import { usePortal } from '@/lib/portal-context';
 import { useTheme } from '@/lib/theme-context';
 import { useWhoami } from '@/lib/whoami';
 import { modulesFor } from '@/lib/onboarding';
+import { poNumber, rfqNumber } from '@/lib/docNumbers';
 import { BACK_OFFICE, OVERVIEW, SUPPLIER_MODULES } from '@/components/portal/supplierModules';
 
 // Lightweight subsequence-aware substring match across a record's searchable text.
@@ -101,12 +102,12 @@ export default function CommandPalette() {
     const out = [];
 
     (state?.pos || []).forEach((po) => {
-      const search = `${po.id ?? ''} ${po.status ?? ''} ${po.vendorName ?? ''} po purchase order`;
+      const search = `${po.sapPoNumber ?? ''} ${po.id ?? ''} ${po.status ?? ''} ${po.vendorName ?? ''} po purchase order`;
       if (matches(search, q)) {
         out.push({
           key: `po-${po.id}`,
           group: 'Purchase orders',
-          name: String(po.id ?? 'PO'),
+          name: String(poNumber(po) ?? 'PO'),
           subtitle: po.status ? `PO · ${po.status}` : 'Purchase Order',
           icon: ShoppingBag,
           perform: () => { setSelectedPoId(po.id); setActiveTab('pos'); },
@@ -115,13 +116,13 @@ export default function CommandPalette() {
     });
 
     (state?.rfqs || []).forEach((rfq) => {
-      const search = `${rfq.id ?? ''} ${rfq.title ?? ''} ${rfq.status ?? ''} rfq quotation`;
+      const search = `${rfq.sapDocNumber ?? ''} ${rfq.id ?? ''} ${rfq.title ?? ''} ${rfq.status ?? ''} rfq quotation`;
       if (matches(search, q)) {
         out.push({
           key: `rfq-${rfq.id}`,
           group: 'RFQs',
-          name: String(rfq.title || rfq.id || 'RFQ'),
-          subtitle: rfq.id ? `RFQ · ${rfq.id}` : 'Request for Quotation',
+          name: String(rfq.title || rfqNumber(rfq) || 'RFQ'),
+          subtitle: rfq.id ? `RFQ · ${rfqNumber(rfq)}` : 'Request for Quotation',
           icon: FileText,
           perform: () => { setSelectedRfqId(rfq.id); setActiveTab('rfqs'); },
         });
@@ -130,7 +131,7 @@ export default function CommandPalette() {
 
     (state?.invoices || []).forEach((inv) => {
       const num = inv.invoiceNumber ?? inv.id;
-      const search = `${num ?? ''} ${inv.status ?? ''} ${inv.poId ?? ''} invoice bill`;
+      const search = `${num ?? ''} ${inv.status ?? ''} ${inv.sapPoNumber ?? ''} ${inv.poId ?? ''} invoice bill`;
       if (matches(search, q)) {
         out.push({
           key: `inv-${inv.id ?? num}`,

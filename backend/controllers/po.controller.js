@@ -11,6 +11,7 @@ const { TtlCache } = require('../utils/ttlCache');
 
 const { requireVendorScope, withVendorScope, scopedWhere } = require('../utils/requestScope');
 const { withVendorNames } = require('../utils/vendorNames');
+const { withPoNumbers } = require('../utils/poNumbers');
 const { listWhere } = require('../utils/listFilters');
 const {
   buildPlan,
@@ -951,7 +952,7 @@ const getASNForPO = asyncHandler(async (req, res, next) => {
   // Every shipment with a line on this order, including one shared with
   // the supplier's other orders.
   const asns = await prisma.aSN.findMany({ where: { items: { some: { poId: req.params.id } } }, include: ASN_INCLUDE, orderBy: { createdAt: 'desc' } });
-  res.json(asns.map(formatAsn));
+  res.json(await withPoNumbers(asns.map(formatAsn)));
 });
 
 // @desc    Get all ASNs for current vendor
@@ -990,7 +991,8 @@ const getASNs = asyncHandler(async (req, res, next) => {
   ]);
 
   res.json({
-    asns: asns.map(formatAsn),
+    // Each shipment's orders by SAP's number (utils/poNumbers.js).
+    asns: await withPoNumbers(asns.map(formatAsn)),
     pagination: {
       total,
       page,

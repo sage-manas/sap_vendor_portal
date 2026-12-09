@@ -3,6 +3,7 @@ const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { withoutTenantScope } = require('../utils/tenantContext');
 const { withVendorNames } = require('../utils/vendorNames');
+const { withPoNumbers } = require('../utils/poNumbers');
 const { todayIn, tenantTimezone } = require('../utils/usage');
 const { recordAudit } = require('../utils/audit');
 const { AUDIT_ACTIONS } = require('../config/auditActions');
@@ -82,7 +83,7 @@ const getAsnMonitor = asyncHandler(async (req, res) => {
     return asn.sapSyncError || jobs.map((job) => job.lastError).find(Boolean) || 'SAP did not answer';
   };
 
-  const shape = async (rows, extra) => withVendorNames(rows.map((row) => ({ ...formatAsn(row), ...(extra ? extra(row) : {}) })));
+  const shape = async (rows, extra) => withPoNumbers(await withVendorNames(rows.map((row) => ({ ...formatAsn(row), ...(extra ? extra(row) : {}) }))));
 
   res.json({
     date,

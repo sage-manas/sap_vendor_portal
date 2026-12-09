@@ -7,6 +7,7 @@ import DataTable from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/Page';
 import { invoiceStatusVariant } from '@/lib/statusColors';
 import { displayDate } from '@/lib/displayDate';
+import { poNumberOf as orderNumberOf } from '@/lib/docNumbers';
 
 
 const inr = (value) => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -129,7 +130,8 @@ export default function InvoiceProcessingView({ state }) {
         </div>
       ),
     },
-    { key: 'poId', header: 'Order', mono: true },
+    // SAP's number for the order; a sapOnly row's poId already is one.
+    { key: 'poId', header: 'Order', render: (inv) => <span className="mono">{orderNumberOf(inv, state.pos)}</span> },
     {
       key: 'value',
       header: 'Value (₹)',

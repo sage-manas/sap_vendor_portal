@@ -12,6 +12,7 @@ import { displayDate } from '@/lib/displayDate';
 import { useResource } from '@/components/console/primitives';
 import { poService } from '@/features/purchase-order/services/poService';
 import { shippableLines } from '../lines';
+import { poNumberOf, poNumberById } from '@/lib/docNumbers';
 
 // ASN design screen V1: the supplier's shipment notices and drafts.
 
@@ -27,7 +28,8 @@ const STATUS_FILTERS = [
   { value: 'closed', label: 'Rejected or cancelled', match: (s) => s === 'Rejected' || s === 'Cancelled' },
 ];
 
-const ordersOf = (asn) => [...new Set([asn.poId, ...(asn.items || []).map((item) => item.poId)].filter(Boolean))];
+// Each order on a shipment, by SAP's number where it has one (lib/docNumbers.js).
+const ordersOf = (asn, pos) => [...new Set([asn, ...(asn.items || [])].map((ref) => poNumberOf(ref, pos)).filter(Boolean))];
 const totalQty = (asn) => (asn.items || []).reduce((sum, item) => sum + (Number(item.shippedQuantity) || 0), 0);
 
 export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) {
@@ -48,14 +50,14 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
   const needle = query.trim().toLowerCase();
   const rows = asns
     .filter((asn) => STATUS_FILTERS.find((f) => f.value === filter).match(asn.status))
-    .filter((asn) => !needle || [asn.id, asn.invoiceReference, asn.vehicleNumber, ...ordersOf(asn)]
+    .filter((asn) => !needle || [asn.id, asn.invoiceReference, asn.vehicleNumber, asn.poId, ...ordersOf(asn, pos)]
       .some((value) => String(value || '').toLowerCase().includes(needle)))
     .map((asn) => ({ ...asn, key: asn.id }));
 
   const columns = [
     { key: 'id', header: 'ASN', mono: true, primary: true },
     { key: 'submittedAt', header: 'Created', render: (asn) => displayDate(asn.submittedAt || asn.createdAt) },
-    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono">{ordersOf(asn).join(', ')}</span> },
+    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono">{ordersOf(asn, pos).join(', ')}</span> },
     { key: 'plant', header: 'Plant', render: (asn) => asn.plant || '—' },
     { key: 'lines', header: 'Lines', align: 'right', render: (asn) => <span className="mono">{(asn.items || []).length}</span> },
     { key: 'qty', header: 'Total qty', align: 'right', render: (asn) => <span className="mono">{totalQty(asn)}</span> },
@@ -82,7 +84,8 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
       header: 'Orders',
       wrap: true,
       render: (draft) => {
-        const ids = [...new Set([draft.poId, ...((draft.payload?.items) || []).map((item) => item.poId)].filter(Boolean))];
+        const ids = [...new Set([draft.poId, ...((draft.payload?.items) || []).map((item) => item.poId)].filter(Boolean))]
+          .map((poId) => poNumberById(poId, pos));
         return <span className="mono">{ids.join(', ') || '—'}</span>;
       },
     },

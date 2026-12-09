@@ -18,6 +18,7 @@ import { downloadFromApi } from '@/lib/download';
 import { INVOICE_STATUS, isInvoiceOpen } from '@/lib/documentStatus';
 import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceRefs } from '@/lib/paymentInvoiceLabel';
+import { poNumberOf } from '@/lib/docNumbers';
 
 // The supplier's reports.
 //
@@ -141,7 +142,7 @@ export default function ReportsAnalyticsView({ state }) {
     else if (isMsme && days >= 30) msme = 'Critical (45-Day Alert)';
     return {
       ref: row.invoiceNumber || row.id,
-      poId: row.poId,
+      poId: poNumberOf(row),
       rawDate: row.invoiceDate,
       invoiceStatus: row.status,
       amount: money(row.totalAmount),
@@ -162,7 +163,7 @@ export default function ReportsAnalyticsView({ state }) {
       date: row.invoiceDate,
       type: 'RE (Invoice)',
       doc: row.invoiceNumber || row.id,
-      desc: `Invoice against ${row.poId || 'order'}`,
+      desc: `Invoice against ${poNumberOf(row) || 'order'}`,
       debit: row.status === INVOICE_STATUS.REJECTED ? 0 : money(row.totalAmount),
       credit: 0,
       status: row.status === INVOICE_STATUS.CLEARED ? 'Cleared' : row.status,

@@ -5,6 +5,7 @@ import QRCode from 'qrcode';
 import { Printer } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { displayDate } from '@/lib/displayDate';
+import { poNumberOf } from '@/lib/docNumbers';
 
 // The ASN slip (ASN design screen V6, "Print ASN slip"): one A4 page that
 // travels with the goods. Gate security scans its QR code in SAP's own
@@ -92,7 +93,8 @@ export default function AsnSlip({ asn, supplierName, onBack }) {
           <tbody>
             {(asn.items || []).map((item) => (
               <tr key={`${item.poId}:${item.line}`} className="border-b border-black/30">
-                <td className="mono py-1.5 pr-2">{item.poId || asn.poId}</td>
+                {/* SAP's order number: the slip is read at the buyer's gate. */}
+                <td className="mono py-1.5 pr-2">{poNumberOf(item.poId ? item : asn)}</td>
                 <td className="mono py-1.5 pr-2">{item.line}</td>
                 <td className="py-1.5 pr-2"><span className="mono">{item.materialCode}</span> {item.description}</td>
                 <td className="mono py-1.5 pr-2 text-right">{item.shippedQuantity}</td>

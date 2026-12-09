@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { poService } from '@/features/purchase-order/services/poService';
 import { PageHeader, Notice, Status, Table, Loading, Field, useResource, formatDate } from '@/components/console/primitives';
+import { poNumberOf } from '@/lib/docNumbers';
 import KPICard, { KPIStrip } from '@/components/ui/KPICard';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceSession } from '@/lib/workspace-session';
@@ -35,7 +36,8 @@ const dueTone = (asn) => {
   return due < new Date() ? 'overdue' : null;
 };
 
-const ordersOf = (asn) => [...new Set([asn.poId, ...(asn.items || []).map((item) => item.poId)].filter(Boolean))].join(', ');
+// By SAP's number, which the API puts on each row (backend/utils/poNumbers.js).
+const ordersOf = (asn) => [...new Set([asn, ...(asn.items || [])].map((ref) => poNumberOf(ref)).filter(Boolean))].join(', ');
 const totalQty = (asn) => (asn.items || []).reduce((sum, item) => sum + (Number(item.shippedQuantity) || 0), 0);
 
 const baseColumns = [
@@ -184,7 +186,7 @@ export default function WorkspaceShipmentsPage() {
             columns={[
               { key: 'id', header: 'Shipment', render: (row) => <span className="mono">{row.id}</span> },
               { key: 'vendorName', header: 'Supplier', render: (row) => row.vendorName || <span className="mono">{row.vendorId}</span> },
-              { key: 'poId', header: 'Order', render: (row) => <span className="mono">{row.poId}</span> },
+              { key: 'poId', header: 'Order', render: (row) => <span className="mono">{poNumberOf(row)}</span> },
               { key: 'carrierName', header: 'Carrier', render: (row) => row.carrierName || '—' },
               { key: 'trackingNumber', header: 'Tracking', render: (row) => <span className="mono">{row.trackingNumber || '—'}</span> },
               { key: 'shipDate', header: 'Dispatched', render: (row) => <span className="whitespace-nowrap">{formatDate(row.shipDate)}</span> },

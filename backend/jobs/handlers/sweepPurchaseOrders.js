@@ -8,7 +8,7 @@ const { dueVendors, recordSweepTick } = require('../sweepHelpers');
 const { toNumber: toMoney } = require('../../utils/money');
 const { toNumber: toQty } = require('../../utils/quantity');
 const logger = require('../../utils/logger');
-const { ASN_OPEN } = require('../../config/statuses');
+const { ASN_OPEN, SAP_SYNC_STATE } = require('../../config/statuses');
 const { parseSapDate } = require('../../sap/mappings/dates');
 const { sameDelivery } = require('../../sap/mappings/goods-receipt-match');
 
@@ -173,7 +173,7 @@ async function reconcileReceipts({ clientId, vendor, orders }) {
 
   const pos = await prisma.purchaseOrder.findMany({
     where: { vendorId: vendor.vendorId, sapPoNumber: { in: withReceipts.map((o) => o.poNumber) } },
-    select: { id: true, sapPoNumber: true, vendorId: true },
+    select: { id: true, sapPoNumber: true, sapSyncState: true, vendorId: true },
   });
   if (!pos.length) return;
   const poByNumber = new Map(pos.map((po) => [po.sapPoNumber, po]));
@@ -259,7 +259,11 @@ async function reconcileReceipts({ clientId, vendor, orders }) {
         });
         haveDoc.add(doc.id);
         logger.info(`[jobs] sweepPurchaseOrders recorded ${grn.id} (SAP ${doc.grNumber}) on ${po.id} — ${asnId ? `against ${asnId} by inbound delivery` : 'no portal ASN'}`);
-        notifyVendor(clientId, po.vendorId, EVENTS.GRN_RECEIVED, grn);
+        // With the order's SAP number, once confirmed (utils/poNumbers.js).
+        notifyVendor(clientId, po.vendorId, EVENTS.GRN_RECEIVED, {
+          ...grn,
+          sapPoNumber: po.sapSyncState === SAP_SYNC_STATE.SYNCED ? po.sapPoNumber : null,
+        });
       } catch (error) {
         if (!isUniqueViolation(error)) throw error;
       }
