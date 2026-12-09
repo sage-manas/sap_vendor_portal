@@ -10,18 +10,11 @@ export default function PurchaseOrdersPage() {
     selectedPoId,
     setSelectedPoId,
     poHook,
-    addToast
   } = usePortal();
 
-  // Says so when the acknowledgement could not reach SAP (issue #351), rather
-  // than letting the status change imply the buyer's system knows.
-  const acknowledgePO = async (poId) => {
-    const result = await poHook.acknowledgePO(poId);
-    if (result?.success && !result.sapWritten) {
-      addToast('info', "Acknowledged in the portal. Your buyer's SAP system was not updated.");
-    }
-    return result;
-  };
+  // A portal-only record: nothing about it reaches SAP, so there is no SAP
+  // outcome to report here.
+  const acknowledgePO = (poId) => poHook.acknowledgePO(poId);
 
   return (
     <PurchaseOrdersView

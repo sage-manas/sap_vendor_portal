@@ -425,8 +425,6 @@ const bulkWriteFailure = (json, matches) => {
 };
 
 const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
-  const odata = createODataClient({ config });
-  const svc = services(config);
   // Polling cadence and timeout for awaitGoodsReceipt/awaitPaymentRun used to
   // live here (pollIntervalMs, goodsReceiptTimeoutMs, paymentRunTimeoutMs) —
   // moved to jobs/kinds.js's defaultIntervalMs/defaultMaxAttempts, since
@@ -1716,28 +1714,6 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     // notImplementedDriver until a real endpoint is confirmed and this can
     // make one, same as every other not-yet-built method on this driver.
 
-    // Logged only when something was actually written (issue #351): with no
-    // poAcknowledgeField this used to return a log anyway, so the tenant's
-    // SAP log showed "RFC_PO_ACKNOWLEDGE · SUCCESS" for a call never made.
-    // `sapWritten` tells the caller which of the two happened.
-    poAcknowledge: async ({ po }) => {
-      const ackField = config.fields?.poAcknowledgeField;
-      if (!ackField) {
-        logger.warn('[sap:s4_odata] poAcknowledge: no config.fields.poAcknowledgeField set — recording locally only, nothing written to SAP');
-        return { data: { sapWritten: false } };
-      }
-
-      await odata.call({
-        service: svc.purchaseOrder, method: 'PATCH', secrets,
-        path: `/A_PurchaseOrder('${po.sapPoNumber}')`,
-        body: { [ackField]: true },
-      });
-      return {
-        data: { sapWritten: true },
-        log: { vendorId: po.vendorId, payload: { poId: po.id, sapPoNumber: po.sapPoNumber, acknowledgedAt: po.acknowledgedAt }, documentRef: po.id },
-      };
-    },
-
     // Create an asset purchase order (account assignment category A) in SAP.
     //
     // CONFIRMED against the live sandbox —
@@ -2368,7 +2344,6 @@ module.exports = {
     // the observation behind it, and `vendorPoGrnDisplayTimeoutMs` (generated
     // below) is the one to set on a new connection.
     { name: 'poGrnTimeoutMs', label: 'PO/GRN detail request timeout (ms) — superseded by vendorPoGrnDisplayTimeoutMs; still honoured where already set', type: 'number' },
-    { name: 'fields.poAcknowledgeField', label: 'PO field to set on supplier acknowledgement (extension field, optional)', type: 'text' },
     // One override per SAP method, generated from the contract so a method
     // added there is tunable the day it exists (sap/timeouts.js). Empty means
     // "use the shared Request timeout above", which is what every unmeasured

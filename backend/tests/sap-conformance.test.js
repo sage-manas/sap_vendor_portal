@@ -114,7 +114,7 @@ describe('the conformance suite', () => {
     // Bookkeeping-only methods (mirroring the mock: they log what the caller
     // already has rather than making a network call of their own) pass even
     // with no gateway configured — same as they would against a real one.
-    for (const method of ['vendorVerifyKyc', 'poAcknowledge']) {
+    for (const method of ['vendorVerifyKyc']) {
       expect(byMethod[method].status).toBe('passed');
     }
 

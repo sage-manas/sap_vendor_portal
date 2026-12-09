@@ -948,8 +948,6 @@ const seedSapLogs = async (vendor, vendor2, plan) => {
       payload: { sapVendorCode: 'VND-51204', status: 'Approved' } },
     { key: 'QUOTATION_PRICE_UPDATE', at: '2026-06-09T09:15:00Z', documentRef: '6100238841',
       payload: { rfq_number: '6100238841', items: [{ line: 10, netPrice: 1450 }, { line: 20, netPrice: 890 }] } },
-    { key: 'PO_ACKNOWLEDGE', at: '2026-06-16T11:41:00Z', documentRef: 'PO-2026-0001',
-      payload: { poId: 'PO-2026-0001', acknowledgedAt: '2026-06-16T11:41:00Z' } },
     { key: 'GOODS_RECEIPT', at: '2026-07-04T14:04:00Z', documentRef: 'GRN-180043117',
       payload: { id: 'GRN-180043117', poId: 'PO-2026-0001', sapMigoDoc: 'MIGO-18400291746', receivedBy: 'SAP Warehouse Staff' } },
     { key: 'GOODS_RECEIPT_READ', at: '2026-07-04T14:04:02Z', documentRef: 'GRN-180043117',
@@ -964,8 +962,6 @@ const seedSapLogs = async (vendor, vendor2, plan) => {
     // The AMC's first quarterly instalment, cleared by F110.
     { key: 'PAYMENT_RUN', at: `${plan.planClearedAt.toISOString().slice(0, 10)}T18:30:00Z`, documentRef: plan.planPaymentId,
       payload: { id: plan.planPaymentId, invoiceId: plan.planInvoiceId, runId: 'F110-071826', utrCode: 'UTR2026071800552104', sapPaymentDoc: 'PAY-5341021009' } },
-    { key: 'PO_ACKNOWLEDGE', at: '2026-09-01T07:20:00Z', documentRef: 'PO-2026-0005',
-      payload: { poId: 'PO-2026-0005', acknowledgedAt: '2026-09-01T07:20:00Z' } },
     // The second supplier's onboarding KYC — submitRegistration runs this
     // before a client admin ever sees the Under Review record.
     { key: 'VENDOR_KYC_VERIFY', at: '2026-09-06T09:10:00Z', documentRef: vendor2.pk, vendorId: vendor2.vendorId,

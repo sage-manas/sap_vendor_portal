@@ -154,9 +154,9 @@ const SAP_METHODS = {
   // ones it holds. POST /pos/simulate and its poProvision/poProvisioned pair
   // are gone, and so is poInboundSync: awarding an RFQ creates a local order
   // with no SAP number, and real orders are read from SAP via
-  // vendorPoGrnDisplay. Acknowledgement is the one thing a supplier tells SAP
-  // about an order, and it is a change to a document SAP already owns.
-  poAcknowledge:     { transaction: 'PO_ACKNOWLEDGE', fields: { 'po.sapPoNumber': 'EBELN' } },
+  // vendorPoGrnDisplay. A supplier's acknowledgement is not here either: it is
+  // a portal-only record (po.controller.js's acknowledgePO) and tells SAP
+  // nothing.
 
   // ...with exactly one exception, added deliberately and scoped narrowly:
   // poAssetCreate creates an **asset** purchase order (account assignment
@@ -178,9 +178,9 @@ const SAP_METHODS = {
   // award and no supplier bid behind an asset PO, so there is no ledger for a
   // discovery sweep to correlate it against later.
   // `createsDocument` separates the two writes that bring something new into
-  // existence — this one and vendorCreate — from the three that *change* a
-  // document SAP already owns: poAcknowledge, quotationUpdatePrice and
-  // poInvoicePlanUpdate can be run twice harmlessly, so they are deliberately
+  // existence — this one and vendorCreate — from the two that *change* a
+  // document SAP already owns: quotationUpdatePrice and poInvoicePlanUpdate
+  // can be run twice harmlessly, so they are deliberately
   // left exercisable by the conformance runner. This one and vendorCreate
   // cannot: each consumes a number range and leaves a document behind on
   // every run. The conformance runner reads the flag and skips it — see
@@ -200,7 +200,7 @@ const SAP_METHODS = {
   //                          so unlogged like the other display methods.
   //   poInvoicePlanUpdate  — write a plan the buyer configured in the portal
   //                          back to the order. This IS a change to a document
-  //                          SAP owns, same category as poAcknowledge, so it is
+  //                          SAP owns, same category as quotationUpdatePrice, so it is
   //                          logged as a business transaction.
   //
   //   poInvoicePlanNumbers — which plan (FPLA-FPLNR) SAP holds against each

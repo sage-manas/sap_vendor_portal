@@ -242,7 +242,10 @@ const getSapPoDetail = asyncHandler(async (req, res, next) => {
   res.json({ order, source });
 });
 
-// @desc    Acknowledge PO
+// @desc    Acknowledge PO — a portal-only record. The supplier is telling the
+//          buying team, here; nothing is written to SAP and no SAP call is
+//          logged. (It used to PATCH an extension field on the SAP order when
+//          one was configured.)
 // @route   PUT /api/pos/:id/acknowledge
 // @access  Public
 const acknowledgePO = asyncHandler(async (req, res, next) => {
@@ -258,21 +261,8 @@ const acknowledgePO = asyncHandler(async (req, res, next) => {
   await prisma.purchaseOrder.update({ where: { pk: po.pk }, data: { acknowledgedAt: new Date() } });
   const updated = await syncPoStatus(prisma, po.pk);
 
-  const sap = await getSapAdapterForClient(req.clientId);
-  const { transaction, sapWritten } = await sap.poAcknowledge({ po: formatPo(updated) });
-
-  // Announced only when SAP was actually written to (issue #351) — the driver
-  // logs nothing otherwise, so the live feed must not claim a call either.
-  if (sapWritten) {
-    const io = req.app.get('io');
-    emitToVendor(io, req.clientId, updated.vendorId, EVENTS.LOG_NEW, { type: transaction.type, name: transaction.code });
-  }
-
   res.json({
-    message: sapWritten
-      ? 'Purchase Order acknowledged successfully'
-      : "Purchase Order acknowledged in the portal. Your buyer's SAP system was not updated.",
-    sapWritten: Boolean(sapWritten),
+    message: 'Purchase Order acknowledged successfully',
     po: formatPo(updated),
   });
 });

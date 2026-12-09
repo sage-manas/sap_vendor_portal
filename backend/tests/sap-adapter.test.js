@@ -336,15 +336,15 @@ describe('the mock driver', () => {
   it('logs a call under the transaction registry’s own code and direction', async () => {
     const adapter = await getSapAdapterForClient('CLT-0001');
 
-    await runWithTenant('CLT-0001', () => adapter.poAcknowledge({
-      po: { id: 'PO-2026-0001', vendorId: 'vendor_1', acknowledgedAt: new Date() },
+    await runWithTenant('CLT-0001', () => adapter.quotationUpdatePrice({
+      vendor: { vendorId: 'vendor_1' }, sapRfqNumber: '6000000072', items: [],
     }));
 
-    const entry = await runWithTenant('CLT-0001', () => prisma.sapLog.findFirst({ where: { documentRef: 'PO-2026-0001' } }));
+    const entry = await runWithTenant('CLT-0001', () => prisma.sapLog.findFirst({ where: { documentRef: '6000000072' } }));
     expect(entry).toMatchObject({
-      name: SAP_TRANSACTIONS.PO_ACKNOWLEDGE.code,
-      type: SAP_TRANSACTIONS.PO_ACKNOWLEDGE.type,
-      direction: SAP_TRANSACTIONS.PO_ACKNOWLEDGE.direction,
+      name: SAP_TRANSACTIONS.QUOTATION_PRICE_UPDATE.code,
+      type: SAP_TRANSACTIONS.QUOTATION_PRICE_UPDATE.type,
+      direction: SAP_TRANSACTIONS.QUOTATION_PRICE_UPDATE.direction,
       status: 'SUCCESS',
       clientId: 'CLT-0001',
     });
@@ -874,11 +874,11 @@ describe('one tenant’s SAP configuration is invisible to another', () => {
     const a = await getSapAdapterForClient('CLT-0001');
     const b = await getSapAdapterForClient('CLT-0002');
 
-    await runWithTenant('CLT-0001', () => a.poAcknowledge({ po: { id: 'PO-A', vendorId: 'v', acknowledgedAt: new Date() } }));
-    await runWithTenant('CLT-0002', () => b.poAcknowledge({ po: { id: 'PO-B', vendorId: 'v', acknowledgedAt: new Date() } }));
+    await runWithTenant('CLT-0001', () => a.quotationUpdatePrice({ vendor: { vendorId: 'v' }, sapRfqNumber: '6000000001', items: [] }));
+    await runWithTenant('CLT-0002', () => b.quotationUpdatePrice({ vendor: { vendorId: 'v' }, sapRfqNumber: '6000000002', items: [] }));
 
     const seenByA = await runWithTenant('CLT-0001', () => prisma.sapLog.findMany({}));
     expect(seenByA).toHaveLength(1);
-    expect(seenByA[0].documentRef).toBe('PO-A');
+    expect(seenByA[0].documentRef).toBe('6000000001');
   });
 });

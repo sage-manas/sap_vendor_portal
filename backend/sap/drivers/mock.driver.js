@@ -777,16 +777,6 @@ const createMockDriver = ({ config = {} } = {}) => {
 
     // --- Sourcing ---------------------------------------------------------
 
-    poAcknowledge: async ({ po }) => ({
-      // The simulator stands in for SAP, so its acknowledgement is "written".
-      data: { sapWritten: true },
-      log: {
-        vendorId: po.vendorId,
-        payload: { poId: po.id, acknowledgedAt: po.acknowledgedAt },
-        documentRef: po.id,
-      },
-    }),
-
     // Mirrors the real driver's ZQUOT_NETPR/QUOT_UPDPR: always accepts the
     // price update and echoes the document number back, the way SAP's `{
     // STATUS: 'S', MESSAGE, RFQ_NUMBER }` response does.
