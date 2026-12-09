@@ -18,7 +18,7 @@ import { DocumentHero } from '@/components/ui/dashboard';
 import { DropdownMenu, Pagination, SegmentedControl, Tabs } from '@/components/ui/controls';
 import { poStatusVariant } from '@/lib/statusColors';
 import { describeSyncState } from '@/lib/syncState';
-import { poKind, lineKind, lineHasInvoicePlan, hasInvoicePlan as poHasInvoicePlan, hasPendingInvoicePlanChange, invoicePlanNumbers } from '@/features/purchase-order/poKind';
+import { poKind, lineKind, lineHasInvoicePlan, hasInvoicePlan as poHasInvoicePlan, hasPendingInvoicePlanChange, invoicePlanNumbers, invoicePlanLabel, poTypeLabel, poPlants } from '@/features/purchase-order/poKind';
 import { useWhoami } from '@/lib/whoami';
 import { rfqService } from '@/features/rfq/services/rfqService';
 import { poService } from '@/features/purchase-order/services/poService';
@@ -216,7 +216,6 @@ export default function PurchaseOrdersView({
         sapOnly: true,
         createdDate: order.poDate || null,
         buyerName: order.buyerName || '—',
-        plant: items.find(i => i.plant)?.plant || '—',
         currency: order.currency || 'INR',
         status: delivered ? 'Delivered' : inFlight ? 'Dispatched' : 'Open',
         items,
@@ -308,7 +307,7 @@ export default function PurchaseOrdersView({
 
   // Fetch unique plants and buyers from actual PO list for filters
   // A PO with no plant or buyer has nothing to filter by, so it adds no option.
-  const uniquePlants = Array.from(new Set(cleanPOs.map(p => p.plant).filter(Boolean)));
+  const uniquePlants = Array.from(new Set(allPOs.flatMap(poPlants))).sort();
   const uniqueBuyers = Array.from(new Set(cleanPOs.map(p => p.buyerName).filter(Boolean)));
 
 
@@ -317,7 +316,14 @@ export default function PurchaseOrdersView({
   const openAsnWizard = (po) => router.push(`/asn?new=1&po=${encodeURIComponent(po.id)}`);
 
   // Handle PO Row selection
+  // Opening a new order acknowledges it: the supplier has now seen it, which
+  // is all acknowledgement records (portal-only — it never writes to SAP).
+  // Only for someone who may acknowledge, so the buyer's own staff browsing
+  // the list do not acknowledge on the supplier's behalf; and never for an
+  // order the portal has not recorded, which has no row to acknowledge.
+  const canAcknowledge = (permissions || []).includes('po:acknowledge');
   const handleOpenPoDetails = (po) => {
+    if (canAcknowledge && po.status === 'Open' && !po.sapOnly) acknowledgePO(po.id);
     setActivePo(po);
     setDetailTab('po_detail');
     setCurrentView('detail');
@@ -349,7 +355,7 @@ export default function PurchaseOrdersView({
           (statusFilter === 'Shipment Sent' && mappedStatus === 'Dispatched') ||
           (statusFilter === 'Delivery Confirmed' && (mappedStatus === 'Delivered' || mappedStatus === 'Invoiced' || mappedStatus === 'Paid'));
 
-        const matchesPlant = plantFilter === 'all' || po.plant === plantFilter;
+        const matchesPlant = plantFilter === 'all' || poPlants(po).includes(plantFilter);
         const matchesBuyer = buyerFilter === 'all' || po.buyerName === buyerFilter;
 
         return matchesSearch && matchesStatus && matchesPlant && matchesBuyer;
@@ -365,6 +371,12 @@ export default function PurchaseOrdersView({
         } else if (sortField === 'itemsCount') {
           fieldA = (a.items || []).length;
           fieldB = (b.items || []).length;
+        } else if (sortField === 'type') {
+          fieldA = poTypeLabel(a);
+          fieldB = poTypeLabel(b);
+        } else if (sortField === 'plant') {
+          fieldA = poPlants(a).join(', ');
+          fieldB = poPlants(b).join(', ');
         } else if (sortField === 'id') {
           // By the number the column shows.
           fieldA = poNumber(a);
@@ -614,13 +626,17 @@ export default function PurchaseOrdersView({
     {
       key: 'type',
       header: 'Type',
+      sortable: true,
       render: (po) => {
         const kind = poKind(po);
+        const planLabel = invoicePlanLabel(po);
         return (
           <span className="inline-flex items-center gap-1.5 text-fg-muted" title={kind.hint}>
             {kind.label}
-            {poHasInvoicePlan(po) && (
-              <CalendarClock className="size-4 text-fg-subtle" strokeWidth={1.5} aria-label="Invoiced against an invoicing plan, not on goods receipt" />
+            {planLabel && (
+              <span className="inline-flex items-center gap-1 text-fg-subtle" title="Invoiced against an invoicing plan, not on goods receipt">
+                · <CalendarClock className="size-4" strokeWidth={1.5} aria-hidden="true" />{planLabel}
+              </span>
             )}
             {/* The one signal on this list that a supplier's proposed plan
                 change is sitting unapproved — without it, the only way to
@@ -632,8 +648,10 @@ export default function PurchaseOrdersView({
         );
       },
     },
-    { key: 'buyerName', header: 'Buyer', wrap: true, render: (po) => po.buyerName || '—' },
-    { key: 'plant', header: 'Plant', wrap: true, render: (po) => po.plant || '—' },
+    // One line per row on every page: a long buyer name is cut, not wrapped,
+    // so an order's row height does not depend on what else is on the page.
+    { key: 'buyerName', header: 'Buyer', render: (po) => <span className="block max-w-56 truncate" title={po.buyerName || undefined}>{po.buyerName || '—'}</span> },
+    { key: 'plant', header: 'Plant', sortable: true, render: (po) => <span className="mono">{poPlants(po).join(', ') || '—'}</span> },
     { key: 'itemsCount', header: 'Lines', align: 'right', sortable: true, render: (po) => <span className="mono">{(po.items || []).length}</span> },
     { key: 'value', header: 'Value (₹)', align: 'right', sortable: true, render: (po) => <span className="mono">{poAmount(po)}</span> },
     { key: 'status', header: 'Status', sortable: true, render: (po) => renderStatusChip(po.status) },

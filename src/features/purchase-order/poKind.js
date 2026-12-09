@@ -132,6 +132,37 @@ export const hasInvoicePlan = (po) => (po?.items || []).some(lineHasInvoicePlan)
 export const hasPendingInvoicePlanChange = (po) =>
   (po?.items || []).some((item) => Boolean(item?.invoicePlan?.pendingChange));
 
+/**
+ * How an invoice-planned order is billed, in the words a supplier uses:
+ * 'Milestone' for SAP's partial plan (PlanType.Partial), 'Periodic' for a
+ * periodic one, 'Plan' when only SAP's plan number is known (an
+ * order read straight from the ledger carries no plan type). Null when no
+ * line is invoice-planned.
+ */
+export const invoicePlanLabel = (po) => {
+  const planned = (po?.items || []).filter(lineHasInvoicePlan);
+  if (!planned.length) return null;
+  const types = new Set(planned.map(item => item?.invoicePlan?.type).filter(Boolean));
+  if (types.size === 1) return types.has('Periodic') ? 'Periodic' : 'Milestone';
+  return 'Plan';
+};
+
+/**
+ * The order's type as one sortable string: its category, then how it is
+ * billed when that is not on receipt — "Asset · Milestone".
+ */
+export const poTypeLabel = (po) =>
+  [poKind(po).label, invoicePlanLabel(po)].filter(Boolean).join(' · ');
+
+/**
+ * The plants this order's lines are received at. Plant lives on the line, not
+ * the header (migration 20260916120000_po_org_scope): an order can span
+ * several.
+ */
+export const poPlants = (po) => [...new Set(
+  (po?.items || []).map(item => item?.plant).filter(Boolean).map(String),
+)];
+
 /** The SAP plan numbers on this order, for display. Empty when none. */
 export const invoicePlanNumbers = (po) => [...new Set(
   (po?.items || [])
