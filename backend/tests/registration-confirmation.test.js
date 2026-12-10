@@ -105,7 +105,7 @@ describe('registration does not say what already exists', () => {
   it('answers a taken email, GSTIN and vendor ID exactly as it answers a free one', async () => {
     const fresh = await register({ vendorId: 'enum_fresh', email: 'fresh@example.com', gstin: '27AAAAA5002A1ZQ', pan: 'AAAAA5002A' });
     const takenEmail = await register({ vendorId: 'enum_b', email: first.email, gstin: '27AAAAA5003A1ZP', pan: 'AAAAA5003A' });
-    const takenGstin = await register({ vendorId: 'enum_c', email: 'c@example.com', gstin: first.gstin, pan: 'AAAAA5004A' });
+    const takenGstin = await register({ vendorId: 'enum_c', email: 'c@example.com', gstin: first.gstin, pan: first.pan });
     const takenId = await register({ vendorId: first.vendorId, email: 'd@example.com', gstin: '27AAAAA5005A1ZN', pan: 'AAAAA5005A' });
 
     for (const res of [takenEmail, takenGstin, takenId]) {
@@ -125,7 +125,7 @@ describe('registration does not say what already exists', () => {
   });
 
   it('tells the submitted address when the company is already registered, and creates nothing', async () => {
-    await register({ vendorId: 'enum_c', email: 'c@example.com', gstin: first.gstin, pan: 'AAAAA5004A' });
+    await register({ vendorId: 'enum_c', email: 'c@example.com', gstin: first.gstin, pan: first.pan });
     await drainBackground();
 
     expect(mailsTo('c@example.com', 'registrationRefused')).toHaveLength(1);

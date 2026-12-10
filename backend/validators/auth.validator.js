@@ -1,5 +1,6 @@
 const { z } = require('zod');
 const { gstinField } = require('./common.validator');
+const { withGstinIdentity } = require('../utils/gstinIdentity');
 
 const panRegex = /^[A-Z0-9]{5}[0-9]{4}[A-Z]{1}$/i;
 const phoneRegex = /^[6-9]\d{9}$/;
@@ -27,22 +28,32 @@ const registerSchema = z.strictObject({
   password: passwordField,
   companyName: z.string().min(3).max(100),
   gstin: gstinField,
-  pan: z.string().regex(panRegex, { message: "Invalid PAN format" }),
+  // Optional: the GSTIN carries it (issue #367). Sent anyway, it must agree.
+  pan: z.string().regex(panRegex, { message: "Invalid PAN format" }).optional(),
   email: z.string().email({ message: "Invalid email format" }),
   phone: z.string().regex(phoneRegex, { message: "Invalid phone number format" }).optional().or(z.literal('')),
-  
+
   // Flat address & bank details
   address: z.string().optional(),
   city: z.string().optional(),
   state: z.string().optional(),
   postalCode: z.string().optional(),
-  
+
   bankName: z.string().optional(),
   accountNumber: z.string().optional(),
   ifscCode: z.string().optional(),
   accountName: z.string().optional(),
   bankBranch: z.string().optional(),
-});
+})
+  // Here and not in the controller: registration answers 202 before it does
+  // any work (finding 1.4), so a disagreeing PAN has to be refused while there
+  // is still a response to refuse it in. The parsed body carries the derived
+  // PAN and state onward.
+  .superRefine((body, ctx) => {
+    const { errors } = withGstinIdentity(body);
+    if (errors) ctx.addIssue({ code: 'custom', path: ['pan'], message: errors.pan });
+  })
+  .transform((body) => withGstinIdentity(body).data);
 
 const loginSchema = z.strictObject({
   vendorIdOrEmail: z.string().min(1, { message: "Vendor ID or Email is required" }),

@@ -40,6 +40,8 @@ describe('Vendor.gstin is unique per tenant, not platform-wide (issue #67)', () 
       .set('x-client-slug', 'legacy')
       .send({
         ...require('./helpers').baseVendor,
+        // The PAN comes from the GSTIN; baseVendor's belongs to another one.
+        pan: undefined,
         vendorId: 'vendor_gstin_d', email: 'gstin-d@example.com', gstin: SHARED_GSTIN,
       });
 
@@ -61,6 +63,7 @@ describe('Vendor.gstin is unique per tenant, not platform-wide (issue #67)', () 
       .set('x-client-slug', 'rival')
       .send({
         ...require('./helpers').baseVendor,
+        pan: undefined,
         vendorId: 'vendor_gstin_f', email: 'gstin-shared-email@example.com', gstin: '29AABCF0000F1ZE',
       });
 

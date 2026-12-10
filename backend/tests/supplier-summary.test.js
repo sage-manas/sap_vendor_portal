@@ -345,7 +345,7 @@ describe('GET /api/dashboard/summary over more documents than fit in a page', ()
   it('does not leak another supplier\'s documents into a supplier\'s own figures', async () => {
     const other = await registerVendor(app, {
       vendorId: 'vendor_summary_2', gstin: '27AAAAA9281A1Z1',
-      email: 'summary2@example.com', pan: 'AAAAA9281B',
+      email: 'summary2@example.com',
     }, { onboarded: true });
 
     const body = await auth(other.token)(request(app).get('/api/dashboard/summary'));
@@ -460,7 +460,7 @@ describe('the supplier report exports cover every row', () => {
   it('does not hand another supplier\'s rows to a supplier who asks', async () => {
     const other = await registerVendor(app, {
       vendorId: 'vendor_summary_3', gstin: '27AAAAA9282A1Z0',
-      email: 'summary3@example.com', pan: 'AAAAA9282B',
+      email: 'summary3@example.com',
     }, { onboarded: true });
 
     const res = await auth(other.token)(request(app).get('/api/reports/exports/invoice-ageing'));

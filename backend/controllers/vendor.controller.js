@@ -20,6 +20,7 @@ const {
   vendorStatusFilter, INVOICE_OPEN, INVOICE_STATUS,
 } = require('../config/statuses');
 const { generateVendorId, identityConflict, unguessablePassword } = require('../utils/vendorIdentity');
+const { withGstinIdentity } = require('../utils/gstinIdentity');
 
 const IDENTITY_CONFLICT_MESSAGE = {
   vendorId: 'A supplier with this vendor ID already exists',
@@ -210,7 +211,10 @@ const getProfile = asyncHandler(async (req, res, next) => {
 // gets in: the tenant never sets a password, so the account is created with one
 // nobody knows and the supplier claims it through an emailed link (ADR-0026).
 const createVendor = asyncHandler(async (req, res, next) => {
-  const mappedBody = mapIncomingBody(req.body);
+  const { data: mappedBody, errors: identityErrors } = withGstinIdentity(mapIncomingBody(req.body));
+  if (identityErrors) {
+    return next(ApiError.badRequest('The PAN does not match the GSTIN', { errors: identityErrors }));
+  }
   const { companyName, gstin, pan, email } = mappedBody;
 
   const conflict = await identityConflict({ email, gstin, clientId: req.client.clientId });
@@ -315,7 +319,10 @@ const updateProfile = asyncHandler(async (req, res, next) => {
     return next(ApiError.notFound('Vendor profile not found'));
   }
 
-  const mappedBody = mapIncomingBody(req.body);
+  const { data: mappedBody, errors: identityErrors } = withGstinIdentity(mapIncomingBody(req.body), vendor);
+  if (identityErrors) {
+    return next(ApiError.badRequest('The PAN does not match the GSTIN', { errors: identityErrors }));
+  }
 
   // Update all fields dynamically, same field-by-field behavior as before —
   // including that a `password` key in the body is honored (re-hashed, since

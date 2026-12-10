@@ -27,8 +27,9 @@ describe('sign-up', () => {
     await user.type(await screen.findByLabelText(/Company Registered Name/i), 'Acme Manufacturing Ltd');
     await user.type(screen.getByLabelText(/Corporate Contact Email/i), 'partner@acme.example');
     await user.type(screen.getByLabelText(/Create Password/i), 'Secret12345');
-    await user.type(screen.getByLabelText(/GSTIN Number/i), '27AAAAA1111A1ZW');
-    await user.type(screen.getByLabelText(/PAN Number/i), 'AAAAA1111A');
+    // A real GSTIN: sign-up checks its check character before posting, and
+    // reads the PAN from it rather than asking (issue #367).
+    await user.type(screen.getByLabelText(/GSTIN Number/i), '27AAKCN4821P1ZV');
     await user.click(screen.getByRole('button', { name: /Create Account/i }));
   };
 
@@ -54,8 +55,8 @@ describe('sign-up', () => {
       companyName: 'Acme Manufacturing Ltd',
       email: 'partner@acme.example',
       password: 'Secret12345',
-      gstin: '27AAAAA1111A1ZW',
-      pan: 'AAAAA1111A',
+      // No PAN: the API takes it from the GSTIN.
+      gstin: '27AAKCN4821P1ZV',
     });
     expect(localStorage.getItem('jwt_token')).toBeNull();
     expect(localStorage.getItem('sap_vendor_profile_data')).toBeNull();

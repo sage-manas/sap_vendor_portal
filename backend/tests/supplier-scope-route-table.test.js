@@ -43,7 +43,6 @@ describe('supplier-reachable GET /:id routes are scoped to the owning supplier',
       vendorId: 'vendor_test_002',
       companyName: 'Beta Supplies Pvt Ltd',
       gstin: '27AABCB1234F4Z5',
-      pan: 'AABCB1235F',
       email: 'beta@example.com',
     }, { onboarded: true });
     const buyer = await createTenantUser({ role: 'buyer' });

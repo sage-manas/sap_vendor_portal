@@ -229,15 +229,18 @@ describe('GET /api/meta/indian-states', () => {
     expect(res.status).toBe(200);
     expect(res.body.states).toHaveLength(INDIAN_STATES.length);
     expect(res.body.states).toEqual(
-      expect.arrayContaining([{ code: 'MH', name: 'Maharashtra' }]),
+      expect.arrayContaining([{ code: 'MH', gstCode: '27', name: 'Maharashtra' }]),
     );
   });
 
-  it('does not expose the GST state code, which is server-side cross-check data', async () => {
+  // A form fills the state from the GSTIN's first two digits instead of asking
+  // for it (issue #367), so it needs the code the registry pairs with each name.
+  it('serves each state with the GST state code a GSTIN begins with', async () => {
     const res = await request(app).get('/api/meta/indian-states');
 
     for (const state of res.body.states) {
-      expect(Object.keys(state).sort()).toEqual(['code', 'name']);
+      expect(Object.keys(state).sort()).toEqual(['code', 'gstCode', 'name']);
+      expect(state.gstCode).toMatch(/^\d{2}$/);
     }
   });
 

@@ -71,6 +71,10 @@ const registerVendor = async (app, overrides = {}, { clientSlug = 'legacy', onbo
   await seedClient({ slug: clientSlug, clientId });
   const payload = { ...baseVendor, ...overrides };
   delete payload.clientId;
+  // A test naming its own GSTIN gets the PAN inside it: the API derives the
+  // PAN and refuses one that disagrees (issue #367), and baseVendor's belongs
+  // to baseVendor's GSTIN.
+  if (overrides.gstin && !('pan' in overrides)) delete payload.pan;
   const registered = await request(app)
     .post('/api/auth/register')
     .set('x-client-slug', clientSlug)
