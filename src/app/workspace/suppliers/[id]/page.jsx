@@ -9,6 +9,7 @@ import { documentIdOf, openDocument } from '@/lib/open-document';
 import { useWorkspaceSession } from '@/lib/workspace-session';
 import { PageHeader, Notice, Status, Table, Loading, useResource, formatDate } from '@/components/console/primitives';
 import DeclineSupplier from '@/features/profile/components/DeclineSupplier';
+import ApproveSupplier from '@/features/profile/components/ApproveSupplier';
 import { formatMoney } from '@/lib/money';
 
 // One supplier, in full: who they are, what they registered with, what this
@@ -252,28 +253,14 @@ export default function SupplierDetailPage({ params }) {
   const { data, error, loading, reload, setError } = useResource(() => apiClient.get(`/vendors/${id}`), id);
 
   const [done, setDone] = useState('');
-  const [busy, setBusy] = useState(false);
   const [declining, setDeclining] = useState(false);
+  const [approving, setApproving] = useState(false);
 
   if (loading) return <Loading label="Loading the supplier" />;
   if (!data) return <Notice tone="error">{error || 'That supplier could not be loaded.'}</Notice>;
 
   const { vendor, activity, recentOrders, awaitingDecision } = data;
   const currency = vendor.currency || 'INR';
-
-  const approve = async () => {
-    setBusy(true);
-    setError('');
-    try {
-      await apiClient.put(`/vendors/${vendor.pk}/approve`, {});
-      setDone(`${vendor.companyName} was approved and issued a supplier ID.`);
-      await reload();
-    } catch (err) {
-      setError(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
 
   return (
     <div>
@@ -289,8 +276,8 @@ export default function SupplierDetailPage({ params }) {
         <Status value={vendor.status} />
         {can('vendor:approve') && awaitingDecision && (
           <>
-            <Button variant="secondary" onClick={() => setDeclining(true)} disabled={busy}>Decline</Button>
-            <Button onClick={approve} disabled={busy}>Approve</Button>
+            <Button variant="secondary" onClick={() => setDeclining(true)}>Decline</Button>
+            <Button onClick={() => setApproving(true)}>Approve</Button>
           </>
         )}
       </PageHeader>
@@ -453,6 +440,13 @@ export default function SupplierDetailPage({ params }) {
           supplier={vendor}
           onClose={() => setDeclining(false)}
           onDone={(message) => { setDeclining(false); setDone(message); reload(); }}
+        />
+      )}
+      {approving && (
+        <ApproveSupplier
+          supplier={vendor}
+          onClose={() => setApproving(false)}
+          onDone={(message) => { setApproving(false); setDone(message); reload(); }}
         />
       )}
     </div>

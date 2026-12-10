@@ -65,12 +65,13 @@ const wrapImmediate = (driverName, method, fn, breaker) => async (args = {}) => 
     result = await breaker.run(() => fn(encodedArgs));
   } catch (error) {
     // A failed call still belongs in the tenant's SAP log — a log that only
-    // records successes is the one you cannot debug with.
+    // records successes is the one you cannot debug with. A driver that knows
+    // what it sent attaches it as `logPayload`, so the entry can be replayed.
     if (spec.logged !== false && spec.transaction) {
       await recordSapCall({
         transaction: spec.transaction,
         vendorId: args.vendorId || args.vendor?.vendorId || 'SYSTEM',
-        payload: { error: error.message },
+        payload: { error: error.message, ...(error.logPayload || {}) },
         status: 'FAILED',
         errorMessage: error.message,
         documentRef: args.documentRef || '',

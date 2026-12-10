@@ -4,6 +4,7 @@ const {
   createVendor,
   updateProfile,
   submitRegistration,
+  getApprovalPreview,
   approveVendor,
   rejectVendor,
   approveBankChange,
@@ -44,6 +45,7 @@ router.get('/performance', protect, tenantLimiter, requirePermission(PERMISSIONS
 router.post('/invitations', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_INVITE), validate(inviteVendorSchema), inviteVendor);
 router.post('/', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_CREATE), validate(vendorCreateSchema), createVendor);
 router.get('/', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_READ), validateQuery(paginationSchema), listVendors);
+router.get('/:id/approval-preview', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), getApprovalPreview);
 router.put('/:id/approve', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validate(noBody), approveVendor);
 router.put('/:id/reject', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validate(rejectVendorSchema), rejectVendor);
 // Same gate as onboarding approval — a bank-account change on an already
