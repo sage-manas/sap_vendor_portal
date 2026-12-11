@@ -11,8 +11,8 @@ import { useDashboard } from '@/features/dashboard/hooks/useDashboard';
 import { usePathname, useRouter } from 'next/navigation';
 import { initSocket, closeSocket } from '@/lib/socket';
 import { isPlatformPath, isAuthPath } from '@/lib/planes';
-import { useWhoami, forgetWhoami } from '@/lib/whoami';
-import { forgetStoredWorkspace } from '@/lib/workspace-slug';
+import { useWhoami } from '@/lib/whoami';
+import { endSession } from '@/lib/session';
 import { poNumberOf } from '@/lib/docNumbers';
 
 // Where an account on a provisioned temporary password is sent until it is
@@ -43,6 +43,29 @@ const REGISTRATION_FORM_FIELDS = [
   'bankName', 'accountNumber', 'ifscCode', 'accountName', 'bankBranch',
   'cancelledCheque', 'panCardCopy', 'gstCertificate', 'msmeCertificate',
 ];
+
+const EMPTY_COMPANY_FORM = Object.freeze({
+  companyName: '', tradeName: '', businessType: '', incorporationDate: '',
+  gstin: '', gstType: '', pan: '', cin: '', msmeNumber: '', tdsSection: '',
+  email: '', phone: '', address: '', city: '', state: '', country: '', region: '', postalCode: '',
+  bankName: '', accountNumber: '', ifscCode: '', accountName: '', bankBranch: '',
+  cancelledCheque: null, panCardCopy: null, gstCertificate: null, msmeCertificate: null,
+});
+
+/**
+ * The registration form for one supplier's profile: an empty form with their
+ * stored values laid over it. Never another form with their values merged in —
+ * a field this profile leaves blank must be blank, not someone else's
+ * (issue #373).
+ */
+export const formForProfile = (profile = {}) => ({
+  ...EMPTY_COMPANY_FORM,
+  ...Object.fromEntries(
+    REGISTRATION_FORM_FIELDS
+      .filter((field) => profile[field] !== undefined && profile[field] !== null && profile[field] !== '')
+      .map((field) => [field, profile[field]]),
+  ),
+});
 
 export function PortalProvider({ children }) {
   const shell = useShell();
@@ -111,26 +134,23 @@ export function PortalProvider({ children }) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
 
+    // Another tab signing in as someone else replaces the token under this
+    // one, which would otherwise keep showing — and autosaving — the previous
+    // account's state with the new account's credentials (issue #373). A
+    // fresh page load re-reads everything for whoever the token now names.
     const handleStorageChange = (e) => {
-      if (e.key === 'jwt_token' && !e.newValue) {
-        router.push('/sign-in');
-      }
+      if (e.key !== 'jwt_token' || e.newValue === e.oldValue) return;
+      if (!e.newValue) router.push('/sign-in');
+      else window.location.reload();
     };
 
     window.addEventListener('storage', handleStorageChange);
     return () => window.removeEventListener('storage', handleStorageChange);
   }, [router]);
 
-  const logout = () => {
-    if (typeof window !== 'undefined') {
-      localStorage.removeItem('jwt_token');
-      localStorage.removeItem('clerk_user_id');
-      localStorage.removeItem('sap_vendor_profile_data');
-      forgetStoredWorkspace();
-      forgetWhoami();
-    }
-    router.push('/sign-in');
-  };
+  // A full page load, not router.push: this provider holds every supplier
+  // hook's state and must not survive into the next session (issue #373).
+  const logout = () => endSession('/sign-in');
 
   useEffect(() => {
     const token = typeof window !== 'undefined' ? localStorage.getItem('jwt_token') : null;
@@ -240,15 +260,7 @@ export function PortalProvider({ children }) {
   const [selectedRfqId, setSelectedRfqId] = useState(null);
   const [selectedPoId, setSelectedPoId] = useState(null);
   // Forms states managed locally
-  const [companyForm, setCompanyForm] = useState({
-    companyName: '', tradeName: '', businessType: '', incorporationDate: '',
-    gstin: '', gstType: '', pan: '', cin: '', msmeNumber: '', tdsSection: '',
-    email: '', phone: '', address: '', city: '', state: '', country: '', region: '', postalCode: '',
-    paymentTerms: '', paymentMethod: '', currency: '', incoterms1: '', incoterms2: '',
-    doubleInvoiceCheck: false, grBasedInvoiceVerification: false,
-    bankName: '', accountNumber: '', ifscCode: '', accountName: '', bankBranch: '',
-    cancelledCheque: null, panCardCopy: null, gstCertificate: null, msmeCertificate: null
-  });
+  const [companyForm, setCompanyForm] = useState(EMPTY_COMPANY_FORM);
 
   const [bidPrices, setBidPrices] = useState({});
   const [bidLeadTime, setBidLeadTime] = useState(7);
@@ -262,23 +274,35 @@ export function PortalProvider({ children }) {
   // listed only some fields — wiped country, region and the trade terms each
   // time, so a supplier who picked India / Maharashtra watched both blank out
   // again a second later. Now the form is seeded when a supplier's profile
-  // first arrives and merged over what is already there; after that the form
-  // is the source of truth until it is submitted.
+  // first arrives; after that the form is the source of truth until it is
+  // submitted.
+  //
+  // Seeded from an empty form, never merged into the one already held (issue
+  // #373). The merge skipped every field the new profile left blank, so when a
+  // second supplier signed in on the same tab, each field they had not filled
+  // yet — the whole bank account, at first — kept the previous supplier's
+  // value, and autosave sent it to the server as theirs. A full page load on
+  // sign-in and sign-out (lib/session.js) clears this anyway; this does not
+  // depend on it.
   const seededFormFor = useRef(null);
   useEffect(() => {
     const profile = state.profile;
     if (!profile.companyName || !profile.vendorId || seededFormFor.current === profile.vendorId) return;
     seededFormFor.current = profile.vendorId;
 
-    const seeded = Object.fromEntries(
-      REGISTRATION_FORM_FIELDS
-        .filter((field) => profile[field] !== undefined && profile[field] !== null && profile[field] !== '')
-        .map((field) => [field, profile[field]])
-    );
-    Promise.resolve().then(() => {
-      setCompanyForm((prev) => ({ ...prev, ...seeded }));
-    });
+    const form = formForProfile(profile);
+    Promise.resolve().then(() => setCompanyForm(form));
   }, [state.profile]);
+
+  // A form is only ever saved as the supplier it was seeded for. If the
+  // signed-in supplier has changed under it, the form belongs to someone else
+  // and is dropped, not sent.
+  const formIsTheirs = () =>
+    Boolean(profileHook.profile?.vendorId) && seededFormFor.current === profileHook.profile.vendorId;
+  const saveDraft = (data) => (formIsTheirs() ? profileHook.saveDraft(data) : undefined);
+  const submitRegistration = (data) => (formIsTheirs()
+    ? profileHook.submitRegistration(data)
+    : Promise.resolve({ success: false, error: 'You were signed in as a different supplier. Reload the page and try again.' }));
 
   // Form Submit Handlers
   const handleCompanySubmit = (e) => {
@@ -287,7 +311,7 @@ export function PortalProvider({ children }) {
       alert('Please fill in all required fields (Company Name, GSTIN, and Contact Email).');
       return;
     }
-    profileHook.submitRegistration(companyForm);
+    submitRegistration(companyForm);
     setActiveTab('registration');
   };
 
@@ -390,6 +414,10 @@ export function PortalProvider({ children }) {
         setSelectedPoId,
         companyForm,
         setCompanyForm,
+        // The registration form's saves, held to the supplier the form was
+        // seeded for — use these, not profileHook's own (issue #373).
+        saveRegistrationDraft: saveDraft,
+        submitRegistrationForm: submitRegistration,
         bidPrices,
         setBidPrices,
         bidLeadTime,

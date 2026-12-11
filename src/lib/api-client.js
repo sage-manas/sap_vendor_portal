@@ -1,5 +1,6 @@
 import { isPlatformPath, isAuthPath } from './planes';
 import { forgetStoredWorkspace } from './workspace-slug';
+import { clearPortalStorage } from './session-storage';
 
 const CHANGE_PASSWORD_PATH = '/change-password';
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
@@ -54,9 +55,8 @@ export const apiClient = {
 
     if (!response.ok) {
       if (response.status === 401 && typeof window !== 'undefined' && sideEffects) {
-        localStorage.removeItem('jwt_token');
-        localStorage.removeItem('clerk_user_id');
-        localStorage.removeItem('sap_vendor_profile_data');
+        // Every cached supplier record, not only the profile (issue #373).
+        clearPortalStorage();
         forgetStoredWorkspace();
         // Never redirect out of the platform console: it authenticates
         // through platform-client.js and does not hold a supplier token.

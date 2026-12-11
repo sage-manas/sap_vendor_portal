@@ -10,6 +10,8 @@ export default function RegistrationPage() {
     companyForm,
     setCompanyForm,
     handleCompanySubmit,
+    saveRegistrationDraft,
+    submitRegistrationForm,
     profileHook
   } = usePortal();
 
@@ -19,8 +21,9 @@ export default function RegistrationPage() {
       companyForm={companyForm}
       setCompanyForm={setCompanyForm}
       handleCompanySubmit={handleCompanySubmit}
-      saveDraft={profileHook.saveDraft}
-      submitRegistration={profileHook.submitRegistration}
+      // Held to the supplier the form was filled for (issue #373).
+      saveDraft={saveRegistrationDraft}
+      submitRegistration={submitRegistrationForm}
       requestBankChange={profileHook.requestBankChange}
     />
   );
