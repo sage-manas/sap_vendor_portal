@@ -7,102 +7,13 @@ import { apiClient } from '@/lib/api-client';
 import { useWorkspaceSession } from '@/lib/workspace-session';
 import { PageHeader, Notice, Field, Status, Table, Loading, useResource, formatDate } from '@/components/console/primitives';
 import Modal from '@/components/ui/Modal';
-import { SUPPLIER_IDENTITY_FIELDS, validateFields } from '@/features/profile/validation';
+import AddSupplier from '@/features/profile/components/AddSupplier';
 import DeclineSupplier from '@/features/profile/components/DeclineSupplier';
 import ApproveSupplier from '@/features/profile/components/ApproveSupplier';
 
 // The supplier directory: who this workspace buys from, who is waiting on a
 // decision, and the two ways a new one arrives — an invitation they answer, or
 // a record the tenant enters on their behalf.
-
-const EMPTY_SUPPLIER = { ...Object.fromEntries(SUPPLIER_IDENTITY_FIELDS.map((field) => [field.name, ''])), sapVendorCode: '' };
-
-function AddSupplier({ onClose, onCreated }) {
-  const [form, setForm] = useState(EMPTY_SUPPLIER);
-  const [errors, setErrors] = useState({});
-  const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState('');
-
-  const submit = async (event) => {
-    event.preventDefault();
-
-    // The same rules the supplier's own registration form applies, and the
-    // same ones the API will apply again — this is the fast answer, not the
-    // authority.
-    const found = validateFields(SUPPLIER_IDENTITY_FIELDS, form);
-    setErrors(found);
-    if (Object.keys(found).length) return;
-
-    setBusy(true);
-    setFailed('');
-    try {
-      const { sapVendorCode, ...identity } = form;
-      const code = sapVendorCode.trim();
-      const res = await apiClient.post('/vendors', { ...identity, ...(code && { sapVendorCode: code }) });
-      onCreated(res.vendor, res.sapLink);
-    } catch (err) {
-      if (err.errors) setErrors(err.errors);
-      setFailed(err.message);
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Modal
-      open
-      onClose={onClose}
-      title="Add a supplier"
-      footer={
-        <>
-          <button type="button" className="btn btn-o h-9" onClick={onClose}>Cancel</button>
-          <button type="submit" form="add-supplier" className="btn btn-v h-9" disabled={busy}>
-            {busy ? 'Creating…' : 'Create and email them'}
-          </button>
-        </>
-      }
-    >
-      <Notice tone="error">{failed}</Notice>
-      <p className="mb-4 text-xs leading-relaxed text-fg-muted">
-        The supplier receives a link to choose their own password and finish their onboarding —
-        banking details and documents stay theirs to enter.
-      </p>
-
-      <form id="add-supplier" onSubmit={submit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {SUPPLIER_IDENTITY_FIELDS.map((field) => (
-          <div key={field.name}>
-            <Field
-              label={field.label}
-              type={field.type || 'text'}
-              value={form[field.name]}
-              disabled={busy}
-              onChange={(event) => setForm({ ...form, [field.name]: event.target.value })}
-            />
-            {errors[field.name] && <p className="mt-1 text-xs text-danger">{errors[field.name]}</p>}
-          </div>
-        ))}
-
-        {/* A supplier SAP already holds is linked to that vendor master, not
-            given a second one on approval. The API confirms the code against
-            SAP's own documents before anything is created. */}
-        <div className="sm:col-span-2">
-          <Field
-            label="Existing SAP vendor code (optional)"
-            value={form.sapVendorCode}
-            disabled={busy}
-            // No maxLength: it counts a pasted space, and silently cutting
-            // " 1120250081" to "112025008" names a different vendor. The value
-            // is trimmed on submit and the API enforces the length.
-            className="w-full mono"
-            hint="Only for a supplier SAP already has. Leave empty and SAP creates the vendor when you approve them."
-            onChange={(event) => setForm({ ...form, sapVendorCode: event.target.value })}
-          />
-          {errors.sapVendorCode && <p className="mt-1 text-xs text-danger">{errors.sapVendorCode}</p>}
-        </div>
-      </form>
-    </Modal>
-  );
-}
 
 function InviteSupplier({ onClose, onSent }) {
   const [form, setForm] = useState({ email: '', name: '' });

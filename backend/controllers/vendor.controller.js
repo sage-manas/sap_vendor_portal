@@ -24,6 +24,7 @@ const {
 const { generateVendorId, identityConflict, unguessablePassword } = require('../utils/vendorIdentity');
 const { withGstinIdentity } = require('../utils/gstinIdentity');
 const { profileUpdateSchema } = require('../validators/vendor.validator');
+const { outstandingGroups } = require('../config/registrationChecklist');
 
 const IDENTITY_CONFLICT_MESSAGE = {
   vendorId: 'A supplier with this vendor ID already exists',
@@ -264,6 +265,8 @@ const createVendor = asyncHandler(async (req, res, next) => {
       vendorId,
       setPasswordUrl: `${frontendUrl()}/reset-password?token=${rawToken}`,
       expiresInMinutes: RESET_TOKEN_TTL_MS / 60000,
+      // The tenant may have filled in most of the profile (issue #369).
+      outstanding: outstandingGroups(vendor),
     },
   });
 

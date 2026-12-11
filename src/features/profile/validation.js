@@ -4,10 +4,9 @@ import { hasValidCheckCharacter, panOfGstin } from '@/lib/gstin';
 // Extracted from RegistrationView so it can be unit-tested; returns '' when valid.
 //
 // A supplier can be created two ways — they register themselves, or a tenant
-// adds them from its directory — and both go through the rules below. The
-// tenant's form asks for the identifying half only (the supplier still owns
-// their banking details and documents), so that half is named once, here, and
-// read by whoever renders it.
+// adds them from its directory (components/AddSupplier.jsx) — and both go
+// through the rules below. The supplier still owns their banking details and
+// documents.
 //
 // `values` is the whole form, for the one rule that spans two fields: the PAN
 // must be the one inside the GSTIN. The API checks that too, but only when the
@@ -106,19 +105,6 @@ export const validateField = (field, value, values = {}) => {
       return '';
   }
 };
-
-// What a tenant fills in when it adds a supplier itself. Labels sit beside the
-// field names because the form has no list of its own to keep in step. No PAN
-// and no state: the API reads both from the GSTIN (issue #367).
-export const SUPPLIER_IDENTITY_FIELDS = [
-  { name: 'companyName', label: 'Legal entity name' },
-  { name: 'email', label: 'Contact email', type: 'email' },
-  { name: 'phone', label: 'Mobile / phone' },
-  { name: 'gstin', label: 'GSTIN' },
-  { name: 'address', label: 'Street address' },
-  { name: 'city', label: 'City' },
-  { name: 'postalCode', label: 'PIN code' },
-];
 
 /**
  * Runs `validateField` over a set of fields and returns a { field: message }

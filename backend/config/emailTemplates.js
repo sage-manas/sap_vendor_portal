@@ -147,12 +147,16 @@ const TEMPLATES = {
   // A supplier a tenant added from its own directory: the record exists, the
   // account has no password anyone knows, and this link is how they claim it.
   // { companyName, workspaceName, vendorId, setPasswordUrl, expiresInMinutes }
-  supplierWelcome: ({ companyName, workspaceName, vendorId, setPasswordUrl, expiresInMinutes = 60 }) => ({
+  // `outstanding` names what the supplier still has to provide (issue #369) —
+  // the tenant may have filled in everything else.
+  supplierWelcome: ({ companyName, workspaceName, vendorId, setPasswordUrl, expiresInMinutes = 60, outstanding = [] }) => ({
     subject: `${APP_NAME}: ${oneLine(workspaceName)} has added you as a supplier`,
     ...layout(`${workspaceName} has added you as a supplier`, [
       line`Hello${companyName ? ` ${companyName}` : ''},`,
       line`${workspaceName} has created a supplier record for you on ${APP_NAME}. Your supplier ID is ${strong(vendorId)}.`,
-      line`${link(setPasswordUrl, 'Choose a password')} to sign in and complete your onboarding details.`,
+      outstanding.length
+        ? line`${link(setPasswordUrl, 'Choose a password')} to sign in and finish your registration. Still to provide: ${outstanding.join(', ')}.`
+        : line`${link(setPasswordUrl, 'Choose a password')} to sign in, check your details and submit your registration.`,
       line`This link expires in ${expiresInMinutes} minutes. You can request a new one from the sign-in page at any time.`,
     ]),
   }),

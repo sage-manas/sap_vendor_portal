@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { validateField } from '../validation';
+import { REGISTRATION_STEPS, BUSINESS_TYPES, GST_TYPES, TDS_SECTIONS, firstOutstandingStep } from '../registrationSteps';
 import { panOfGstin } from '@/lib/gstin';
 import { useIndianStates } from '@/lib/indianStates';
 import { sapRegionForState, stateOfGstin } from '@/lib/sapRegion';
@@ -379,38 +380,9 @@ export default function RegistrationView({
     && !sapRegionForState(pincodeLookup.state, [{ code: gstinState.gstCode, label: gstinState.name }]),
   );
 
-  // Field definitions to calculate metadata counts dynamically
-  const stepConfigs = [
-    {
-      name: 'Company Information',
-      sections: [
-        // GSTIN first: it fills the PAN and the state below (issue #367).
-        { title: 'COMPANY IDENTITY', fields: ['gstin', 'companyName', 'tradeName', 'businessType', 'incorporationDate'] },
-        // No payment or shipping terms: those are the buyer's, set when the
-        // registration is approved (issue #368).
-        { title: 'REGISTERED ADDRESS', fields: ['address', 'city', 'country', 'region', 'postalCode', 'email', 'phone'] },
-      ]
-    },
-    {
-      name: 'Tax & Regulatory',
-      sections: [
-        { title: 'INDIAN TAX IDS', fields: ['gstType', 'cin', 'msmeNumber', 'tdsSection'] }
-      ]
-    },
-    {
-      name: 'Bank Details',
-      sections: [
-        { title: 'BANK ACCOUNT', fields: ['accountName', 'accountNumber', 'ifscCode', 'bankName', 'bankBranch', 'cancelledCheque'] }
-      ]
-    },
-    {
-      name: 'Document Uploads',
-      sections: [
-        { title: 'MANDATORY', fields: ['panCardCopy', 'gstCertificate'] },
-        { title: 'OPTIONAL', fields: ['msmeCertificate'] }
-      ]
-    }
-  ];
+  // The steps and what each requires live in ../registrationSteps.js, shared
+  // with the tenant's Add supplier form and the welcome email's checklist.
+  const stepConfigs = REGISTRATION_STEPS;
 
   const validateStep = (stepIdx) => {
     const config = stepConfigs[stepIdx - 1];
@@ -634,26 +606,22 @@ export default function RegistrationView({
     });
   };
 
-  // Auto-fill form values on page mount if state exists
+  // A registration being resumed — a draft, a rejection to fix, or one a
+  // tenant started for the supplier (issue #369) — opens on the first step that
+  // still needs something, judged by the same checks that block submission.
+  // It used to guess a step from whether the PAN, an account number or the
+  // documents were present, so a tenant-prefilled profile opened on step 1.
+  //
+  // Once, after the form holds the profile and the lists the GSTIN's region is
+  // read from have settled: before then step 1's region looks missing.
+  const landedRef = useRef(false);
+  const referenceSettled = sapReference.status !== 'loading' && !indianStates.loading;
   useEffect(() => {
-    if (state.profile && state.profile.companyName) {
-      // Restore step tracking if previously drafted
-      if (state.profile.status === 'Draft' || state.profile.status === 'Rejected') {
-        Promise.resolve().then(() => {
-          // Find if they filled bank details but not uploads, etc.
-          if (state.profile.panCardCopy && state.profile.gstCertificate) {
-            setCurrentStep(4);
-          } else if (state.profile.accountNumber && state.profile.cancelledCheque) {
-            setCurrentStep(3);
-          } else if (state.profile.pan && state.profile.gstin) {
-            setCurrentStep(2);
-          } else {
-            setCurrentStep(1);
-          }
-        });
-      }
-    }
-  }, []);
+    if (landedRef.current || !isDraft || !companyForm.companyName || !referenceSettled) return;
+    landedRef.current = true;
+    const step = firstOutstandingStep(companyForm) ?? stepConfigs.length;
+    Promise.resolve().then(() => setCurrentStep(step));
+  }, [companyForm, isDraft, referenceSettled, stepConfigs.length]);
 
   return (
     <div className="relative space-y-8 pb-8">
@@ -786,10 +754,7 @@ export default function RegistrationView({
                 <FieldCard label="Business type" required error={validationErrors[1]?.businessType}>
                   <select value={companyForm.businessType} onChange={e => handleFieldChange('businessType', e.target.value)} className="w-[25ch] max-w-full">
                     <option value="" disabled>Select business type</option>
-                    <option value="MFGR">Manufacturer (MFGR)</option>
-                    <option value="TRDR">Trader / Distributor (TRDR)</option>
-                    <option value="SRVC">Service Provider (SRVC)</option>
-                    <option value="MSME">Micro Enterprise (MSME)</option>
+                    {BUSINESS_TYPES.map(({ code, label }) => <option key={code} value={code}>{label} ({code})</option>)}
                   </select>
                 </FieldCard>
                 <FieldCard label="Incorporation date" error={validationErrors[1]?.incorporationDate}>
@@ -888,10 +853,7 @@ export default function RegistrationView({
                       className="w-[25ch] max-w-full"
                     >
                       <option value="" disabled>Select type</option>
-                      <option value="01">Regular Taxpayer (01)</option>
-                      <option value="02">Composition Scheme (02)</option>
-                      <option value="03">SEZ Developer (03)</option>
-                      <option value="04">Exempt / Unregistered (04)</option>
+                      {GST_TYPES.map(({ code, label }) => <option key={code} value={code}>{label} ({code})</option>)}
                     </select>
                   </FieldCard>
                   <FieldCard
@@ -931,11 +893,7 @@ export default function RegistrationView({
                       className="w-[25ch] max-w-full"
                     >
                       <option value="" disabled>Select TDS section</option>
-                      <option value="194C">194C - Contractor Payments</option>
-                      <option value="194J">194J - Professional Service Fees</option>
-                      <option value="194I">194I - Renting Clearances</option>
-                      <option value="194Q">194Q - Goods Purchase Credits</option>
-                      <option value="EXMP">EXMP - TDS Exempt status</option>
+                      {TDS_SECTIONS.map(({ code, label }) => <option key={code} value={code}>{code} - {label}</option>)}
                     </select>
                   </FieldCard>
               </FormSection>
