@@ -8,6 +8,7 @@ import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { rememberWorkspace, forgetStoredWorkspace, withWorkspace } from '@/lib/workspace-slug';
 import { forgetWhoami } from '@/lib/whoami';
+import { clearPortalStorage, enterSession } from '@/lib/session';
 
 export default function SignInPage() {
   const router = useRouter();
@@ -63,6 +64,9 @@ export default function SignInPage() {
       // Save the token. Tenant staff (client_admin/buyer/finance) get back
       // `user`, not `vendor` — only a supplier login carries a vendor profile
       // to cache, and only a supplier belongs on the supplier portal home.
+      // Whatever an earlier session cached here is not this account's — a
+      // session that expired, or a tab closed without signing out, leaves it.
+      clearPortalStorage();
       localStorage.setItem('jwt_token', data.token);
       forgetWhoami();
       // One address for every tenant: the account has just told us whose
@@ -70,12 +74,15 @@ export default function SignInPage() {
       if (data.workspace?.slug) rememberWorkspace(data.workspace.slug);
       else forgetStoredWorkspace();
 
+      // A full page load into the new session, not router.push: anything an
+      // earlier session on this tab left in memory — another supplier's form,
+      // orders, payments — must not be shown to this one (issue #373).
       if (data.vendor) {
         localStorage.setItem('clerk_user_id', data.vendor.vendorId);
         localStorage.setItem('sap_vendor_profile_data', JSON.stringify(data.vendor));
-        router.push('/');
+        enterSession('/');
       } else {
-        router.push('/workspace');
+        enterSession('/workspace');
       }
     } catch (err) {
       setError(err.message);

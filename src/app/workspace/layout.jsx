@@ -13,21 +13,15 @@ import UserMenu from '@/components/shell/UserMenu';
 import { roleLabel } from '@/components/shell/roleLabel';
 import { WorkspaceSessionProvider, useWorkspaceSession, STAGE } from '@/lib/workspace-session';
 import { navFor, isActive } from '@/lib/workspaceNav';
-import { forgetWhoami } from '@/lib/whoami';
+import { endSession } from '@/lib/session';
 
 // The tenant back office's chrome. It shares the design system and the
 // primitives with the platform console, and nothing else: different plane,
 // different nav, different session.
 
-const signOut = (router) => {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem('jwt_token');
-    localStorage.removeItem('clerk_user_id');
-    localStorage.removeItem('sap_vendor_profile_data');
-    forgetWhoami();
-  }
-  router.push('/sign-in');
-};
+// A full page load, not router.push: the provider that holds supplier state
+// wraps the workspace too, and must not survive into the next session (#373).
+const signOut = () => endSession('/sign-in');
 
 // Presentation only: the nav registry (workspaceNav.js) decides what shows.
 const ICONS = {
@@ -45,7 +39,6 @@ const ICONS = {
 
 function Chrome({ children }) {
   const pathname = usePathname();
-  const router = useRouter();
   const { user, workspace, permissions, plane } = useWorkspaceSession();
   const items = navFor(permissions, plane).map((item) => ({
     key: item.href,
@@ -75,7 +68,7 @@ function Chrome({ children }) {
               items={[
                 { label: 'Supplier portal', icon: Store, href: '/' },
                 'separator',
-                { label: 'Sign out', icon: LogOut, onClick: () => signOut(router) },
+                { label: 'Sign out', icon: LogOut, onClick: signOut },
               ]}
             />
           </>

@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import Link from 'next/link';
 import { KeyRound, User, ArrowRight, Loader2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import { forgetWhoami } from '@/lib/whoami';
+import { clearPortalStorage, enterSession } from '@/lib/session';
 import { AuthHeader } from '@/components/portal/WorkspaceBrand';
 import PasswordChecklist from '@/components/ui/PasswordChecklist';
 
@@ -101,10 +102,13 @@ function AcceptInvitationForm() {
         return;
       }
 
+      // A new account on this tab: nothing an earlier session cached or held
+      // in memory carries over (issue #373).
+      clearPortalStorage();
       localStorage.setItem('jwt_token', data.token);
       forgetWhoami();
       setDone('Account created. Taking you to your workspace…');
-      setTimeout(() => router.push('/workspace'), 1200);
+      setTimeout(() => enterSession('/workspace'), 1200);
     } catch (err) {
       setError(err.message);
       setBusy(false);
