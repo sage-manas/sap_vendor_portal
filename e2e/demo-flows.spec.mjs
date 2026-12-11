@@ -70,7 +70,8 @@ test.describe('demo flows, through the UI', () => {
     await page.getByLabel('Corporate Contact Email').fill(who.email);
     await page.getByLabel('Create Password').fill('Demo@12345');
     await page.getByLabel('GSTIN Number (India)').fill(who.gstin);
-    await page.getByLabel('PAN Number').fill(who.pan);
+    // No PAN to type: it is read from the GSTIN (issue #367).
+    await expect(page.getByText(who.pan)).toBeVisible();
     await page.getByRole('button', { name: 'Create Account' }).click();
 
     // Registering does not sign anyone in: the account exists once the emailed
@@ -94,10 +95,12 @@ test.describe('demo flows, through the UI', () => {
     await page.getByLabel('Business type').selectOption({ index: 1 });
     await page.getByLabel('Street / area').fill('Plot 14, MIDC Bhosari');
     await page.getByLabel('City').fill('Pune');
-    await page.getByRole('button', { name: 'Country', exact: true }).click();
-    await page.getByRole('option', { name: /India/ }).first().click();
-    await page.getByRole('button', { name: 'State / Region', exact: true }).click();
-    await page.getByRole('option', { name: /Maharashtra/ }).first().click();
+    // Country and region come from the GSTIN given at sign-up (27 is
+    // Maharashtra), and are locked to it (issue #367).
+    const region = page.getByRole('button', { name: 'State / Region', exact: true });
+    await expect(region).toHaveText(/Maharashtra/);
+    await expect(region).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Country', exact: true })).toHaveText(/India/);
     await page.getByLabel('PIN code').fill('411026');
     await page.getByLabel('Mobile / phone').fill('+91 98220 11223');
     // Trade & payment terms — validateField now requires all five for
