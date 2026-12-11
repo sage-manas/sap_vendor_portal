@@ -116,17 +116,24 @@ const registerVendor = async (app, overrides = {}, { clientSlug = 'legacy', onbo
 // profile (SAP answers a bare "Vendor Creation Failed" otherwise), so a test
 // that needs a *submitted* vendor fills these first — through the real API,
 // which is the only thing that makes the refusal meaningful.
+//
+// The purchasing terms are not here: they are the buyer's, set at approval
+// from the workspace's defaults (issue #368) — see PURCHASING_TERM_DEFAULTS.
 const VENDOR_CREATE_FIELDS = {
   tradeName: 'Acme',
   region: '13',
   country: 'IN',
-  paymentTerms: '0001',
-  paymentMethod: 'T',
-  currency: 'INR',
-  incoterms1: 'FOB',
-  // SAP wants Incoterms part 2 once part 1 is set — the omission that used to
-  // fail at approval instead of here.
-  incoterms2: 'Pune',
+};
+
+// A workspace's default purchasing terms, as a tenant that has set them up
+// holds them. For suites where approving on a real SAP is the precondition.
+const PURCHASING_TERM_DEFAULTS = {
+  'purchasingTerms.paymentTerms': '0001',
+  'purchasingTerms.paymentMethod': 'T',
+  'purchasingTerms.currency': 'INR',
+  'purchasingTerms.incoterms1': 'FOB',
+  // SAP wants Incoterms part 2 once part 1 is set.
+  'purchasingTerms.incoterms2': 'Pune',
 };
 
 const completeProfile = async (app, token, overrides = {}) => {
@@ -256,6 +263,7 @@ module.exports = {
   registerVendor,
   completeProfile,
   VENDOR_CREATE_FIELDS,
+  PURCHASING_TERM_DEFAULTS,
   onboardVendor,
   createTenantUser,
   createAdminUser,

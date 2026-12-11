@@ -33,13 +33,8 @@ export const PROFILE_WRITABLE_FIELDS = [
   'accountName',
   'bankBranch',
   'bankDetails',
-  'paymentTerms',
-  'paymentMethod',
-  'currency',
-  'incoterms1',
-  'incoterms2',
-  'doubleInvoiceCheck',
-  'grBasedInvoiceVerification',
+  // No purchasing terms: the buyer sets those at approval, and the API drops
+  // them from a supplier (issue #368).
   'cancelledCheque',
   'panCardCopy',
   'gstCertificate',

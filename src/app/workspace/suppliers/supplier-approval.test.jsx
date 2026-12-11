@@ -30,14 +30,27 @@ const REQUEST = {
   purchasing_data: { purchasing_organization: 'SSDN' },
 };
 
-const preview = (problems) => ({ success: true, driver: 's4_odata', sapVendorMaster: 'created', sapVendorCode: null, request: REQUEST, problems });
+const TERMS = {
+  paymentTerms: '0001', paymentMethod: 'T', currency: 'INR', incoterms1: 'FOB', incoterms2: 'Pune',
+  doubleInvoiceCheck: true, grBasedInvoiceVerification: true,
+};
+
+const preview = (problems, terms = TERMS) => ({
+  success: true, driver: 's4_odata', sapVendorMaster: 'created', sapVendorCode: null, terms, request: REQUEST, problems,
+});
+
+const REFERENCE = {
+  regions: [],
+  paymentTerms: ['0001', 'NT30'],
+  paymentMethods: [{ code: 'T', label: 'Bank Transfer' }, { code: 'C', label: 'Cheque' }],
+};
 
 const renderPage = (api) => renderWithPortal(
   <SupplierDetailPage params={routeParams({ id: 'vendor-pk-1' })} />,
   {
     plane: 'workspace',
     route: '/workspace/suppliers/vendor-pk-1',
-    api: { ...EMPTY_WORKSPACE_API, 'GET /vendors/vendor-pk-1': detail, ...api },
+    api: { ...EMPTY_WORKSPACE_API, 'GET /vendors/vendor-pk-1': detail, 'GET /vendors/sap-reference-data': REFERENCE, ...api },
   },
 );
 
@@ -78,6 +91,50 @@ describe('approving a supplier', () => {
 
     await waitFor(() => expect(apiMock.callsTo('PUT', '/vendors/vendor-pk-1/approve')).toHaveLength(1));
     expect(await screen.findByText(/approved as SAP vendor 1120250099/)).toBeInTheDocument();
+  });
+
+  // The purchasing terms are the buyer's, decided here (issue #368).
+  it("pre-fills the workspace's terms, and sends what the approver changes", async () => {
+    const user = userEvent.setup();
+    const { apiMock } = renderPage({
+      'GET /vendors/vendor-pk-1/approval-preview': preview([]),
+      'PUT /vendors/vendor-pk-1/approve': { vendor: { ...detail.vendor, status: 'Approved', sapVendorCode: '1120250099' } },
+    });
+
+    const dialog = await openDialog();
+    const paymentTerms = await within(dialog).findByLabelText('Payment terms');
+    expect(paymentTerms).toHaveValue('0001');
+    expect(within(dialog).getByLabelText('Goods-receipt-based invoice verification')).toBeChecked();
+
+    await user.selectOptions(paymentTerms, 'NT30');
+    await user.click(within(dialog).getByLabelText('Goods-receipt-based invoice verification'));
+
+    // The choice is previewed before it can be sent.
+    await waitFor(() => expect(apiMock.calls.some((call) => call.method === 'GET'
+      && call.url.includes('approval-preview?') && call.url.includes('paymentTerms=NT30')
+      && call.url.includes('grBasedInvoiceVerification=false'))).toBe(true));
+
+    const confirm = within(dialog).getByRole('button', { name: 'Approve' });
+    await waitFor(() => expect(confirm).toBeEnabled());
+    await user.click(confirm);
+
+    await waitFor(() => expect(apiMock.callsTo('PUT', '/vendors/vendor-pk-1/approve')).toHaveLength(1));
+    expect(apiMock.lastBody('PUT', '/vendors/vendor-pk-1/approve')).toEqual({
+      terms: { ...TERMS, paymentTerms: 'NT30', grBasedInvoiceVerification: false },
+    });
+  });
+
+  it('points at a term SAP would refuse, and blocks approval', async () => {
+    renderPage({
+      'GET /vendors/vendor-pk-1/approval-preview': preview(
+        [{ kind: 'terms', key: 'incoterms2', label: 'Incoterms location', problem: 'is required' }],
+        { ...TERMS, incoterms2: '' },
+      ),
+    });
+
+    const dialog = await openDialog();
+    expect(await within(dialog).findByText('Incoterms location is required')).toBeInTheDocument();
+    expect(within(dialog).getByRole('button', { name: 'Approve' })).toBeDisabled();
   });
 
   it("shows SAP's own message when SAP refuses", async () => {

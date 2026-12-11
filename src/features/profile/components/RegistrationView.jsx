@@ -335,11 +335,11 @@ export default function RegistrationView({
   const [blockedStepAlert, setBlockedStepAlert] = useState('');
   const [pincodeLookup, setPincodeLookup] = useState({ status: 'idle', error: '' });
 
-  // VENDOR_CR rejects free text for region and payment terms — they're SAP
-  // master-data codes (T005S / T052), not descriptive strings — so the form's
-  // dropdowns for these two fields are populated from the tenant's own SAP,
-  // not a hardcoded guess. Fetched once; this data changes as rarely as SAP
-  // config does.
+  // VENDOR_CR rejects free text for region — it is a SAP master-data code
+  // (T005S), not a descriptive string — so the region dropdown is populated
+  // from the tenant's own SAP, not a hardcoded guess. (Payment terms and method
+  // came from here too, until they became the buyer's: issue #368.) Fetched
+  // once; this data changes as rarely as SAP config does.
   const [sapReference, setSapReference] = useState({ regions: null, paymentTerms: null, paymentMethods: null, status: 'loading' });
   useEffect(() => {
     let cancelled = false;
@@ -386,11 +386,9 @@ export default function RegistrationView({
       sections: [
         // GSTIN first: it fills the PAN and the state below (issue #367).
         { title: 'COMPANY IDENTITY', fields: ['gstin', 'companyName', 'tradeName', 'businessType', 'incorporationDate'] },
+        // No payment or shipping terms: those are the buyer's, set when the
+        // registration is approved (issue #368).
         { title: 'REGISTERED ADDRESS', fields: ['address', 'city', 'country', 'region', 'postalCode', 'email', 'phone'] },
-        // Rendered as FormSection 03 below but absent from this list until now,
-        // which meant validateStep never looked at them and every one of them
-        // could reach SAP empty. VENDOR_CR needs all five.
-        { title: 'TRADE & PAYMENT TERMS', fields: ['paymentTerms', 'paymentMethod', 'currency', 'incoterms1', 'incoterms2'] }
       ]
     },
     {
@@ -869,66 +867,6 @@ export default function RegistrationView({
                 <FieldCard label="Mobile / phone" required error={validationErrors[1]?.phone}>
                   <input type="tel" maxLength={16} value={companyForm.phone} onChange={e => handleFieldChange('phone', e.target.value)} placeholder="+91 22 2345 6789" className="w-[20ch] max-w-full" />
                 </FieldCard>
-              </FormSection>
-
-              <FormSection number="03" title="Trade & payment terms">
-                <FieldCard label="Payment terms" required error={validationErrors[1]?.paymentTerms} hint="Choose one of the options your buyer accepts">
-                  <select
-                    value={companyForm.paymentTerms || ''}
-                    onChange={e => handleFieldChange('paymentTerms', e.target.value)}
-                    disabled={sapReference.status !== 'ready'}
-                    className="w-[20ch] max-w-full"
-                  >
-                    <option value="">
-                      {sapReference.status === 'loading' ? 'Loading…' : sapReference.status === 'error' ? 'Unavailable — try reloading' : 'Select payment terms'}
-                    </option>
-                    {(sapReference.paymentTerms || []).map(code => (
-                      <option key={code} value={code}>{code}</option>
-                    ))}
-                  </select>
-                </FieldCard>
-                <FieldCard label="Payment method" required error={validationErrors[1]?.paymentMethod} hint="Choose one of the options your buyer accepts">
-                  <select
-                    value={companyForm.paymentMethod || ''}
-                    onChange={e => handleFieldChange('paymentMethod', e.target.value)}
-                    disabled={sapReference.status !== 'ready'}
-                    className="w-[25ch] max-w-full"
-                  >
-                    <option value="">
-                      {sapReference.status === 'loading' ? 'Loading…' : sapReference.status === 'error' ? 'Unavailable — try reloading' : 'Select method'}
-                    </option>
-                    {(sapReference.paymentMethods || []).map(({ code, label }) => (
-                      <option key={code} value={code}>{label} ({code})</option>
-                    ))}
-                   </select>
-                </FieldCard>
-                <FieldCard label="Currency" required error={validationErrors[1]?.currency} hint="Currency you invoice in">
-                  <select value={companyForm.currency || ''} onChange={e => handleFieldChange('currency', e.target.value)} className="w-[20ch] max-w-full">
-                    <option value="">Select currency</option>
-                    <option value="INR">INR - Indian Rupee</option>
-                    <option value="USD">USD - US Dollar</option>
-                    <option value="EUR">EUR - Euro</option>
-                    <option value="GBP">GBP - British Pound</option>
-                    <option value="AED">AED - UAE Dirham</option>
-                    <option value="SGD">SGD - Singapore Dollar</option>
-                  </select>
-                </FieldCard>
-                <FieldCard label="Shipping terms 1" required error={validationErrors[1]?.incoterms1} hint="Incoterm, e.g. FOB">
-                  <input type="text" maxLength={3} value={companyForm.incoterms1 || ''} onChange={e => handleFieldChange('incoterms1', e.target.value.toUpperCase())} placeholder="FOB" className="uppercase w-[10ch] max-w-full" />
-                </FieldCard>
-                <FieldCard label="Shipping terms 2" required error={validationErrors[1]?.incoterms2} hint="Named place, e.g. Mumbai Port — SAP requires this once Shipping terms 1 is set">
-                  <input type="text" maxLength={35} value={companyForm.incoterms2 || ''} onChange={e => handleFieldChange('incoterms2', e.target.value)} placeholder="Mumbai Port" className="w-[25ch] max-w-full" />
-                </FieldCard>
-                <div className="flex flex-col justify-center gap-2">
-                  <label className="flex items-center gap-2 text-sm text-fg">
-                    <input type="checkbox" checked={!!companyForm.doubleInvoiceCheck} onChange={e => handleFieldChange('doubleInvoiceCheck', e.target.checked)} />
-                    Flag duplicate invoices
-                  </label>
-                  <label className="flex items-center gap-2 text-sm text-fg">
-                    <input type="checkbox" checked={!!companyForm.grBasedInvoiceVerification} onChange={e => handleFieldChange('grBasedInvoiceVerification', e.target.checked)} />
-                    Require goods receipt before invoice
-                  </label>
-                </div>
               </FormSection>
             </div>
           )}

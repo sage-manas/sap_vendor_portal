@@ -15,6 +15,11 @@ import Modal from '@/components/ui/Modal';
 // it creates a vendor master or links one, the exact VENDOR_CR request, and
 // anything that would make SAP refuse it. SAP's refusal names no field, so
 // this is the only place an approver can see what is wrong before it fails.
+//
+// It is also where the purchasing terms are decided (issue #368). They are the
+// buyer's, not the supplier's: pre-filled from the workspace's defaults, and
+// changed here for this one supplier. Every change is previewed again, so the
+// request shown is the request the choice would send.
 
 // VENDOR_CR's request is three groups of flat fields; one row per field, so a
 // blank value is a visible row and not a missing one.
@@ -24,29 +29,137 @@ const requestRows = (request) => Object.entries(request || {}).flatMap(([group, 
     : [[group, value]]
 ));
 
+const PREVIEW_DELAY_MS = 300;
+
+const previewUrl = (pk, terms) => {
+  const query = new URLSearchParams(
+    Object.entries(terms).map(([key, value]) => [key, String(value)]),
+  ).toString();
+  return `/vendors/${pk}/approval-preview${query ? `?${query}` : ''}`;
+};
+
+// A SAP code picked from SAP's own list when the list could be read, typed
+// otherwise — the API checks it against the catalogue either way.
+function CodeField({ id, label, value, options, onChange, error, maxLength }) {
+  return (
+    <div>
+      <label className="label" htmlFor={id}>{label}</label>
+      {options ? (
+        <select id={id} className="w-full" value={value} onChange={(event) => onChange(event.target.value)}
+          aria-invalid={Boolean(error)}>
+          <option value="">Choose…</option>
+          {/* Keep a current value SAP's list lacks visible, so the problem
+              below has something to point at. */}
+          {value && !options.some((option) => option.code === value) && <option value={value}>{value}</option>}
+          {options.map((option) => (
+            <option key={option.code} value={option.code}>
+              {option.label && option.label !== option.code ? `${option.label} (${option.code})` : option.code}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input id={id} className="mono w-full uppercase" maxLength={maxLength} value={value}
+          aria-invalid={Boolean(error)} onChange={(event) => onChange(event.target.value.toUpperCase())} />
+      )}
+      {error && <p className="mt-1 text-xs text-danger">{error}</p>}
+    </div>
+  );
+}
+
+function PurchasingTerms({ terms, problems, reference, onChange }) {
+  const problemFor = (key) => {
+    const found = problems.find((problem) => problem.kind === 'terms' && problem.key === key);
+    return found ? `${found.label} ${found.problem}` : '';
+  };
+  const text = (key, label, maxLength, upper = true) => (
+    <div>
+      <label className="label" htmlFor={`terms-${key}`}>{label}</label>
+      <input id={`terms-${key}`} className={`w-full ${upper ? 'mono uppercase' : ''}`} maxLength={maxLength}
+        value={terms[key] ?? ''} aria-invalid={Boolean(problemFor(key))}
+        onChange={(event) => onChange(key, upper ? event.target.value.toUpperCase() : event.target.value)} />
+      {problemFor(key) && <p className="mt-1 text-xs text-danger">{problemFor(key)}</p>}
+    </div>
+  );
+
+  return (
+    <section className="mb-4">
+      <h3 className="text-sm font-semibold text-fg">Purchasing terms</h3>
+      <p className="mb-3 mt-0.5 text-xs text-fg-muted">
+        This workspace&apos;s defaults, for you to change for this supplier. <Link href="/workspace/settings" className="underline">Change the defaults</Link>
+      </p>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <CodeField id="terms-paymentTerms" label="Payment terms" maxLength={4}
+          value={terms.paymentTerms ?? ''} error={problemFor('paymentTerms')}
+          options={reference?.paymentTerms?.map((code) => ({ code }))}
+          onChange={(value) => onChange('paymentTerms', value)} />
+        <CodeField id="terms-paymentMethod" label="Payment method" maxLength={10}
+          value={terms.paymentMethod ?? ''} error={problemFor('paymentMethod')}
+          options={reference?.paymentMethods}
+          onChange={(value) => onChange('paymentMethod', value)} />
+        {text('currency', 'Order currency', 5)}
+        {text('incoterms1', 'Incoterms', 3)}
+        <div className="sm:col-span-2">{text('incoterms2', 'Incoterms location', 35, false)}</div>
+        <label className="flex items-center gap-2 text-sm text-fg">
+          <input type="checkbox" checked={Boolean(terms.doubleInvoiceCheck)}
+            onChange={(event) => onChange('doubleInvoiceCheck', event.target.checked)} />
+          Check for duplicate invoices
+        </label>
+        <label className="flex items-center gap-2 text-sm text-fg">
+          <input type="checkbox" checked={Boolean(terms.grBasedInvoiceVerification)}
+            onChange={(event) => onChange('grBasedInvoiceVerification', event.target.checked)} />
+          Goods-receipt-based invoice verification
+        </label>
+      </div>
+    </section>
+  );
+}
+
 export default function ApproveSupplier({ supplier, onClose, onDone }) {
   const [preview, setPreview] = useState(null);
+  // Only what the approver has changed; everything else is the preview's.
+  const [edits, setEdits] = useState({});
+  const [reference, setReference] = useState(null);
   const [failed, setFailed] = useState('');
   const [busy, setBusy] = useState(false);
+  const [checking, setChecking] = useState(true);
 
+  // Re-previewed on every change, a moment after the last keystroke, so the
+  // problems and the request below answer for the terms on screen.
   useEffect(() => {
     let live = true;
-    apiClient.get(`/vendors/${supplier.pk}/approval-preview`)
-      .then((res) => { if (live) setPreview(res); })
-      .catch((err) => { if (live) setFailed(err.message); });
-    return () => { live = false; };
-  }, [supplier.pk]);
+    const timer = setTimeout(() => {
+      setChecking(true);
+      apiClient.get(previewUrl(supplier.pk, edits))
+        .then((res) => { if (live) { setPreview(res); setFailed(''); } })
+        .catch((err) => { if (live) setFailed(err.message); })
+        .finally(() => { if (live) setChecking(false); });
+    }, Object.keys(edits).length ? PREVIEW_DELAY_MS : 0);
+    return () => { live = false; clearTimeout(timer); };
+  }, [supplier.pk, edits]);
 
+  // SAP's own payment lists. Without them the two codes are typed, and the
+  // API still checks them against SAP.
+  useEffect(() => {
+    let live = true;
+    apiClient.get('/vendors/sap-reference-data')
+      .then((res) => { if (live) setReference(res); })
+      .catch(() => {});
+    return () => { live = false; };
+  }, []);
+
+  const creates = preview?.sapVendorMaster === 'created';
+  const terms = { ...(preview?.terms || {}), ...edits };
   const problems = preview?.problems || [];
   const settingProblems = problems.filter((problem) => problem.kind === 'setting');
   const profileProblems = problems.filter((problem) => problem.kind === 'profile');
-  const blocked = !preview || problems.length > 0;
+  const blocked = !preview || checking || problems.length > 0;
 
   const submit = async () => {
     setBusy(true);
     setFailed('');
     try {
-      const res = await apiClient.put(`/vendors/${supplier.pk}/approve`, {});
+      // The terms on screen, in full: what the approver saw is what is sent.
+      const res = await apiClient.put(`/vendors/${supplier.pk}/approve`, creates ? { terms } : {});
       const code = res?.vendor?.sapVendorCode;
       onDone(`${supplier.companyName} was approved${code ? ` as SAP vendor ${code}` : ''}.`);
     } catch (err) {
@@ -80,7 +193,7 @@ export default function ApproveSupplier({ supplier, onClose, onDone }) {
         </Notice>
       )}
 
-      {preview?.sapVendorMaster === 'created' && (
+      {creates && (
         preview.driver === 'mock' ? (
           <Notice tone="info">This workspace runs the SAP simulator, so no real vendor master is created.</Notice>
         ) : (
@@ -110,6 +223,15 @@ export default function ApproveSupplier({ supplier, onClose, onDone }) {
           </ul>
           <p className="mt-1.5">Decline it with a note so the supplier can complete them.</p>
         </Notice>
+      )}
+
+      {creates && (
+        <PurchasingTerms
+          terms={terms}
+          problems={problems}
+          reference={reference}
+          onChange={(key, value) => setEdits((current) => ({ ...current, [key]: value }))}
+        />
       )}
 
       {preview?.request && (
