@@ -65,7 +65,6 @@ beforeEach(async () => {
     vendorId: 'vendor_test_002',
     companyName: 'Beta Supplies Pvt Ltd',
     gstin: '27AABCB1234F4Z5',
-    pan: 'AABCB1235F',
     email: 'beta@example.com',
   }, { onboarded: true });
   // Sourcing is a buyer's job: suppliers hold rfq:read and rfq:bid, never

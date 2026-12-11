@@ -67,7 +67,9 @@ const profileCreateSchema = z.strictObject({
   vendorId: z.string(),
   companyName: z.string().min(3).max(100),
   gstin: gstinField,
-  pan: z.string().regex(panRegex, { message: "Invalid PAN format" }),
+  // Optional: the server takes it from the GSTIN and refuses one that
+  // disagrees (utils/gstinIdentity.js, issue #367).
+  pan: z.string().regex(panRegex, { message: "Invalid PAN format" }).optional(),
   email: z.string().email({ message: "Invalid email format" }),
   phone: z.string().regex(phoneRegex, { message: "Invalid phone number format" }).optional().or(z.literal('')),
   

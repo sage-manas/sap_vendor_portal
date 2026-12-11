@@ -598,7 +598,7 @@ Base path `/api`. Auth column: **Public** / the permission the route declares (s
 **Auth** (`auth.routes.js`, public):
 | Method | Path | Controller | Notes |
 |---|---|---|---|
-| POST | `/auth/register` | register | zod `registerSchema`; assigns `vendorId` server-side if absent (`VND-#####`); self-reg starts `Draft`; refused when the workspace has closed self-registration unless the email holds an invitation (ADR-0023); returns `{token, vendor}` |
+| POST | `/auth/register` | register | zod `registerSchema`; `pan` optional — derived from the GSTIN, and refused if sent and different (`utils/gstinIdentity.js`, issue #367, also applied by `PUT /vendors/profile` and `POST /vendors`); assigns `vendorId` server-side if absent (`VND-#####`); self-reg starts `Draft`; refused when the workspace has closed self-registration unless the email holds an invitation (ADR-0023); returns `{token, vendor}` |
 | POST | `/auth/login` | login | by email or vendorId; returns `{token, vendor}`. On a **real subdomain**, an account belonging to another tenant is refused with the same `Invalid credentials` as a wrong password (ADR-0028) |
 | GET | `/auth/workspace` | getWorkspace | Public. Which tenant this hostname is — identity, branding, feature flags — for the signed-out screens. **404** for an unknown slug *and* for a suspended tenant |
 | GET | `/auth/me` | getMe | JWT; returns `auth` (role, plane, **permissions**) + `workspace` (identity, branding, feature flags) — the three front ends filter their nav on it |

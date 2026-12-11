@@ -40,10 +40,11 @@ const getSapFields = asyncHandler(async (req, res) => {
 // @route   GET /api/meta/indian-states
 // @access  Public — a list of state names, not sensitive.
 const getIndianStates = asyncHandler(async (req, res) => {
-  // `gstCode` is deliberately not exposed: it exists to cross-check a GSTIN
-  // against a state on the server, and a form has no use for it.
+  // `gstCode` — the two digits a GSTIN begins with — lets a form fill the
+  // state from the GSTIN instead of asking for it (issue #367). The server
+  // still derives and checks it on write (utils/gstinIdentity.js).
   res.json({
-    states: INDIAN_STATES.map(({ code, name }) => ({ code, name })),
+    states: INDIAN_STATES.map(({ code, gstCode, name }) => ({ code, gstCode, name })),
   });
 });
 

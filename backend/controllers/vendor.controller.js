@@ -20,6 +20,8 @@ const {
   vendorStatusFilter, INVOICE_OPEN, INVOICE_STATUS,
 } = require('../config/statuses');
 const { generateVendorId, identityConflict, unguessablePassword } = require('../utils/vendorIdentity');
+const { withGstinIdentity } = require('../utils/gstinIdentity');
+const { profileUpdateSchema } = require('../validators/vendor.validator');
 
 const IDENTITY_CONFLICT_MESSAGE = {
   vendorId: 'A supplier with this vendor ID already exists',
@@ -38,6 +40,10 @@ const PROTECTED_VENDOR_FIELDS = new Set([
   'pk', 'clientId', 'vendorId', 'createdAt', 'updatedAt',
   'resetPasswordToken', 'resetPasswordExpires', 'passwordChangedAt',
 ]);
+
+// What a supplier's profile save may write: the profile schema's own fields
+// (validators/vendor.validator.js).
+const WRITABLE_PROFILE_FIELDS = new Set(Object.keys(profileUpdateSchema.shape));
 
 // The payout account. Once a supplier is Approved, a change to any of these
 // is diverted to `pendingBankChange` instead of the live columns (issue #53)
@@ -210,7 +216,10 @@ const getProfile = asyncHandler(async (req, res, next) => {
 // gets in: the tenant never sets a password, so the account is created with one
 // nobody knows and the supplier claims it through an emailed link (ADR-0026).
 const createVendor = asyncHandler(async (req, res, next) => {
-  const mappedBody = mapIncomingBody(req.body);
+  const { data: mappedBody, errors: identityErrors } = withGstinIdentity(mapIncomingBody(req.body));
+  if (identityErrors) {
+    return next(ApiError.badRequest('The PAN does not match the GSTIN', { errors: identityErrors }));
+  }
   const { companyName, gstin, pan, email } = mappedBody;
 
   const conflict = await identityConflict({ email, gstin, clientId: req.client.clientId });
@@ -291,7 +300,9 @@ const confirmSapVendor = async (req, sapVendorCode) => {
     const sap = await getSapAdapterForClient(req.clientId);
     ({ documents } = await sap.vendorQuotationDisplay({ vendor: { sapVendorCode }, rfqs: [], pos: [] }));
   } catch (error) {
-    req.log?.warn?.(`[vendor] could not confirm SAP vendor ${sapVendorCode}: ${error.message}`);
+    // The code comes from the request. The schema already holds it to letters
+    // and digits, but a log line should not lean on that: line breaks out.
+    req.log?.warn?.(`[vendor] could not confirm SAP vendor ${String(sapVendorCode).replace(/[\r\n]/g, '')}: ${error.message}`);
     throw new ApiError(502, `Could not reach SAP to confirm vendor ${sapVendorCode}. Nothing was created — try again once SAP is reachable.`, { reason: 'sap_unreachable' });
   }
 
@@ -315,19 +326,19 @@ const updateProfile = asyncHandler(async (req, res, next) => {
     return next(ApiError.notFound('Vendor profile not found'));
   }
 
-  const mappedBody = mapIncomingBody(req.body);
+  const { data: mappedBody, errors: identityErrors } = withGstinIdentity(mapIncomingBody(req.body), vendor);
+  if (identityErrors) {
+    return next(ApiError.badRequest('The PAN does not match the GSTIN', { errors: identityErrors }));
+  }
 
-  // Update all fields dynamically, same field-by-field behavior as before —
-  // including that a `password` key in the body is honored (re-hashed, since
-  // there is no pre-save hook to do it implicitly anymore).
-  const data = {};
-  for (const [key, value] of Object.entries(mappedBody)) {
-    if (PROTECTED_VENDOR_FIELDS.has(key)) continue;
-    data[key] = value;
-  }
-  if (data.password) {
-    Object.assign(data, await hashPassword(data.password));
-  }
+  // Every column the profile schema declares, and nothing else. The schema is
+  // strict, so an undeclared key never got this far, but the copy no longer
+  // relies on that: it writes only names on this list (allow-list), with the
+  // protected ones taken out (deny-list), and never assigns a property whose
+  // name came from the request.
+  const data = Object.fromEntries(Object.entries(mappedBody).filter(
+    ([key]) => WRITABLE_PROFILE_FIELDS.has(key) && !PROTECTED_VENDOR_FIELDS.has(key),
+  ));
 
   // The legal identity a buyer approved — and SAP's vendor master was
   // created from — is not the supplier's to rewrite afterwards. Before

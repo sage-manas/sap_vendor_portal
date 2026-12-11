@@ -1,5 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import { validateField } from '../validation';
+import { panOfGstin } from '@/lib/gstin';
+import { useIndianStates } from '@/lib/indianStates';
+import { sapRegionForState, stateOfGstin } from '@/lib/sapRegion';
 import { useIfscLookup } from '../hooks/useIfscLookup';
 import { profileService } from '../services/profileService';
 import {
@@ -131,7 +134,7 @@ function FormSection({ title, children }) {
 // `id` and the aria props come from the FieldCard wrapping this — the trigger
 // button IS the control, so they belong on it. Without forwarding them the
 // label has nothing to point at and the field is announced unnamed.
-function SearchableSelect({ value, onChange, options, placeholder, error, id, ...aria }) {
+function SearchableSelect({ value, onChange, options, placeholder, error, id, disabled = false, ...aria }) {
   const [isOpen, setIsOpen] = useState(false);
   const [search, setSearch] = useState('');
   const containerRef = useRef(null);
@@ -158,11 +161,12 @@ function SearchableSelect({ value, onChange, options, placeholder, error, id, ..
       <button
         type="button"
         id={id}
+        disabled={disabled}
         onClick={() => {
           setIsOpen(!isOpen);
           setSearch('');
         }}
-        className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-left text-sm text-fg hover:border-fg-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-solid)] aria-[invalid=true]:border-danger"
+        className="flex min-h-9 w-full cursor-pointer items-center justify-between gap-2 rounded-md border border-border bg-surface px-3 text-left text-sm text-fg hover:border-fg-subtle focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-[var(--accent-solid)] aria-[invalid=true]:border-danger disabled:cursor-default disabled:bg-subtle disabled:hover:border-border"
         aria-haspopup="listbox"
         aria-expanded={isOpen}
         {...aria}
@@ -312,7 +316,7 @@ function ActionFooter({ currentStep, onBack, onSaveDraft, onContinue, onSubmit, 
 // --- MAIN MODULE RENDERING VIEW ---
 export default function RegistrationView({
   state,
-  companyForm,
+  companyForm: enteredForm,
   setCompanyForm,
   handleCompanySubmit,
   saveDraft,
@@ -345,12 +349,43 @@ export default function RegistrationView({
     return () => { cancelled = true; };
   }, []);
 
+  // What the GSTIN already says (issue #367): characters 3–12 are the PAN, and
+  // the first two digits name the one state the registration belongs to. Laid
+  // over what the supplier typed rather than copied into it, so the form can
+  // never hold a PAN or region that disagrees with its own GSTIN — every read,
+  // check and save below sees the derived values. The server derives the PAN
+  // and state again on write (backend/utils/gstinIdentity.js).
+  //
+  // The region is SAP's code for that state, found in the tenant's own SAP
+  // catalogue. Where no region is certainly that state (lib/sapRegion.js), the
+  // supplier picks, and `regionMissingFor` says why.
+  const indianStates = useIndianStates();
+  const gstinValid = Boolean(enteredForm.gstin) && !validateField('gstin', enteredForm.gstin);
+  const gstinState = gstinValid ? stateOfGstin(enteredForm.gstin, indianStates.states) : null;
+  const gstinRegion = gstinState ? sapRegionForState(gstinState.name, sapReference.regions) : null;
+  const companyForm = useMemo(() => (gstinValid ? {
+    ...enteredForm,
+    pan: panOfGstin(enteredForm.gstin),
+    ...(gstinState && { country: 'IN', state: gstinState.name }),
+    ...(gstinRegion && { region: gstinRegion.code }),
+  } : enteredForm), [enteredForm, gstinValid, gstinState, gstinRegion]);
+  const regionFromGstin = Boolean(gstinRegion);
+  const regionMissingFor = gstinState && !gstinRegion && sapReference.status === 'ready' ? gstinState.name : null;
+  // The postal directory and the registry spell states alike but not
+  // identically ("Jammu and Kashmir" / "Jammu & Kashmir"), so they are compared
+  // the way a state is matched to a region.
+  const pinOutsideGstinState = Boolean(
+    gstinState && pincodeLookup.status === 'success' && pincodeLookup.state
+    && !sapRegionForState(pincodeLookup.state, [{ code: gstinState.gstCode, label: gstinState.name }]),
+  );
+
   // Field definitions to calculate metadata counts dynamically
   const stepConfigs = [
     {
       name: 'Company Information',
       sections: [
-        { title: 'COMPANY IDENTITY', fields: ['companyName', 'tradeName', 'businessType', 'incorporationDate'] },
+        // GSTIN first: it fills the PAN and the state below (issue #367).
+        { title: 'COMPANY IDENTITY', fields: ['gstin', 'companyName', 'tradeName', 'businessType', 'incorporationDate'] },
         { title: 'REGISTERED ADDRESS', fields: ['address', 'city', 'country', 'region', 'postalCode', 'email', 'phone'] },
         // Rendered as FormSection 03 below but absent from this list until now,
         // which meant validateStep never looked at them and every one of them
@@ -361,7 +396,7 @@ export default function RegistrationView({
     {
       name: 'Tax & Regulatory',
       sections: [
-        { title: 'INDIAN TAX IDS', fields: ['pan', 'gstin', 'gstType', 'cin', 'msmeNumber', 'tdsSection'] }
+        { title: 'INDIAN TAX IDS', fields: ['gstType', 'cin', 'msmeNumber', 'tdsSection'] }
       ]
     },
     {
@@ -458,9 +493,12 @@ export default function RegistrationView({
 
         // Prefer the SAP-sourced region code (what VENDOR_CR actually wants)
         // over the curated INDIAN_STATES abbreviation once the catalogue has
-        // loaded — matched by state name either way.
+        // loaded. SAP's descriptions are not spelled like the postal service's
+        // ("Orissa", "Andra Pradesh"), so the match is lib/sapRegion.js's, not
+        // exact text. A region the GSTIN fixes is not overridden by this: the
+        // overlay above wins.
         const stateName = (postOffice.State || '').toLowerCase();
-        const sapRegionMatch = sapReference.regions?.find(r => r.label.toLowerCase() === stateName);
+        const sapRegionMatch = sapRegionForState(postOffice.State, sapReference.regions);
         const legacyStateMatch = INDIAN_STATES.find(s => s.name.toLowerCase() === stateName);
         const regionCode = sapRegionMatch?.code || legacyStateMatch?.code;
 
@@ -475,7 +513,7 @@ export default function RegistrationView({
             phone: phone.startsWith('+') ? prev.phone : (phone ? `+91 ${phone}` : '+91 ')
           };
         });
-        setPincodeLookup({ status: 'success', error: '' });
+        setPincodeLookup({ status: 'success', error: '', state: postOffice.State || '' });
       })
       .catch(err => {
         if (cancelled) return;
@@ -716,6 +754,31 @@ export default function RegistrationView({
           {currentStep === 1 && (
             <div className="space-y-10">
               <FormSection number="01" title="Company identity">
+                <FieldCard
+                  label="GSTIN"
+                  required
+                  error={validationErrors[1]?.gstin}
+                  hint={gstinState ? `Registered in ${gstinState.name}` : 'Your PAN and state are read from it'}
+                >
+                  <input
+                    type="text"
+                    maxLength={15}
+                    value={companyForm.gstin}
+                    onChange={e => handleFieldChange('gstin', e.target.value.toUpperCase())}
+                    placeholder="27AABCB1234F1Z8"
+                    className="mono uppercase w-[19ch] max-w-full"
+                  />
+                </FieldCard>
+                <FieldCard label="PAN" hint="Characters 3 to 12 of your GSTIN">
+                  <input
+                    type="text"
+                    readOnly
+                    aria-readonly="true"
+                    value={gstinValid ? companyForm.pan : ''}
+                    placeholder="From your GSTIN"
+                    className="mono uppercase w-[14ch] max-w-full"
+                  />
+                </FieldCard>
                 <FieldCard label="Legal entity name" required error={validationErrors[1]?.companyName}>
                   <input type="text" maxLength={35} value={companyForm.companyName} onChange={e => handleFieldChange('companyName', e.target.value)} placeholder="Bharat Steel Alloys Pvt. Ltd." className="w-[39ch] max-w-full" />
                 </FieldCard>
@@ -743,10 +806,11 @@ export default function RegistrationView({
                 <FieldCard label="City" required error={validationErrors[1]?.city}>
                   <input type="text" maxLength={35} value={companyForm.city} onChange={e => handleFieldChange('city', e.target.value)} placeholder="Mumbai" className="w-[39ch] max-w-full" />
                 </FieldCard>
-                <FieldCard label="Country" required error={validationErrors[1]?.country}>
+                <FieldCard label="Country" required error={validationErrors[1]?.country} hint={gstinState ? 'From your GSTIN' : undefined}>
                   <div className="w-[25ch] max-w-full">
                     <SearchableSelect
                       value={companyForm.country}
+                      disabled={Boolean(gstinState)}
                       onChange={val => {
                         // Changing country invalidates whatever region was
                         // picked for the old one.
@@ -757,10 +821,20 @@ export default function RegistrationView({
                     />
                   </div>
                 </FieldCard>
-                <FieldCard label="State / Region" required error={validationErrors[1]?.region}>
+                <FieldCard
+                  label="State / Region"
+                  required
+                  error={validationErrors[1]?.region}
+                  hint={regionFromGstin
+                    ? 'From your GSTIN'
+                    : regionMissingFor
+                      ? `Your buyer's SAP has no region named ${regionMissingFor}. Pick the one they use for it.`
+                      : undefined}
+                >
                   <div className="w-[25ch] max-w-full">
                     <SearchableSelect
                       value={companyForm.region}
+                      disabled={regionFromGstin}
                       onChange={val => handleFieldChange('region', val)}
                       options={
                         companyForm.country === 'IN' && sapReference.regions
@@ -779,7 +853,13 @@ export default function RegistrationView({
                   label="PIN code"
                   required
                   error={validationErrors[1]?.postalCode || (pincodeLookup.status === 'error' ? pincodeLookup.error : '')}
-                  hint={pincodeLookup.status === 'loading' ? 'Looking up city & state...' : 'City, state & phone code auto-fill from PIN'}
+                  hint={pincodeLookup.status === 'loading'
+                    ? 'Looking up city & state...'
+                    // A GST registration's address is in its own state. Said,
+                    // not refused: the postal directory can be wrong too.
+                    : pinOutsideGstinState
+                      ? `This PIN code is in ${pincodeLookup.state}, but your GSTIN is registered in ${gstinState.name}. Check the address.`
+                      : 'City, state & phone code auto-fill from PIN'}
                 >
                   <input type="text" maxLength={6} value={companyForm.postalCode} onChange={e => handleFieldChange('postalCode', e.target.value.replace(/\D/g, ''))} placeholder="400021" className="mono w-[10ch] max-w-full" />
                 </FieldCard>
@@ -856,35 +936,9 @@ export default function RegistrationView({
           {/* STEP 2: TAX & REGULATORY */}
           {currentStep === 2 && (
             <div className="space-y-10">
+              {/* GSTIN and PAN are on step 1 now: the GSTIN fills the PAN and
+                  the state there (issue #367). */}
               <FormSection number="01" title="Indian tax IDs">
-                  <FieldCard
-                    label="PAN number"
-                    required
-                    error={validationErrors[2]?.pan}
-                  >
-                    <input
-                      type="text"
-                      maxLength={10}
-                      value={companyForm.pan}
-                      onChange={e => handleFieldChange('pan', e.target.value.toUpperCase())}
-                      placeholder="AABCB1234F"
-                      className="mono uppercase w-[14ch] max-w-full"
-                    />
-                  </FieldCard>
-                  <FieldCard
-                    label="GSTIN"
-                    required
-                    error={validationErrors[2]?.gstin}
-                  >
-                    <input
-                      type="text"
-                      maxLength={15}
-                      value={companyForm.gstin}
-                      onChange={e => handleFieldChange('gstin', e.target.value.toUpperCase())}
-                      placeholder="27AABCB1234F1Z8"
-                      className="mono uppercase w-[19ch] max-w-full"
-                    />
-                  </FieldCard>
                   <FieldCard
                     label="GST Registration Type"
                     required

@@ -8,6 +8,8 @@ import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { currentSlug, withWorkspace } from '@/lib/workspace-slug';
 import PasswordChecklist from '@/components/ui/PasswordChecklist';
+import { validateField } from '@/features/profile/validation';
+import { panOfGstin } from '@/lib/gstin';
 
 export default function SignUpPage() {
   const router = useRouter();
@@ -23,8 +25,11 @@ export default function SignUpPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [gstin, setGstin] = useState('');
-  const [pan, setPan] = useState('');
-  
+  // Characters 3–12 of a GSTIN are the PAN, so it is shown, not asked for
+  // (issue #367). The API derives it again.
+  const gstinProblem = gstin ? validateField('gstin', gstin) : '';
+  const pan = gstin && !gstinProblem ? panOfGstin(gstin) : '';
+
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [submittedTo, setSubmittedTo] = useState('');
@@ -51,16 +56,11 @@ export default function SignUpPage() {
       return;
     }
 
-    // Pre-validate GSTIN and PAN structure before submitting
-    const gstinRegex = /^[0-9]{2}[A-Z0-9]{5}[0-9]{4}[A-Z]{1}[1-9A-Z]{1}Z[0-9A-Z]{1}$/i;
-    const panRegex = /^[A-Z0-9]{5}[0-9]{4}[A-Z]{1}$/i;
-
-    if (!gstinRegex.test(gstin)) {
-      setError('Invalid GSTIN format. Example: 27AAAAA1111A1ZW');
-      return;
-    }
-    if (!panRegex.test(pan)) {
-      setError('Invalid PAN format. Example: AAAAA1111A');
+    // The registration form's own GSTIN rule, check character included — the
+    // fast answer; the API applies it again.
+    const problem = validateField('gstin', gstin);
+    if (problem) {
+      setError(problem);
       return;
     }
 
@@ -77,8 +77,7 @@ export default function SignUpPage() {
           companyName,
           email,
           password,
-          gstin,
-          pan
+          gstin: gstin.toUpperCase(),
         })
       });
 
@@ -226,36 +225,29 @@ export default function SignUpPage() {
             <PasswordChecklist value={password} id="signup-password-rules" />
           </div>
 
-          {/* GSTIN & PAN Grid */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="label" htmlFor="signup-gstin">
-                GSTIN number (India)
-              </label>
-              <input id="signup-gstin"
-                type="text"
-                required
-                disabled={loading}
-                placeholder="27AAAAA1111A1ZW"
-                value={gstin}
-                onChange={(e) => setGstin(e.target.value)}
-                className="uppercase"
-              />
-            </div>
-            <div>
-              <label className="label" htmlFor="signup-pan">
-                PAN Number
-              </label>
-              <input id="signup-pan"
-                type="text"
-                required
-                disabled={loading}
-                placeholder="AAAAA1111A"
-                value={pan}
-                onChange={(e) => setPan(e.target.value)}
-                className="uppercase"
-              />
-            </div>
+          {/* GSTIN, and the PAN it contains */}
+          <div>
+            <label className="label" htmlFor="signup-gstin">
+              GSTIN number (India)
+            </label>
+            <input id="signup-gstin"
+              type="text"
+              required
+              maxLength={15}
+              disabled={loading}
+              placeholder="27AAAAA1111A1ZW"
+              value={gstin}
+              onChange={(e) => setGstin(e.target.value.toUpperCase())}
+              aria-describedby="signup-gstin-note"
+              className="mono uppercase"
+            />
+            <p id="signup-gstin-note" className="mt-1 text-xs text-fg-muted">
+              {pan
+                ? <>PAN <span className="mono">{pan}</span>, read from your GSTIN.</>
+                : gstin.length === 15 && gstinProblem
+                  ? <span className="text-danger">{gstinProblem}</span>
+                  : 'Your PAN is read from it.'}
+            </p>
           </div>
         </div>
 

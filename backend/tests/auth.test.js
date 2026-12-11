@@ -136,7 +136,8 @@ describe('POST /api/auth/register — vendorId assignment', () => {
     const second = await request(app).post('/api/auth/register').send({
       ...withoutVendorId,
       email: 'second-vendor@example.com',
-      gstin: '29AABCS1234F1ZN'
+      gstin: '29AABCS1234F1ZN',
+      pan: 'AABCS1234F',
     });
     expect(second.status).toBe(202);
 

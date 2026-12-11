@@ -22,7 +22,6 @@ describe('a supplier reading an RFQ does not learn who else was invited', () => 
       vendorId: 'vendor_test_002',
       companyName: 'Beta Supplies Pvt Ltd',
       gstin: '27AABCB1234F4Z5',
-      pan: 'AABCB1235F',
       email: 'beta@example.com',
     }, { onboarded: true });
     buyer = await createTenantUser({ role: 'buyer' });

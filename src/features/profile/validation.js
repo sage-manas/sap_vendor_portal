@@ -126,16 +126,15 @@ export const validateField = (field, value, values = {}) => {
 };
 
 // What a tenant fills in when it adds a supplier itself. Labels sit beside the
-// field names because the form has no list of its own to keep in step.
+// field names because the form has no list of its own to keep in step. No PAN
+// and no state: the API reads both from the GSTIN (issue #367).
 export const SUPPLIER_IDENTITY_FIELDS = [
   { name: 'companyName', label: 'Legal entity name' },
   { name: 'email', label: 'Contact email', type: 'email' },
   { name: 'phone', label: 'Mobile / phone' },
   { name: 'gstin', label: 'GSTIN' },
-  { name: 'pan', label: 'PAN' },
   { name: 'address', label: 'Street address' },
   { name: 'city', label: 'City' },
-  { name: 'state', label: 'State' },
   { name: 'postalCode', label: 'PIN code' },
 ];
 
