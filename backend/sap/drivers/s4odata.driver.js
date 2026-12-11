@@ -794,6 +794,12 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
         const message = json.MESSAGE || json.raw || `${response.status} ${response.statusText}`;
         const error = new Error(`SAP VENDOR_CR POST ${path} failed: ${message}`);
         error.status = response.status;
+        // SAP's own sentence, apart from our path and status: the one part an
+        // approver can act on, and approveVendor shows it (issue #365).
+        if (json.MESSAGE) error.sapMessage = String(json.MESSAGE);
+        // What was sent, for the failed call's SAP log entry: "Vendor Creation
+        // Failed" names no field, so the request is the only way to tell why.
+        error.logPayload = { request: payload, response: json };
         throw error;
       }
 

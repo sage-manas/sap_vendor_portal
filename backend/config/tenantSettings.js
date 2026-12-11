@@ -179,9 +179,18 @@ const SETTINGS = [
   // VENDOR_CR payload. The field names are CONFIRMED against the live
   // endpoint's contract — see that mapping file's header comment. The *values*
   // are per-system and still come from whoever configures the tenant.
+  //
+  // Every one is `required`: SAP refuses a VENDOR_CR with any of them blank,
+  // with a bare "Vendor Creation Failed" that names no field, so approval
+  // checks them first (issue #365). `maxLength` is the width of the SAP field
+  // each one lands in (KTOKK, BRSCH, SPRAS, BUKRS, AKONT, FDGRV, EKORG,
+  // KALSK): a longer value is never a code SAP holds, only a typo or a pasted
+  // field name, and it is refused on save.
   {
     key: 'sapVendorCreate.accountGroup',
     path: 'settings.sapVendorCreate.accountGroup',
+    required: true,
+    maxLength: 4,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -192,6 +201,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.industry',
     path: 'settings.sapVendorCreate.industry',
+    required: true,
+    maxLength: 4,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -202,6 +213,10 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.language',
     path: 'settings.sapVendorCreate.language',
+    required: true,
+    // SPRAS is one character inside SAP; the two-letter ISO form (EN) is
+    // what an external interface often takes instead.
+    maxLength: 2,
     group: 'sapVendorCreate',
     type: 'text',
     default: 'E',
@@ -212,6 +227,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.companyCode',
     path: 'settings.sapVendorCreate.companyCode',
+    required: true,
+    maxLength: 4,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -222,6 +239,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.reconciliationAccount',
     path: 'settings.sapVendorCreate.reconciliationAccount',
+    required: true,
+    maxLength: 10,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -232,6 +251,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.planningGroup',
     path: 'settings.sapVendorCreate.planningGroup',
+    required: true,
+    maxLength: 10,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -242,6 +263,11 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.accountStatement',
     path: 'settings.sapVendorCreate.accountStatement',
+    required: true,
+    // The SAP field behind this is unconfirmed (see the hint): the
+    // account-statement indicator XAUSZ is 1 character, the sort key ZUAWA 3.
+    // The wider of the two, so the check never refuses a value SAP takes.
+    maxLength: 3,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -252,6 +278,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.purchasingOrganization',
     path: 'settings.sapVendorCreate.purchasingOrganization',
+    required: true,
+    maxLength: 4,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -262,6 +290,8 @@ const SETTINGS = [
   {
     key: 'sapVendorCreate.schemaGroupVendor',
     path: 'settings.sapVendorCreate.schemaGroupVendor',
+    required: true,
+    maxLength: 2,
     group: 'sapVendorCreate',
     type: 'text',
     default: '',
@@ -345,6 +375,9 @@ const SETTINGS = [
 const rangeProblem = (setting, value) => {
   if (setting.min !== undefined && value < setting.min) return `must be at least ${setting.min}`;
   if (setting.max !== undefined && value > setting.max) return `must be at most ${setting.max}`;
+  if (setting.maxLength !== undefined && String(value).length > setting.maxLength) {
+    return `must be ${setting.maxLength} character${setting.maxLength === 1 ? '' : 's'} or fewer`;
+  }
   return '';
 };
 
@@ -375,6 +408,27 @@ const settingValue = (client, key) => {
   return stored === undefined || stored === null || stored === '' ? setting.default : stored;
 };
 
+// What is wrong with a setting's stored value, or ''. A blank required setting
+// may be saved — an admin clearing a wrong value is a step towards fixing it —
+// so this is asked of the value in place, not only at save. It also catches a
+// value saved before its `maxLength` existed.
+const currentProblem = (client, setting) => {
+  const value = settingValue(client, setting.key);
+  if (setting.required && (value === undefined || value === null || String(value).trim() === '')) return 'is required';
+  return rangeProblem(setting, value);
+};
+
+/**
+ * `{ key: problem }` for every setting in a group whose value would not work,
+ * empty when the group is complete. What approval checks before it sends
+ * VENDOR_CR (issue #365).
+ */
+const groupProblems = (client, groupKey) => Object.fromEntries(
+  SETTINGS.filter((setting) => setting.group === groupKey)
+    .map((setting) => [setting.key, currentProblem(client, setting)])
+    .filter(([, problem]) => problem),
+);
+
 // The whole settings surface for a tenant, grouped the way the screen renders
 // it. The screen has no field list of its own.
 const describeSettings = (client) =>
@@ -386,7 +440,10 @@ const describeSettings = (client) =>
       hint: setting.hint,
       type: setting.type,
       default: setting.default,
+      ...(setting.required && { required: true }),
+      ...(setting.maxLength !== undefined && { maxLength: setting.maxLength }),
       value: settingValue(client, setting.key),
+      problem: currentProblem(client, setting),
     })),
   }));
 
@@ -450,6 +507,7 @@ module.exports = {
   SETTING_DEFINITIONS: SETTINGS,
   SETTING_KEYS: SETTINGS.map((setting) => setting.key),
   settingValue,
+  groupProblems,
   describeSettings,
   applySettings,
   topLevelFieldsFor,

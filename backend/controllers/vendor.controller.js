@@ -11,9 +11,10 @@ const { getSapAdapterForClient } = require('../sap');
 const { requireVendorScope } = require('../utils/requestScope');
 const { recordAudit } = require('../utils/audit');
 const { AUDIT_ACTIONS } = require('../config/auditActions');
-const { settingValue } = require('../config/tenantSettings');
+const { settingValue, groupProblems, SETTING_DEFINITIONS } = require('../config/tenantSettings');
 const { toNumber } = require('../utils/money');
-const { settingsFromClient, missingVendorCreateFields } = require('../sap/mappings/vendor-create.map');
+const { settingsFromClient, missingVendorCreateFields, buildVendorCreatePayload } = require('../sap/mappings/vendor-create.map');
+const { SapDriverError } = require('../sap/contract');
 const {
   VENDOR_STATUS, VENDOR_STATUSES, VENDOR_AWAITING_DECISION, VENDOR_STATUS_GROUPS,
   vendorStatusFilter, INVOICE_OPEN, INVOICE_STATUS,
@@ -453,6 +454,52 @@ const submitRegistration = asyncHandler(async (req, res, next) => {
   });
 });
 
+const SETTING_LABEL = new Map(SETTING_DEFINITIONS.map((setting) => [setting.key, setting.label]));
+
+// What approving a supplier will do in SAP, and what would stop it. One
+// function behind both the preview an approver reads and the approval itself,
+// so the two cannot disagree (issue #365).
+//
+// A supplier already holding a vendor code is linked, and nothing is sent. For
+// the rest, VENDOR_CR is built exactly as the driver will build it. Its blockers
+// are the ones SAP answers with a bare "Vendor Creation Failed": a workspace
+// setting that is blank or cannot be a SAP code, or a profile field the
+// supplier left empty. Only a real SAP is held to them — the simulator reads
+// none of these values.
+const approvalPlan = (req, vendor, sap) => {
+  if (vendor.sapVendorCode) {
+    return { sapVendorMaster: 'linked', sapVendorCode: vendor.sapVendorCode, request: null, problems: [] };
+  }
+
+  const realSap = sap.driver !== 'mock';
+  const problems = realSap ? [
+    ...Object.entries(groupProblems(req.client, 'sapVendorCreate')).map(([key, problem]) => ({
+      kind: 'setting', key, label: SETTING_LABEL.get(key), problem,
+    })),
+    ...missingVendorCreateFields(vendor).map((key) => ({ kind: 'profile', key, problem: 'is required' })),
+  ] : [];
+
+  return {
+    sapVendorMaster: 'created',
+    sapVendorCode: null,
+    request: buildVendorCreatePayload(vendor, settingsFromClient(req.client)),
+    problems,
+  };
+};
+
+// @desc    What approving this supplier will send to SAP, before it is sent
+// @route   GET /api/vendors/:id/approval-preview
+// @access  vendor:approve
+const getApprovalPreview = asyncHandler(async (req, res, next) => {
+  const vendor = await prisma.vendor.findFirst({ where: { pk: req.params.id } });
+  if (!vendor) {
+    return next(ApiError.notFound('Vendor not found'));
+  }
+
+  const sap = await getSapAdapterForClient(req.clientId);
+  res.json({ success: true, driver: sap.driver, ...approvalPlan(req, vendor, sap) });
+});
+
 // @desc    Approve vendor (Admin)
 // @route   PUT /api/vendors/:id/approve
 // @access  Admin/Private
@@ -464,6 +511,29 @@ const approveVendor = asyncHandler(async (req, res, next) => {
   }
 
   const sap = await getSapAdapterForClient(req.clientId);
+
+  // Refused before anything is sent, rather than left for SAP to refuse with a
+  // sentence that names no field — which reached the approver as a bare 502.
+  const { problems } = approvalPlan(req, vendor, sap);
+  const settingProblems = problems.filter((problem) => problem.kind === 'setting');
+  if (settingProblems.length) {
+    return next(ApiError.conflict(
+      `This workspace's SAP vendor creation settings are incomplete: ${settingProblems.map((problem) => problem.label).join(', ')}. An administrator can fix them under Settings.`,
+      {
+        reason: 'sap_settings_incomplete',
+        errors: Object.fromEntries(settingProblems.map((problem) => [problem.key, `${problem.label} ${problem.problem}`])),
+      },
+    ));
+  }
+  if (problems.length) {
+    return next(ApiError.conflict(
+      'This registration is missing details SAP needs to create the vendor. Decline it with a note so the supplier can complete them.',
+      {
+        reason: 'incomplete_profile',
+        errors: Object.fromEntries(problems.map((problem) => [problem.key, 'This is required before approval'])),
+      },
+    ));
+  }
 
   if (!vendor.verifiedAt) {
     vendor = await runGstinPanVerification(vendor, sap);
@@ -479,7 +549,20 @@ const approveVendor = asyncHandler(async (req, res, next) => {
   let { sapVendorCode } = vendor;
   const createdInSap = !sapVendorCode;
   if (createdInSap) {
-    ({ sapVendorCode } = await sap.vendorCreate({ vendor, settings: settingsFromClient(req.client) }));
+    try {
+      ({ sapVendorCode } = await sap.vendorCreate({ vendor, settings: settingsFromClient(req.client) }));
+    } catch (error) {
+      if (!(error instanceof SapDriverError)) throw error;
+      // SAP answered and said no. Its own sentence is meant for a person; the
+      // rest of the driver's message (our endpoint path, the HTTP status) is
+      // not, and stays in the SAP log with the request that was sent.
+      const said = error.cause?.sapMessage;
+      return next(new ApiError(
+        502,
+        `SAP did not create the vendor master${said ? `: "${said}"` : ''}. Nothing was changed in the portal; the SAP log has the request that was sent.`,
+        { reason: 'sap_vendor_create_refused' },
+      ));
+    }
   }
 
   const updated = await prisma.vendor.update({
@@ -1018,6 +1101,7 @@ module.exports = {
   createVendor,
   updateProfile,
   submitRegistration,
+  getApprovalPreview,
   approveVendor,
   rejectVendor,
   approveBankChange,

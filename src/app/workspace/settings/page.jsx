@@ -38,6 +38,7 @@ const Control = ({ setting, value, onChange, disabled }) => {
       className="h-9 w-72! max-w-full"
       type={setting.type === 'url' ? 'url' : 'text'}
       placeholder={setting.type === 'color' ? '#2f6f4e' : ''}
+      maxLength={setting.maxLength}
       value={value}
       disabled={disabled}
       onChange={(event) => onChange(event.target.value)}
@@ -114,11 +115,21 @@ export default function SettingsPage() {
               {group.settings.map((setting) => (
                 <div key={setting.key} className="flex items-start justify-between gap-6 border-b border-border p-4 last:border-0">
                   <div className="min-w-0">
-                    <p className="text-sm text-fg">{setting.label}</p>
+                    <p className="text-sm text-fg">
+                      {setting.label}
+                      {setting.required && <span className="ml-1.5 text-xs text-fg-subtle">required</span>}
+                    </p>
                     <p className="mt-1 text-sm text-fg-muted">{setting.hint}</p>
                     <p className="mono mt-1 text-xs text-fg-subtle">{setting.key}</p>
-                    {fieldErrors[setting.key] && (
+                    {fieldErrors[setting.key] ? (
                       <p className="mt-1 text-xs text-danger">{fieldErrors[setting.key]}</p>
+                    ) : (
+                      // What is wrong with the saved value, as the API sees it
+                      // (issue #365). Hidden while it is being edited, since the
+                      // edit may already fix it.
+                      setting.problem && !(setting.key in edits) && (
+                        <p className="mt-1 text-xs text-warning">{setting.label} {setting.problem}</p>
+                      )
                     )}
                   </div>
 

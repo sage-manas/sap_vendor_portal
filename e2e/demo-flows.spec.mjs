@@ -151,6 +151,11 @@ test.describe('demo flows, through the UI', () => {
     await page.goto('/workspace/suppliers');
     const row = page.getByRole('row').filter({ hasText: who.company });
     await row.getByRole('button', { name: 'Approve' }).click();
+    // Approve opens a dialog showing what approval will send to SAP, and is
+    // confirmed there once the preview has loaded (issue #365).
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText(/SAP simulator|vendor master in SAP/)).toBeVisible();
+    await dialog.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByText(`${who.company} was approved`)).toBeVisible();
 
     const { vendors } = ok(await admin.get(`/vendors?search=${encodeURIComponent(who.email)}`));

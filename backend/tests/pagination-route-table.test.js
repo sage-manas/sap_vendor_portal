@@ -29,7 +29,7 @@ const NOT_A_LIST = new Set([
   'GET /auth/workspace', 'GET /auth/me',
   'GET /platform/auth/me', 'GET /platform/health',
   'GET /platform/tenants/:clientId', 'GET /platform/tenants/:clientId/export', 'GET /platform/tenants/:clientId/sap',
-  'GET /vendors/profile', 'GET /vendors/sap-reference-data', 'GET /vendors/performance', 'GET /vendors/:id',
+  'GET /vendors/profile', 'GET /vendors/sap-reference-data', 'GET /vendors/performance', 'GET /vendors/:id', 'GET /vendors/:id/approval-preview',
   'GET /workspace/overview', 'GET /workspace/settings',
   'GET /users/roles', 'GET /users/:id',
   'GET /rfqs/:id', 'GET /rfqs/:id/evaluate', 'GET /rfqs/:id/export',

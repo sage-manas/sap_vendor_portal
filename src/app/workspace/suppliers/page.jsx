@@ -9,6 +9,7 @@ import { PageHeader, Notice, Field, Status, Table, Loading, useResource, formatD
 import Modal from '@/components/ui/Modal';
 import { SUPPLIER_IDENTITY_FIELDS, validateFields } from '@/features/profile/validation';
 import DeclineSupplier from '@/features/profile/components/DeclineSupplier';
+import ApproveSupplier from '@/features/profile/components/ApproveSupplier';
 
 // The supplier directory: who this workspace buys from, who is waiting on a
 // decision, and the two ways a new one arrives — an invitation they answer, or
@@ -171,16 +172,6 @@ export default function SuppliersPage() {
 
   const setStatus = (next) => router.replace(next ? `/workspace/suppliers?status=${encodeURIComponent(next)}` : '/workspace/suppliers');
 
-  const approve = async (supplier) => {
-    try {
-      await apiClient.put(`/vendors/${supplier.pk}/approve`, {});
-      setDone(`${supplier.companyName} was approved and issued a supplier ID.`);
-      reload();
-    } catch (err) {
-      setError(err.message);
-    }
-  };
-
   const finish = (message) => {
     setDialog(null);
     setDone(message);
@@ -210,7 +201,7 @@ export default function SuppliersPage() {
         // answer, and it arrives with the list.
         (data?.filters?.awaitingDecision || []).includes(row.status) ? (
           <div className="flex justify-end gap-2" onClick={(event) => event.stopPropagation()}>
-            <button type="button" className="btn btn-o h-8 px-2.5" onClick={() => approve(row)}>Approve</button>
+            <button type="button" className="btn btn-o h-8 px-2.5" onClick={() => setDialog({ kind: 'approve', supplier: row })}>Approve</button>
             <button type="button" className="btn btn-g h-8 px-2.5" onClick={() => setDialog({ kind: 'reject', supplier: row })}>Decline</button>
           </div>
         ) : null
@@ -287,6 +278,9 @@ export default function SuppliersPage() {
       )}
       {dialog?.kind === 'invite' && (
         <InviteSupplier onClose={() => setDialog(null)} onSent={(email) => finish(`An invitation is on its way to ${email}.`)} />
+      )}
+      {dialog?.kind === 'approve' && (
+        <ApproveSupplier supplier={dialog.supplier} onClose={() => setDialog(null)} onDone={finish} />
       )}
       {dialog?.kind === 'reject' && (
         <DeclineSupplier supplier={dialog.supplier} onClose={() => setDialog(null)} onDone={finish} />
