@@ -75,7 +75,9 @@ describe('adding a supplier with their company profile', () => {
       gstType: '01',
       tdsSection: '194C',
     });
-  });
+    // Ten fields typed key by key: about 3s alone, past the 5s default on a
+    // loaded runner.
+  }, 20_000);
 
   it('asks only for the legal name, email and GSTIN', async () => {
     const user = userEvent.setup();
