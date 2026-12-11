@@ -62,6 +62,13 @@ const bankDetailsSchema = z.union([
 // clears a text field.
 const optionalText = z.string().nullish().transform((value) => value ?? undefined);
 const optionalFlag = z.boolean().nullish().transform((value) => value ?? undefined);
+// A key the supplier may send but never sets (see the purchasing terms below).
+const buyerOwned = z.unknown().optional().transform(() => undefined);
+
+const PURCHASING_TERM_KEYS = {
+  paymentTerms: true, paymentMethod: true, currency: true, incoterms1: true, incoterms2: true,
+  doubleInvoiceCheck: true, grBasedInvoiceVerification: true,
+};
 
 const profileCreateSchema = z.strictObject({
   vendorId: z.string(),
@@ -109,17 +116,18 @@ const profileCreateSchema = z.strictObject({
   bankBranch: optionalText,
   bankDetails: bankDetailsSchema,
 
-  // SAP purchasing/finance fields the VENDOR_CR contract needs (Vendor.js,
-  // sap/mappings/vendor-create.map.js) — omitting any of these here means
-  // Zod silently drops it before it reaches the database, and VENDOR_CR then
-  // submits an empty string for it with no error anywhere in between.
-  paymentTerms: optionalText,
-  paymentMethod: optionalText,
-  currency: optionalText,
-  incoterms1: optionalText,
-  incoterms2: optionalText,
-  doubleInvoiceCheck: optionalFlag,
-  grBasedInvoiceVerification: optionalFlag,
+  // The purchasing terms are the buyer's, set at approval (issue #368) — a
+  // supplier could otherwise pick its own payment terms and switch off the
+  // buyer's duplicate-invoice and GR-based checks on its own vendor master.
+  // Accepted and dropped rather than refused: a registration form loaded
+  // before the deploy still sends them, and refusing would fail its save.
+  paymentTerms: buyerOwned,
+  paymentMethod: buyerOwned,
+  currency: buyerOwned,
+  incoterms1: buyerOwned,
+  incoterms2: buyerOwned,
+  doubleInvoiceCheck: buyerOwned,
+  grBasedInvoiceVerification: buyerOwned,
 
   // Document attachments (client sends null before a document is uploaded)
   cancelledCheque: uploadedDocumentSchema,
@@ -143,11 +151,41 @@ const sapVendorCodeRegex = /^[A-Z0-9]{1,10}$/i;
 // VENDOR_CR (see approveVendor). Never on the supplier's own schemas: a
 // supplier naming its own SAP code could attach itself to another vendor's
 // documents and payments.
-const vendorCreateSchema = profileCreateSchema.omit({ vendorId: true }).extend({
+//
+// Not the purchasing terms: those are decided at approval, where the approver
+// sees them (issue #368), so a create that names them is refused rather than
+// quietly dropped.
+const vendorCreateSchema = profileCreateSchema.omit({ vendorId: true, ...PURCHASING_TERM_KEYS }).extend({
   sapVendorCode: z.union([
     z.literal(''),
     z.string().trim().regex(sapVendorCodeRegex, { message: 'SAP vendor code must be up to 10 letters or digits' }),
   ]).optional().transform((value) => value || undefined),
+});
+
+// The purchasing terms an approver chose for one supplier, overriding the
+// workspace's defaults (issue #368). Every key optional: an absent one takes
+// the default. Lengths are the SAP fields' (see config/tenantSettings.js).
+const trimmed = (max) => z.string().trim().max(max);
+const purchasingTermsSchema = z.strictObject({
+  paymentTerms: trimmed(4).optional(),
+  paymentMethod: trimmed(10).optional(),
+  currency: trimmed(5).optional(),
+  incoterms1: trimmed(3).optional(),
+  incoterms2: trimmed(35).optional(),
+  doubleInvoiceCheck: z.boolean().optional(),
+  grBasedInvoiceVerification: z.boolean().optional(),
+});
+
+const approveVendorSchema = z.strictObject({
+  terms: purchasingTermsSchema.optional(),
+});
+
+// The same choice, for the approval preview — sent as a query string, so the
+// two flags arrive as 'true'/'false'.
+const flagParam = z.enum(['true', 'false']).transform((value) => value === 'true').optional();
+const approvalPreviewQuerySchema = purchasingTermsSchema.extend({
+  doubleInvoiceCheck: flagParam,
+  grBasedInvoiceVerification: flagParam,
 });
 
 const rejectVendorSchema = z.strictObject({
@@ -161,6 +199,9 @@ const bankChangeRejectSchema = z.strictObject({
 });
 
 module.exports = {
+  PURCHASING_TERM_KEYS,
+  approveVendorSchema,
+  approvalPreviewQuerySchema,
   bankChangeRejectSchema,
   profileCreateSchema,
   profileUpdateSchema,

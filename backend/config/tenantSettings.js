@@ -76,6 +76,11 @@ const GROUPS = [
     caption: 'The organisational scope this workspace raises requests for quotation under, and which an awarded purchase order inherits. Empty means a buyer states it per RFQ — never that a value is assumed (issue #125). These are SAP\'s own EKORG/BUKRS/EKGRP; get them from whoever administers it.',
   },
   {
+    key: 'purchasingTerms',
+    label: 'Default purchasing terms',
+    caption: 'The terms a new supplier is created in SAP with. They are this workspace\'s to decide, not the supplier\'s: the approver sees them pre-filled from here and can change them for one supplier. Payment terms and method are SAP codes (e.g. 0001, T); the approve dialog offers SAP\'s own lists.',
+  },
+  {
     key: 'sapVendorCreate',
     label: 'SAP vendor creation',
     caption: 'System-controlled values SAP expects on every vendor master record — set once here, never asked of a supplier. These must match the target SAP system\'s own customizing (account group, company code, purchasing organization and so on); get them from whoever administers it.',
@@ -171,6 +176,92 @@ const SETTINGS = [
     label: 'Email suppliers on approval or rejection',
     hint: 'The rejection reason is included, so the supplier knows what to fix.',
     readBy: 'vendor approve / reject',
+  },
+
+  // --- Default purchasing terms (issue #368) ---------------------------------
+  // What VENDOR_CR's payment and shipping fields are filled from. These used
+  // to be asked of the supplier on its own registration form — including the
+  // two invoice controls, which a supplier could simply switch off on its own
+  // vendor master. They are the buyer's: approval pre-fills them from here,
+  // the approver may change them per supplier, and the supplier's API no
+  // longer accepts them. Not `required` here: a blank default only means the
+  // approver chooses, and approval refuses a blank term on a real SAP.
+  {
+    key: 'purchasingTerms.paymentTerms',
+    path: 'settings.purchasingTerms.paymentTerms',
+    group: 'purchasingTerms',
+    type: 'text',
+    maxLength: 4, // ZTERM
+    default: '',
+    label: 'Payment terms',
+    hint: 'SAP payment terms key (e.g. 0001). Empty means the approver picks one for each supplier.',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR company_code_data/purchasing_data.payment_terms',
+  },
+  {
+    key: 'purchasingTerms.paymentMethod',
+    path: 'settings.purchasingTerms.paymentMethod',
+    group: 'purchasingTerms',
+    type: 'text',
+    maxLength: 10, // ZWELS: a list of one-character methods
+    default: '',
+    label: 'Payment method',
+    hint: 'SAP payment method (e.g. T for bank transfer).',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR company_code_data.payment_method',
+  },
+  {
+    key: 'purchasingTerms.currency',
+    path: 'settings.purchasingTerms.currency',
+    group: 'purchasingTerms',
+    type: 'text',
+    maxLength: 5, // WAERS
+    default: 'INR',
+    label: 'Order currency',
+    hint: 'ISO currency purchase orders to new suppliers are raised in.',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR purchasing_data.currency',
+  },
+  {
+    key: 'purchasingTerms.incoterms1',
+    path: 'settings.purchasingTerms.incoterms1',
+    group: 'purchasingTerms',
+    type: 'text',
+    maxLength: 3, // INCO1
+    default: '',
+    label: 'Incoterms',
+    hint: 'Shipping terms (e.g. FOB, EXW, DAP).',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR purchasing_data.incoterms_1',
+  },
+  {
+    key: 'purchasingTerms.incoterms2',
+    path: 'settings.purchasingTerms.incoterms2',
+    group: 'purchasingTerms',
+    type: 'text',
+    // The width the registration form used to allow, and SAP accepted.
+    maxLength: 35,
+    default: '',
+    label: 'Incoterms location',
+    hint: 'The named place (e.g. Pune plant). SAP requires it once Incoterms is set.',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR purchasing_data.incoterms_2',
+  },
+  {
+    key: 'purchasingTerms.doubleInvoiceCheck',
+    path: 'settings.purchasingTerms.doubleInvoiceCheck',
+    group: 'purchasingTerms',
+    type: 'boolean',
+    // On: a buyer control is on unless the buyer turns it off.
+    default: true,
+    label: 'Check for duplicate invoices',
+    hint: 'SAP flags an invoice whose reference and amount match one already posted for the supplier.',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR company_code_data.check_double_invoice',
+  },
+  {
+    key: 'purchasingTerms.grBasedInvoiceVerification',
+    path: 'settings.purchasingTerms.grBasedInvoiceVerification',
+    group: 'purchasingTerms',
+    type: 'boolean',
+    default: true,
+    label: 'Goods-receipt-based invoice verification',
+    hint: 'An invoice is matched against what was received, not only what was ordered.',
+    readBy: 'controllers/vendor.controller.js approvalPlan → VENDOR_CR purchasing_data.gr_based_invoice_verification',
   },
 
   // --- SAP vendor creation (VENDOR_CR) — system-controlled, Phase 7 ---------

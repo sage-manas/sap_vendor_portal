@@ -13,6 +13,12 @@ const P = {
   PROFILE_WRITE: 'profile:write',
   PROFILE_SUBMIT: 'profile:submit',
 
+  // SAP's own master-data lists — regions, payment terms, payment methods —
+  // that every form choosing one of those codes offers. Read by a supplier
+  // registering and by staff adding or approving one (issue #368), so it is
+  // its own permission rather than borrowed from either side.
+  SAP_REFERENCE_READ: 'sap:reference:read',
+
   // Supplier directory (tenant side)
   VENDOR_READ: 'vendor:read',
   VENDOR_APPROVE: 'vendor:approve',
@@ -106,6 +112,7 @@ const TENANT_READ_ONLY = [
   // Every tenant role reads the workspace's own configuration — branding and
   // feature flags decide what their screens render. Only client_admin writes it.
   P.SETTINGS_READ,
+  P.SAP_REFERENCE_READ,
 ];
 
 const BUYER = [
@@ -146,6 +153,7 @@ const CLIENT_ADMIN = [
 ];
 
 const VENDOR = [
+  P.SAP_REFERENCE_READ,
   P.PROFILE_READ,
   P.PROFILE_WRITE,
   P.PROFILE_SUBMIT,

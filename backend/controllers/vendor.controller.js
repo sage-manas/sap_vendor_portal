@@ -13,7 +13,9 @@ const { recordAudit } = require('../utils/audit');
 const { AUDIT_ACTIONS } = require('../config/auditActions');
 const { settingValue, groupProblems, SETTING_DEFINITIONS } = require('../config/tenantSettings');
 const { toNumber } = require('../utils/money');
-const { settingsFromClient, missingVendorCreateFields, buildVendorCreatePayload } = require('../sap/mappings/vendor-create.map');
+const {
+  settingsFromClient, missingVendorCreateFields, buildVendorCreatePayload, effectiveTerms, REQUIRED_TERMS,
+} = require('../sap/mappings/vendor-create.map');
 const { SapDriverError } = require('../sap/contract');
 const {
   VENDOR_STATUS, VENDOR_STATUSES, VENDOR_AWAITING_DECISION, VENDOR_STATUS_GROUPS,
@@ -477,30 +479,71 @@ const SETTING_LABEL = new Map(SETTING_DEFINITIONS.map((setting) => [setting.key,
 // setting that is blank or cannot be a SAP code, or a profile field the
 // supplier left empty. Only a real SAP is held to them — the simulator reads
 // none of these values.
-const approvalPlan = (req, vendor, sap) => {
+//
+// The purchasing terms are the buyer's (issue #368): `chosen` is what the
+// approver picked for this supplier, laid over the workspace's defaults (see
+// effectiveTerms). A blank one is a blocker, and so is a payment term or
+// method SAP's own catalogue does not hold — checked against the catalogue
+// when it can be read, and not held against the approver when it cannot.
+const approvalPlan = async (req, vendor, sap, chosen = {}) => {
   if (vendor.sapVendorCode) {
-    return { sapVendorMaster: 'linked', sapVendorCode: vendor.sapVendorCode, request: null, problems: [] };
+    return { sapVendorMaster: 'linked', sapVendorCode: vendor.sapVendorCode, terms: null, request: null, problems: [] };
   }
 
+  const terms = effectiveTerms(req.client, vendor, chosen);
   const realSap = sap.driver !== 'mock';
   const problems = realSap ? [
     ...Object.entries(groupProblems(req.client, 'sapVendorCreate')).map(([key, problem]) => ({
       kind: 'setting', key, label: SETTING_LABEL.get(key), problem,
     })),
+    ...await termProblems(sap, terms),
     ...missingVendorCreateFields(vendor).map((key) => ({ kind: 'profile', key, problem: 'is required' })),
   ] : [];
 
   return {
     sapVendorMaster: 'created',
     sapVendorCode: null,
-    request: buildVendorCreatePayload(vendor, settingsFromClient(req.client)),
+    terms,
+    request: buildVendorCreatePayload({ ...vendor, ...terms }, settingsFromClient(req.client)),
     problems,
   };
+};
+
+const termLabel = (field) => SETTING_LABEL.get(`purchasingTerms.${field}`);
+
+const termProblems = async (sap, terms) => {
+  const problems = REQUIRED_TERMS
+    .filter((field) => String(terms[field] ?? '').trim() === '')
+    .map((field) => ({ kind: 'terms', key: field, label: termLabel(field), problem: 'is required' }));
+
+  const listed = async (read, pick) => {
+    try {
+      return pick(await read());
+    } catch {
+      return null;
+    }
+  };
+  const [paymentTerms, paymentMethods] = await Promise.all([
+    terms.paymentTerms ? listed(() => sap.vendorPaymentTermsCatalogue(), (data) => data.paymentTerms) : null,
+    terms.paymentMethod ? listed(() => sap.vendorPaymentMethodCatalogue(), (data) => data.paymentMethods.map((row) => row.code)) : null,
+  ]);
+
+  if (paymentTerms && !paymentTerms.includes(terms.paymentTerms)) {
+    problems.push({ kind: 'terms', key: 'paymentTerms', label: termLabel('paymentTerms'), problem: `"${terms.paymentTerms}" is not a payment term in SAP` });
+  }
+  // ZWELS may list several one-character methods; each must be SAP's.
+  if (paymentMethods && ![...String(terms.paymentMethod)].every((code) => paymentMethods.includes(code))) {
+    problems.push({ kind: 'terms', key: 'paymentMethod', label: termLabel('paymentMethod'), problem: `"${terms.paymentMethod}" is not a payment method in SAP` });
+  }
+  return problems;
 };
 
 // @desc    What approving this supplier will send to SAP, before it is sent
 // @route   GET /api/vendors/:id/approval-preview
 // @access  vendor:approve
+//
+// The query string carries the terms the approver has picked so far, so the
+// preview shows the request their choice would send.
 const getApprovalPreview = asyncHandler(async (req, res, next) => {
   const vendor = await prisma.vendor.findFirst({ where: { pk: req.params.id } });
   if (!vendor) {
@@ -508,7 +551,7 @@ const getApprovalPreview = asyncHandler(async (req, res, next) => {
   }
 
   const sap = await getSapAdapterForClient(req.clientId);
-  res.json({ success: true, driver: sap.driver, ...approvalPlan(req, vendor, sap) });
+  res.json({ success: true, driver: sap.driver, ...await approvalPlan(req, vendor, sap, req.query) });
 });
 
 // @desc    Approve vendor (Admin)
@@ -525,14 +568,24 @@ const approveVendor = asyncHandler(async (req, res, next) => {
 
   // Refused before anything is sent, rather than left for SAP to refuse with a
   // sentence that names no field — which reached the approver as a bare 502.
-  const { problems } = approvalPlan(req, vendor, sap);
+  const { problems, terms } = await approvalPlan(req, vendor, sap, req.body.terms);
   const settingProblems = problems.filter((problem) => problem.kind === 'setting');
+  const termIssues = problems.filter((problem) => problem.kind === 'terms');
   if (settingProblems.length) {
     return next(ApiError.conflict(
       `This workspace's SAP vendor creation settings are incomplete: ${settingProblems.map((problem) => problem.label).join(', ')}. An administrator can fix them under Settings.`,
       {
         reason: 'sap_settings_incomplete',
         errors: Object.fromEntries(settingProblems.map((problem) => [problem.key, `${problem.label} ${problem.problem}`])),
+      },
+    ));
+  }
+  if (termIssues.length) {
+    return next(ApiError.conflict(
+      `The purchasing terms are incomplete: ${termIssues.map((problem) => `${problem.label} ${problem.problem}`).join('; ')}.`,
+      {
+        reason: 'purchasing_terms_incomplete',
+        errors: Object.fromEntries(termIssues.map((problem) => [`terms.${problem.key}`, `${problem.label} ${problem.problem}`])),
       },
     ));
   }
@@ -561,7 +614,7 @@ const approveVendor = asyncHandler(async (req, res, next) => {
   const createdInSap = !sapVendorCode;
   if (createdInSap) {
     try {
-      ({ sapVendorCode } = await sap.vendorCreate({ vendor, settings: settingsFromClient(req.client) }));
+      ({ sapVendorCode } = await sap.vendorCreate({ vendor: { ...vendor, ...terms }, settings: settingsFromClient(req.client) }));
     } catch (error) {
       if (!(error instanceof SapDriverError)) throw error;
       // SAP answered and said no. Its own sentence is meant for a person; the
@@ -576,9 +629,11 @@ const approveVendor = asyncHandler(async (req, res, next) => {
     }
   }
 
+  // The row keeps the terms SAP was given, so the portal shows what the vendor
+  // master holds. A linked vendor's live in SAP already and are left alone.
   const updated = await prisma.vendor.update({
     where: { pk: vendor.pk },
-    data: { status: VENDOR_STATUS.APPROVED, approvedAt: new Date(), sapVendorCode },
+    data: { status: VENDOR_STATUS.APPROVED, approvedAt: new Date(), sapVendorCode, ...(createdInSap && terms) },
   });
 
   await notifyDecision(req, updated, { approved: true });
@@ -589,7 +644,7 @@ const approveVendor = asyncHandler(async (req, res, next) => {
     target: { type: 'Vendor', id: updated.vendorId, label: updated.companyName },
     // Whether this approval made the vendor master or adopted one SAP already
     // held (a linked supplier) — the two are very different events in SAP.
-    meta: { sapVendorCode, sapVendorMaster: createdInSap ? 'created' : 'linked' },
+    meta: { sapVendorCode, sapVendorMaster: createdInSap ? 'created' : 'linked', ...(createdInSap && { terms }) },
   });
 
   res.json({ message: 'Vendor approved successfully', vendor: formatVendorResponse(updated) });

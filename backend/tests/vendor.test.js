@@ -182,7 +182,7 @@ describe('registration approval flow', () => {
   // supplier is still looking at the form.
   it('refuses to submit a registration missing fields VENDOR_CR needs', async () => {
     const { token } = await registerVendor(app);
-    await completeProfile(app, token, { incoterms2: '' });
+    await completeProfile(app, token, { tradeName: '' });
 
     const res = await request(app)
       .post('/api/vendors/profile/submit')
@@ -190,20 +190,33 @@ describe('registration approval flow', () => {
 
     expect(res.status).toBe(400);
     expect(res.body.reason).toBe('incomplete_profile');
-    expect(Object.keys(res.body.errors)).toEqual(['incoterms2']);
+    expect(Object.keys(res.body.errors)).toEqual(['tradeName']);
   });
 
   it('names every missing VENDOR_CR field at once, not just the first', async () => {
     const { token } = await registerVendor(app);
-    // Straight from sign-up: the trade terms have never been filled in.
+    // Straight from sign-up: trade name and address region never filled in.
     const res = await request(app)
       .post('/api/vendors/profile/submit')
       .set('Authorization', `Bearer ${token}`);
 
     expect(res.status).toBe(400);
-    expect(Object.keys(res.body.errors)).toEqual(expect.arrayContaining([
-      'tradeName', 'region', 'country', 'paymentTerms', 'paymentMethod', 'currency', 'incoterms1', 'incoterms2',
-    ]));
+    expect(Object.keys(res.body.errors).sort()).toEqual(['country', 'region', 'tradeName']);
+  });
+
+  // The purchasing terms are the buyer's, set at approval (issue #368), so a
+  // supplier is neither asked for them nor able to set them.
+  it('does not ask the supplier for purchasing terms, and ignores them if sent', async () => {
+    const { token, vendor } = await registerVendor(app);
+    await completeProfile(app, token, {
+      paymentTerms: 'ZB99', paymentMethod: 'C', doubleInvoiceCheck: false, grBasedInvoiceVerification: false,
+    });
+
+    const res = await request(app).post('/api/vendors/profile/submit').set('Authorization', `Bearer ${token}`);
+    expect(res.status).toBe(200);
+
+    const stored = await asTenant(() => prisma.vendor.findFirst({ where: { pk: vendor.pk } }));
+    expect(stored).toMatchObject({ paymentTerms: null, paymentMethod: null });
   });
 
   it('admin approve sets Approved and assigns a sapVendorCode', async () => {

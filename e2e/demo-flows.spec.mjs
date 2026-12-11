@@ -103,15 +103,9 @@ test.describe('demo flows, through the UI', () => {
     await expect(page.getByRole('button', { name: 'Country', exact: true })).toHaveText(/India/);
     await page.getByLabel('PIN code').fill('411026');
     await page.getByLabel('Mobile / phone').fill('+91 98220 11223');
-    // Trade & payment terms — validateField now requires all five for
-    // VENDOR_CR (found alongside #108: SAP rejected the payload, naming no
-    // field, if any were blank). Payment terms/method populate from an SAP
-    // reference-data fetch, so selectOption waits out their `disabled` state.
-    await page.getByLabel('Payment terms').selectOption({ index: 1 });
-    await page.getByLabel('Payment method').selectOption({ index: 1 });
-    await page.getByLabel('Currency').selectOption({ index: 1 });
-    await page.getByLabel('Shipping terms 1').fill('FOB');
-    await page.getByLabel('Shipping terms 2').fill('Mumbai Port');
+    // No payment or shipping terms: those are the buyer's, set when the
+    // registration is approved (issue #368).
+    await expect(page.getByLabel('Payment terms')).toHaveCount(0);
     await page.getByRole('button', { name: 'Save and continue' }).click();
 
     // --- Step 2: tax ----------------------------------------------------------
@@ -158,6 +152,9 @@ test.describe('demo flows, through the UI', () => {
     // confirmed there once the preview has loaded (issue #365).
     const dialog = page.getByRole('dialog');
     await expect(dialog.getByText(/SAP simulator|vendor master in SAP/)).toBeVisible();
+    // The purchasing terms are decided here, from the workspace's defaults —
+    // both invoice controls on (issue #368).
+    await expect(dialog.getByLabel('Goods-receipt-based invoice verification')).toBeChecked();
     await dialog.getByRole('button', { name: 'Approve' }).click();
     await expect(page.getByText(`${who.company} was approved`)).toBeVisible();
 
@@ -169,6 +166,7 @@ test.describe('demo flows, through the UI', () => {
     const profile = stored.vendor ?? stored;
     expect(profile.bankName).toBe('HDFC Bank');
     expect(profile.city).toBe('Pune');
+    expect(profile).toMatchObject({ doubleInvoiceCheck: true, grBasedInvoiceVerification: true, currency: 'INR' });
   });
 
   test('a supplier acknowledges and ships an order, and the delivery is received', async ({ page, request }) => {

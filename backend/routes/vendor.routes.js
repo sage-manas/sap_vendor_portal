@@ -25,6 +25,8 @@ const { protect, requirePermission } = require('../middleware/auth');
 const { tenantLimiter } = require('../middleware/rateLimiter');
 const { PERMISSIONS } = require('../config/permissions');
 const {
+  approveVendorSchema,
+  approvalPreviewQuerySchema,
   profileUpdateSchema,
   vendorCreateSchema,
   rejectVendorSchema,
@@ -37,7 +39,7 @@ const { inviteVendorSchema } = require('../validators/user.validator');
 router.get('/profile', protect, tenantLimiter, requirePermission(PERMISSIONS.PROFILE_READ), getProfile);
 router.put('/profile', protect, tenantLimiter, requirePermission(PERMISSIONS.PROFILE_WRITE), validate(profileUpdateSchema), updateProfile);
 router.post('/profile/submit', protect, tenantLimiter, requirePermission(PERMISSIONS.PROFILE_SUBMIT), validate(noBody), submitRegistration);
-router.get('/sap-reference-data', protect, tenantLimiter, requirePermission(PERMISSIONS.PROFILE_READ), getSapReferenceData);
+router.get('/sap-reference-data', protect, tenantLimiter, requirePermission(PERMISSIONS.SAP_REFERENCE_READ), getSapReferenceData);
 
 router.get('/performance', protect, tenantLimiter, requirePermission(PERMISSIONS.PERFORMANCE_READ), getPerformance);
 
@@ -45,8 +47,8 @@ router.get('/performance', protect, tenantLimiter, requirePermission(PERMISSIONS
 router.post('/invitations', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_INVITE), validate(inviteVendorSchema), inviteVendor);
 router.post('/', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_CREATE), validate(vendorCreateSchema), createVendor);
 router.get('/', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_READ), validateQuery(paginationSchema), listVendors);
-router.get('/:id/approval-preview', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), getApprovalPreview);
-router.put('/:id/approve', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validate(noBody), approveVendor);
+router.get('/:id/approval-preview', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validateQuery(approvalPreviewQuerySchema), getApprovalPreview);
+router.put('/:id/approve', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validate(approveVendorSchema), approveVendor);
 router.put('/:id/reject', protect, tenantLimiter, requirePermission(PERMISSIONS.VENDOR_APPROVE), validate(rejectVendorSchema), rejectVendor);
 // Same gate as onboarding approval — a bank-account change on an already
 // Approved supplier is reviewed the same way the original registration was.

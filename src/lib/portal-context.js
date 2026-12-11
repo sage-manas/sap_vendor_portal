@@ -40,8 +40,6 @@ const REGISTRATION_FORM_FIELDS = [
   'companyName', 'tradeName', 'businessType', 'incorporationDate',
   'gstin', 'gstType', 'pan', 'cin', 'msmeNumber', 'tdsSection',
   'email', 'phone', 'address', 'city', 'state', 'country', 'region', 'postalCode',
-  'paymentTerms', 'paymentMethod', 'currency', 'incoterms1', 'incoterms2',
-  'doubleInvoiceCheck', 'grBasedInvoiceVerification',
   'bankName', 'accountNumber', 'ifscCode', 'accountName', 'bankBranch',
   'cancelledCheque', 'panCardCopy', 'gstCertificate', 'msmeCertificate',
 ];

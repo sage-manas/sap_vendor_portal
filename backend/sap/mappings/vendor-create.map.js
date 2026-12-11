@@ -112,11 +112,49 @@ const FIELD_MAP = [
 // is set), and it took a bisect against the live endpoint to find. Everything
 // here is checked before a registration can be submitted, so that failure
 // surfaces on the supplier's own form instead of on the admin's approve click.
+//
+// The purchasing terms are a third exclusion (issue #368): they are the
+// buyer's, decided at approval (see PURCHASING_TERMS below), so a supplier is
+// never asked for them either.
+const PURCHASING_TERMS = [
+  'paymentTerms', 'paymentMethod', 'currency', 'incoterms1', 'incoterms2',
+  'doubleInvoiceCheck', 'grBasedInvoiceVerification',
+];
+
 const REQUIRED_VENDOR_FIELDS = [...new Set(
   FIELD_MAP
     .filter((row) => row.source.startsWith('vendor:') && !row.flag)
-    .map((row) => row.source.split(':')[1]),
+    .map((row) => row.source.split(':')[1])
+    .filter((field) => !PURCHASING_TERMS.includes(field)),
 )];
+
+// The terms VENDOR_CR needs a value for — the flags excepted, for the reason
+// given above.
+const REQUIRED_TERMS = PURCHASING_TERMS.filter(
+  (field) => !FIELD_MAP.some((row) => row.source === `vendor:${field}` && row.flag),
+);
+
+/**
+ * The terms a supplier is created in SAP with: what the approver chose, else
+ * the workspace's default (config/tenantSettings.js 'purchasingTerms'), else —
+ * for a text term only — whatever the vendor row already holds, which is a
+ * value a supplier entered before these were the buyer's.
+ *
+ * The flags never fall back to the row. Their column defaults to false, so a
+ * stored false says nothing about anyone's choice, and a supplier was able to
+ * set it; a buyer control is the buyer's default or the approver's call.
+ */
+const effectiveTerms = (client, vendor = {}, chosen = {}) => {
+  const { settingValue } = require('../../config/tenantSettings');
+  const blank = (value) => value === undefined || value === null || String(value).trim() === '';
+  return Object.fromEntries(PURCHASING_TERMS.map((field) => {
+    if (chosen[field] !== undefined) return [field, chosen[field]];
+    const fallback = settingValue(client, `purchasingTerms.${field}`);
+    const isFlag = typeof fallback === 'boolean';
+    if (isFlag || !blank(fallback)) return [field, fallback];
+    return [field, blank(vendor[field]) ? '' : vendor[field]];
+  }));
+};
 
 // SAP wants a flag character, not a JSON boolean.
 const sapFlag = (value) => (value ? 'X' : '');
@@ -211,6 +249,9 @@ const CONTRACT_CORRECTIONS = Object.freeze({
 module.exports = {
   FIELD_MAP,
   REQUIRED_VENDOR_FIELDS,
+  PURCHASING_TERMS,
+  REQUIRED_TERMS,
+  effectiveTerms,
   buildVendorCreatePayload,
   missingVendorCreateFields,
   searchTerms,

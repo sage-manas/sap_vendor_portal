@@ -12,7 +12,9 @@ const buildTestApp = require('./testApp');
 const { prisma, rawPrisma } = require('../db/prisma');
 const { withoutTenantScope } = require('../utils/tenantContext');
 const { invalidateSapAdapter } = require('../sap');
-const { registerVendor, completeProfile, createAdminUser, setTenantSettings, asTenant } = require('./helpers');
+const {
+  registerVendor, completeProfile, createAdminUser, setTenantSettings, asTenant, PURCHASING_TERM_DEFAULTS,
+} = require('./helpers');
 
 const app = buildTestApp();
 const auth = (token) => ({ Authorization: `Bearer ${token}` });
@@ -110,7 +112,7 @@ describe('approving a supplier on a tenant with real SAP', () => {
     ]));
     expect(blank.body.request.company_code_data.company_code).toBe('');
 
-    await setTenantSettings(COMPLETE_SETTINGS);
+    await setTenantSettings({ ...COMPLETE_SETTINGS, ...PURCHASING_TERM_DEFAULTS });
     const ready = await request(app).get(`/api/vendors/${vendor.pk}/approval-preview`).set(auth(token));
     expect(ready.body.problems).toEqual([]);
 
@@ -122,7 +124,7 @@ describe('approving a supplier on a tenant with real SAP', () => {
 
   it('approves once the settings are complete, with the code SAP issued', async () => {
     const vendor = await submittedSupplier();
-    await setTenantSettings(COMPLETE_SETTINGS);
+    await setTenantSettings({ ...COMPLETE_SETTINGS, ...PURCHASING_TERM_DEFAULTS });
     const { token } = await createAdminUser();
 
     const res = await request(app).put(`/api/vendors/${vendor.pk}/approve`).set(auth(token));
@@ -133,7 +135,7 @@ describe('approving a supplier on a tenant with real SAP', () => {
 
   it("passes SAP's own message on when SAP refuses, and logs the request that was sent", async () => {
     const vendor = await submittedSupplier();
-    await setTenantSettings(COMPLETE_SETTINGS);
+    await setTenantSettings({ ...COMPLETE_SETTINGS, ...PURCHASING_TERM_DEFAULTS });
     const { token } = await createAdminUser();
     sapAnswers(500, { TYPE: 'E', MESSAGE: 'Vendor Creation Failed', VENDOR: '' });
 
