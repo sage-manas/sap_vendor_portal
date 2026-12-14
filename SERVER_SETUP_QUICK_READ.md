@@ -1,6 +1,7 @@
  # VendorConnect Server Quick Read
 
-VendorConnect runs as two Node.js apps behind one Nginx domain.
+VendorConnect runs as three Node.js processes (web, API, job worker) behind one
+Nginx domain. Only the web and the API take traffic.
 
 ```text
 Browser
@@ -25,7 +26,12 @@ PM2 config is already present:
 deploy/ecosystem.config.js
   vendorconnect-web  -> repo root, next start -p 3000
   vendorconnect-api  -> backend/server.js, port 5000
+  vendorconnect-jobs -> backend/jobs/worker.js (SAP job worker, no port)
 ```
+
+The job worker is required. It records goods receipts, invoices and payments
+from SAP and runs data retention. Without it, a shipped order never gets a
+goods receipt and an invoice is never paid.
 
 Nginx config is already present:
 
@@ -46,6 +52,8 @@ npm run build
 # backend
 cd backend
 npm ci
+npx prisma generate      # npm 11.21+ skips Prisma's install script; run it yourself
+npx prisma migrate deploy
 cd ..
 
 # production processes
@@ -165,9 +173,14 @@ mock driver -> simulates SAP calls, GRN, MIRO and payment
 Real SAP driver paths exist:
 
 ```text
-s4_odata -> partial / connection testing
-ecc_rfc  -> skeleton
+s4_odata -> implemented: speaks the custom Z REST endpoints of a live S/4 system.
+            One method (vendor bank update) still needs a manual XK02 confirmation.
+            The inbound-delivery writes stay off until a connection sets their paths.
+ecc_rfc  -> skeleton: only the connection test is real
 ```
+
+The driver is chosen per tenant (the `SapConnection` row), not by an
+environment variable. A tenant with no connection uses the mock driver.
 
 SAP credentials are stored encrypted in PostgreSQL and are configured from `/platform`.
 
@@ -187,19 +200,25 @@ GET /api/platform/health
 backend/logs/
 pm2 logs vendorconnect-api
 pm2 logs vendorconnect-web
+pm2 logs vendorconnect-jobs
 ```
 
-SAP call history is also stored in PostgreSQL as `SapLog` and auto-expires after 30 days.
+SAP call history is also stored in PostgreSQL as `SapLog`. The job worker
+deletes rows older than the tenant's `retention.sapLogDays` setting (default
+90 days, range 7-3650), once a day.
 
 ## Files
 
-Uploads are handled by the backend with `multer`.
+Uploads are handled by the backend with `multer` and stored by the driver that
+`STORAGE_DRIVER` names:
 
 ```text
-backend/uploads/
+s3     -> the private bucket (required in production)
+local  -> backend/uploads/ (development; production refuses it unless STORAGE_ALLOW_LOCAL=true)
 ```
 
-Make sure this directory is writable by the API process.
+With `local`, make sure `backend/uploads/` is writable by the API process.
+See `docs/runbooks/object-storage.md`.
 
 ## Do Not Miss
 
@@ -212,8 +231,13 @@ Make sure this directory is writable by the API process.
 
 ```bash
 cd backend
-npm run seed:platform-admin
+npm run seed:platform-admin -- --email you@example.com --name "Your Name"
 ```
 
+The script prints a temporary password once. The operator must change it and
+enrol an authenticator app (MFA) at first sign-in to `/platform`.
+
 7. Frontend talks to backend through `NEXT_PUBLIC_API_URL`; set it before build if API is not same domain/proxy.
+8. Start the job worker (`vendorconnect-jobs`) with the API. PM2 does this from
+   `deploy/ecosystem.config.js`.
 
