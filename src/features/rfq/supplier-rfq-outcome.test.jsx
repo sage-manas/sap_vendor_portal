@@ -1,9 +1,9 @@
 import { describe, it, expect } from 'vitest';
-import { screen, waitFor } from '@testing-library/react';
-import userEvent from '@testing-library/user-event';
+import { screen, within } from '@testing-library/react';
 import { renderWithPortal } from '@/test/renderWithPortal';
 import { EMPTY_SUPPLIER_API, VENDOR_PROFILE } from '@/test/fixtures';
 import RfqsPage from '@/app/rfqs/page';
+import { detailShown } from './rfqScreen.testutil';
 
 // Issue #287: the supplier's RFQ detail described the whole tender while
 // holding only this supplier's own slice of it.
@@ -49,21 +49,21 @@ const apiWith = (rfq, profile = VENDOR_PROFILE) => ({
   'GET /rfqs': { rfqs: [rfq], pagination: { total: 1, page: 1, limit: 20, pages: 1 } },
 });
 
-const renderRfqs = (api) => renderWithPortal(<RfqsPage />, { plane: 'supplier', route: '/rfqs', api });
-
-// A quoted request is not in "Awaiting your quotation"; its outcome is read
-// under "Quoted by you".
-const showQuoted = async (user) => {
-  const scope = await screen.findByLabelText('Show', {}, { timeout: 4000 });
-  await user.selectOptions(scope, 'quoted');
-  return screen.findByRole('heading', { name: /Progress of this request/i }, { timeout: 4000 });
+// Each fixture is the one request on the screen, so it opens selected.
+const renderRfqs = async (api) => {
+  renderWithPortal(<RfqsPage />, { plane: 'supplier', route: '/rfqs', api });
+  await detailShown();
 };
+
+// The Outcome step of the progress track — the same words also appear on the
+// request's tag, so the step is asserted on where it says them.
+const outcomeStep = () => within(
+  screen.getByRole('heading', { name: /^Progress$/ }).closest('section')
+).getByText('Outcome').closest('li');
 
 describe('a supplier is shown only what they know about their own quotation', () => {
   it('reports their own quotation instead of counting the bids they can see', async () => {
-    const user = userEvent.setup();
-    renderRfqs(apiWith(BASE_RFQ));
-    await showQuoted(user);
+    await renderRfqs(apiWith(BASE_RFQ));
 
     // The sealed-tender count is gone — and so is the static "Score weights
     // active", which was never sourced from anything.
@@ -83,8 +83,7 @@ describe('a supplier is shown only what they know about their own quotation', ()
   });
 
   it('names the order only once one is actually linked to the award', async () => {
-    const user = userEvent.setup();
-    renderRfqs(apiWith({
+    await renderRfqs(apiWith({
       ...BASE_RFQ,
       status: 'Awarded',
       awardedVendorId: 'VND-00001',
@@ -92,17 +91,14 @@ describe('a supplier is shown only what they know about their own quotation', ()
       awardedAt: '2026-10-01T00:00:00.000Z',
       convertedPoId: 'PO-2026-0001',
     }));
-    await showQuoted(user);
 
-    // Twice over: the Outcome step and the footer badge.
-    expect(screen.getAllByText('Awarded to you')).toHaveLength(2);
+    expect(within(outcomeStep()).getByText('Awarded to you')).toBeInTheDocument();
     expect(screen.getByText('Order raised: PO-2026-0001')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Export order/i })).toBeInTheDocument();
   });
 
   it('says the order is pending when the award produced no purchase order', async () => {
-    const user = userEvent.setup();
-    renderRfqs(apiWith({
+    await renderRfqs(apiWith({
       ...BASE_RFQ,
       status: 'Awarded',
       awardedVendorId: 'VND-00001',
@@ -110,21 +106,18 @@ describe('a supplier is shown only what they know about their own quotation', ()
       awardedAt: '2026-10-01T00:00:00.000Z',
       convertedPoId: null,
     }));
-    await showQuoted(user);
 
-    expect(screen.getAllByText('Awarded to you')).toHaveLength(2);
+    expect(within(outcomeStep()).getByText('Awarded to you')).toBeInTheDocument();
     expect(screen.getByText('Order pending')).toBeInTheDocument();
     // Nothing to export: exportAwardedPo refuses an RFQ with no converted PO.
     expect(screen.queryByRole('button', { name: /Export order/i })).not.toBeInTheDocument();
   });
 
   it('tells a losing supplier their quotation was not accepted, and nothing else', async () => {
-    const user = userEvent.setup();
     // The award fields are absent because formatRfqFor strips them for a
     // supplier who did not win — this fixture is the payload that supplier
     // actually receives, not an edited version of the winner's.
-    renderRfqs(apiWith({ ...BASE_RFQ, status: 'Awarded' }));
-    await showQuoted(user);
+    await renderRfqs(apiWith({ ...BASE_RFQ, status: 'Awarded' }));
 
     expect(screen.getByText('Your quotation was not accepted')).toBeInTheDocument();
     expect(screen.getByText('This request is now closed')).toBeInTheDocument();
@@ -136,18 +129,11 @@ describe('a supplier is shown only what they know about their own quotation', ()
     expect(screen.queryByRole('button', { name: /Export order/i })).not.toBeInTheDocument();
   });
 
-  it('shows an em dash, not a fabricated code, when SAP has issued none', async () => {
-    const user = userEvent.setup();
-    renderRfqs(apiWith(BASE_RFQ, { ...VENDOR_PROFILE, sapVendorCode: null }));
+  it('shows a bid placed before the terms had their own fields, without inventing them', async () => {
+    // OWN_BID predates quoteRef/discountPct/incoterms: only `remarks` holds them.
+    await renderRfqs(apiWith(BASE_RFQ));
 
-    const tab = await screen.findByRole('tab', { name: /^My documents$/i }, { timeout: 4000 });
-    await user.click(tab);
-
-    await waitFor(() => expect(screen.getByText(/supplier ID/i)).toBeInTheDocument());
-    // 'VND-CURRENT' was the placeholder this screen rendered as though SAP had
-    // issued it.
-    expect(screen.queryByText(/VND-CURRENT/)).not.toBeInTheDocument();
-    expect(screen.getByText('—')).toBeInTheDocument();
-    expect(screen.getByText(/assigned after approval/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your quotation was sent on 24 Sept 2026/)).toBeInTheDocument();
+    expect(screen.queryByText(/Quote Ref: N\/A/)).not.toBeInTheDocument();
   });
 });

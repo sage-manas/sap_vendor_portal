@@ -11,8 +11,9 @@
 // Every chart sits beside a table of the same numbers, which is its
 // accessible view.
 
+import { useId, useState, useSyncExternalStore } from 'react';
 import {
-  Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { formatMoney, formatMoneyCompact } from '@/lib/money';
 
@@ -131,20 +132,51 @@ export function BucketBar({ buckets, format = formatMoney, ariaLabel }) {
 }
 
 /**
- * Two series over months as smooth lines (redesign v2 dashboards): series 1
- * in the tenant accent, series 2 blue and dashed (so a blue brand cannot make
- * the two look alike), dashed vertical guides, one tooltip listing both.
- * Direct labels sit in the caller's legend row, never in a legend box.
+ * Two series over months (redesign v2 dashboards): series 1 a smooth line in
+ * the tenant accent over a fading area, with a dot on every month; series 2
+ * the cyan, dotted (so a cyan brand cannot make the two look alike). One
+ * tooltip lists both. Direct labels sit in the caller's legend row, never in
+ * a legend box.
+ *
+ * Both series draw in from the left when the chart mounts and again when its
+ * data changes (the period switch) — unless the user has asked the system
+ * for reduced motion.
  * data: [{ label, a, b }]; series: [{ key: 'a', name }, { key: 'b', name }]
  */
-export function SplineChart({ data, series, ariaLabel, height = 220, format = formatMoney }) {
+function usePrefersReducedMotion() {
+  return useSyncExternalStore(
+    (onChange) => {
+      const mq = window.matchMedia?.('(prefers-reduced-motion: reduce)');
+      mq?.addEventListener?.('change', onChange);
+      return () => mq?.removeEventListener?.('change', onChange);
+    },
+    () => !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    () => true,
+  );
+}
+
+export function SplineChart({ data, series, ariaLabel, height = 200, format = formatMoney }) {
   const colors = ['var(--chart-series)', 'var(--chart-series-2)'];
+  const fillId = `spline-fill-${useId().replace(/:/g, '')}`;
+  const animate = !usePrefersReducedMotion();
+  // A new key per data set replays the draw-in when the period changes.
+  const replay = data.map((d) => d.label).join('|');
+  // The month dots wait for the line to reach them, then appear together.
+  const [drawnFor, setDrawnFor] = useState(null);
+  const showDots = !animate || drawnFor === replay;
+  const [first, second] = series;
   return (
     <div role="img" aria-label={ariaLabel} style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <LineChart data={data} margin={{ top: 12, right: 12, bottom: 0, left: 0 }}>
-          <CartesianGrid horizontal={false} strokeDasharray="3 5" stroke="var(--chart-grid)" />
-          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} />
+        <ComposedChart key={replay} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
+          <defs>
+            <linearGradient id={fillId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0%" stopColor={colors[0]} stopOpacity={0.35} />
+              <stop offset="100%" stopColor={colors[0]} stopOpacity={0.02} />
+            </linearGradient>
+          </defs>
+          <CartesianGrid stroke="var(--chart-grid)" />
+          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} padding={{ left: 8, right: 8 }} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={56} tickFormatter={formatMoneyCompact} />
           <Tooltip
             cursor={{ stroke: 'var(--chart-axis)', strokeDasharray: '3 3' }}
@@ -153,7 +185,7 @@ export function SplineChart({ data, series, ariaLabel, height = 220, format = fo
                 <p className="text-fg-muted">{label}</p>
                 {payload.map((p) => (
                   <p key={p.dataKey} className="flex items-center gap-2 text-sm text-fg">
-                    <span className="size-2 rounded-full" style={{ background: p.color }} aria-hidden="true" />
+                    <span className="size-2 rounded-full" style={{ background: p.stroke || p.color }} aria-hidden="true" />
                     <span className="font-sans text-fg-muted">{p.name}</span>
                     <span className="mono ml-auto">{format(p.value)}</span>
                   </p>
@@ -161,21 +193,39 @@ export function SplineChart({ data, series, ariaLabel, height = 220, format = fo
               </div>
             ) : null)}
           />
-          {series.map((s, i) => (
-            <Line
-              key={s.key}
+          {first && (
+            <Area
               type="monotone"
-              dataKey={s.key}
-              name={s.name}
-              stroke={colors[i]}
+              dataKey={first.key}
+              name={first.name}
+              stroke={colors[0]}
               strokeWidth={2}
-              strokeDasharray={i === 1 ? '6 4' : undefined}
-              dot={false}
-              activeDot={{ r: 5, fill: colors[i], stroke: 'var(--surface)', strokeWidth: 3 }}
-              isAnimationActive={false}
+              fill={`url(#${fillId})`}
+              dot={showDots ? { r: 3.5, fill: 'var(--color-surface)', stroke: colors[0], strokeWidth: 2, className: 'chart-dot-in' } : false}
+              activeDot={{ r: 6, fill: colors[0], stroke: 'var(--color-surface)', strokeWidth: 3 }}
+              isAnimationActive={animate}
+              animationDuration={1400}
+              animationEasing="ease-out"
+              onAnimationEnd={() => setDrawnFor(replay)}
             />
-          ))}
-        </LineChart>
+          )}
+          {second && (
+            <Line
+              type="monotone"
+              dataKey={second.key}
+              name={second.name}
+              stroke={colors[1]}
+              strokeWidth={2}
+              strokeDasharray="5 5"
+              dot={false}
+              activeDot={{ r: 5, fill: colors[1], stroke: 'var(--color-surface)', strokeWidth: 3 }}
+              isAnimationActive={animate}
+              animationBegin={250}
+              animationDuration={1400}
+              animationEasing="ease-out"
+            />
+          )}
+        </ComposedChart>
       </ResponsiveContainer>
     </div>
   );

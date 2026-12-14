@@ -79,7 +79,9 @@
 
   /* ── 2. Semantic (light) ─────────────────────────────────────────────── */
   --canvas: var(--slate-25);
-  --surface: var(--slate-25);
+  /* White, as the bg-surface utility (legacy --color-surface-rgb) already is:
+     cards and the nav pill float on the canvas and on the shell panel. */
+  --surface: var(--slate-0);
   --subtle: var(--slate-50);
   --hover: var(--slate-25);
   --border: var(--slate-100);
@@ -256,8 +258,8 @@
   --color-emerald: var(--accent-solid);
   --color-emerald-text: var(--accent-text);
 
-  --font-sans: var(--font-plex-sans), var(--font-plex-sans-ext), system-ui, sans-serif;
-  --font-mono: var(--font-plex-mono), var(--font-plex-mono-ext), ui-monospace, monospace;
+  --font-sans: var(--font-inter), system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, Consolas, monospace;
 
   /* rounded-sm/md → controls, rounded-tile → nested tiles, lg → containers,
      xl → overlays, rounded-pill → buttons/chips/badges. */
@@ -268,16 +270,17 @@
   --radius-xl: var(--radius-overlay);
   --radius-pill: var(--radius-pill);
 
-  /* Type scale: 12 / 13 / 14 (base) / 16 / 20 / 24 / 32, 4px line grid. */
-  --text-xs: 12px;   --text-xs--line-height: 16px;
-  --text-sm: 13px;   --text-sm--line-height: 20px;
-  /* Body is 14px and needs no class. Avoid the `text-base` utility: it is
+  /* Type scale: 13 / 14 / 15 (base) / 17 / 21 / 26 / 34. The navigation
+     pins its own sizes (AppShell), so this scale moves the content only. */
+  --text-xs: 13px;   --text-xs--line-height: 18px;
+  --text-sm: 14px;   --text-sm--line-height: 20px;
+  /* Body is 15px and needs no class. Avoid the `text-base` utility: it is
      Tailwind's 16px default and is ambiguous with the legacy --color-base
-     (bg-base) until that token is removed — use text-lg for 16px. */
-  --text-lg: 16px;   --text-lg--line-height: 24px;
-  --text-xl: 20px;   --text-xl--line-height: 28px;
-  --text-2xl: 24px;  --text-2xl--line-height: 32px;
-  --text-3xl: 32px;  --text-3xl--line-height: 40px;
+     (bg-base) until that token is removed — use text-lg for 17px. */
+  --text-lg: 17px;   --text-lg--line-height: 24px;
+  --text-xl: 21px;   --text-xl--line-height: 28px;
+  --text-2xl: 26px;  --text-2xl--line-height: 32px;
+  --text-3xl: 34px;  --text-3xl--line-height: 42px;
 
   --shadow-card: var(--shadow-card);
   --shadow-popover: var(--shadow-popover);
@@ -341,10 +344,14 @@
 }
 
 /* ── Scrollbars ────────────────────────────────────────────────────────────── */
-* { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+/* In the base layer, so a utility (no-scrollbar) can still override it: an
+   unlayered rule beats every layered one, whatever its specificity. */
+@layer base {
+  * { scrollbar-width: thin; scrollbar-color: var(--border-strong) transparent; }
+  ::-webkit-scrollbar { width: 8px; height: 8px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border-strong); border-radius: 4px; border: 2px solid transparent; background-clip: padding-box; }
+}
 ::-webkit-scrollbar-thumb:hover { background-color: var(--input-border); }
 
 /* ── Base layer ─────────────────────────────────────────────────────────────── */
@@ -363,7 +370,7 @@
     background: var(--canvas);
     color: var(--fg);
     font-family: var(--font-sans);
-    font-size: 14px;
+    font-size: 15px;
     line-height: 20px;
     font-variant-numeric: tabular-nums;
     -webkit-font-smoothing: antialiased;
@@ -375,7 +382,7 @@
   th {
     text-align: left;
     padding: 12px 16px;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 16px;
     font-weight: 500;
     color: var(--fg-muted);
@@ -385,7 +392,7 @@
   }
   td {
     padding: 10px 16px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 20px;
     color: var(--fg);
     border-bottom: 1px solid var(--border);
@@ -426,7 +433,7 @@
     min-height: 36px;
     padding: 7px 10px;
     font: inherit;
-    font-size: 14px;
+    font-size: 15px;
     line-height: 20px;
     color: var(--fg);
     background-color: var(--surface);
@@ -505,7 +512,7 @@
     padding: 0 16px;
     border-radius: var(--radius-pill);
     border: 1px solid transparent;
-    font: 500 13px/20px var(--font-sans);
+    font: 500 14px/20px var(--font-sans);
     transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
   }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
@@ -541,6 +548,32 @@
     color: var(--accent-fg);
   }
   .card-raised { background-color: var(--subtle); }
+
+  /* A round control in the top bar (search, SAP status, notifications, theme,
+     account): each one a separate floating circle, like the nav pill. */
+  .topbar-btn {
+    @apply relative grid size-9 shrink-0 place-items-center rounded-full cursor-pointer transition-colors;
+    background-color: var(--color-surface);
+    border: 1px solid var(--border);
+    box-shadow: var(--shadow-card);
+    color: var(--fg-muted);
+  }
+  .topbar-btn:hover, .topbar-btn[data-popup-open] { color: var(--fg); border-color: var(--border-strong); }
+
+  /* A meter's fill grows in from the left on first paint. */
+  .meter-fill { animation: meter-grow 900ms var(--ease-out) both; }
+  @keyframes meter-grow { from { clip-path: inset(0 100% 0 0 round 999px); } to { clip-path: inset(0 0 0 0 round 999px); } }
+  .chart-dot-in { animation: dot-in 240ms var(--ease-out) both; transform-box: fill-box; transform-origin: center; }
+  @keyframes dot-in { from { opacity: 0; transform: scale(0.4); } }
+  @media (prefers-reduced-motion: reduce) { .meter-fill, .chart-dot-in { animation: none; } }
+
+  /* The page body under the top bar: one large rounded panel, a shade lighter
+     than the canvas, that the page's own cards sit on. */
+  .shell-panel {
+    background-color: color-mix(in srgb, var(--color-surface) 55%, var(--canvas));
+    border: 1px solid var(--border);
+    border-radius: 28px;
+  }
   .metric-panel {
     @apply flex flex-col gap-1;
     padding: 20px;
@@ -560,7 +593,7 @@
     @apply inline-flex items-center gap-1.5;
     padding: 0 8px;
     height: 26px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 500;
     color: var(--fg-muted);
     background-color: var(--subtle);
@@ -574,7 +607,7 @@
   .status-badge {
     @apply inline-flex items-center gap-1.5 whitespace-nowrap;
     padding: 2px 10px 2px 8px;
-    font-size: 12px;
+    font-size: 13px;
     line-height: 20px;
     font-weight: 500;
     color: var(--fg);
@@ -604,14 +637,16 @@
   .status-dot-warn { background: var(--warning); }
   .status-dot-idle { background: var(--fg-subtle); }
 
-  /* Monospace means "identifier or amount" — nothing else. */
-  .mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; }
-  .num { font-family: var(--font-mono); font-variant-numeric: tabular-nums; letter-spacing: -0.01em; text-align: right; white-space: nowrap; }
+  /* Identifiers and inline amounts stay in the interface face, proportional:
+     Inter's tabular figures also space out the hyphens in "RFQ-2026-003".
+     Column amounts (.num) take tabular figures so digits line up. */
+  .mono { font-variant-numeric: normal; }
+  .num { font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
 
   .input {
     min-height: 36px;
     padding: 7px 10px;
-    font-size: 14px;
+    font-size: 15px;
     color: var(--fg);
     background-color: var(--surface);
     border: 1px solid var(--input-border);
@@ -628,7 +663,7 @@
   .label {
     display: block;
     margin-bottom: 6px;
-    font-size: 13px;
+    font-size: 14px;
     line-height: 20px;
     font-weight: 500;
     color: var(--fg);
@@ -637,7 +672,7 @@
   /* One page-title style for every surface. */
   .page-title {
     font-family: var(--font-sans);
-    font-size: 28px;
+    font-size: 30px;
     line-height: 36px;
     font-weight: 500;
     letter-spacing: -0.02em;
@@ -648,7 +683,7 @@
     @apply inline-flex items-center cursor-pointer;
     height: 28px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 500;
     color: var(--fg-muted);
     background-color: var(--surface);
@@ -668,7 +703,7 @@
     @apply flex items-center gap-2.5 w-full text-left cursor-pointer;
     height: 32px;
     padding: 0 10px;
-    font-size: 13px;
+    font-size: 14px;
     font-weight: 400;
     color: var(--fg-muted);
     background: transparent;
@@ -753,3 +788,4 @@ textarea:focus-visible {
   body:has(.print-slip) .print-slip * { visibility: visible; }
   body:has(.print-slip) .print-slip { position: absolute; top: 0; left: 0; width: 100%; max-width: none; padding: 0; }
 }
+

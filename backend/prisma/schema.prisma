@@ -443,6 +443,14 @@ model RfqBid {
   validityDate         DateTime?
   moq                  Float     @default(1)
   remarks              String?
+  // The supplier's own quotation terms. They used to travel only inside
+  // `remarks` ("Quote Ref: … | Discount: …% | Incoterms: …"), which nothing
+  // could read back reliably. Null on bids placed before these existed.
+  // discountPct is informational: evaluation (getEvaluationMatrix) and the
+  // SAP price push both use the line prices as quoted, before any discount.
+  quoteRef             String?
+  discountPct          Decimal?  @db.Decimal(5, 2)
+  incoterms            String?
   submittedAt          DateTime  @default(now())
 
   unitPrices   RfqBidUnitPrice[]

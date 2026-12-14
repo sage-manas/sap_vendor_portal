@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { usePortal } from '@/lib/portal-context';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import { Button } from '@/components/ui/button';
-import KPICard from '@/components/ui/KPICard';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Drawer from '@/components/ui/Drawer';
 import DataTable from '@/components/ui/DataTable';
@@ -10,12 +9,12 @@ import TableSkeleton from '@/components/ui/TableSkeleton';
 import { PageHeader } from '@/components/ui/Page';
 import Card, { Section } from '@/components/ui/Card';
 import { SegmentedControl } from '@/components/ui/controls';
-import { DocumentHero, MeterPillRow, StatTile } from '@/components/ui/dashboard';
+import { DocumentHero, FigureColumn, MeasureMeter, StatTile } from '@/components/ui/dashboard';
 import { SplineChart } from '@/components/ui/charts';
 import { MEASURES } from './PerformanceView';
 import { poStatusVariant, invoiceStatusVariant } from '@/lib/statusColors';
 import { downloadFromApi } from '@/lib/download';
-import { CheckCircle2, ChevronRight, Download, RefreshCw, X } from 'lucide-react';
+import { Award, ChartColumn, CheckCircle2, ChevronRight, Clock, Download, FileText, Layers, RefreshCw, Wallet, X } from 'lucide-react';
 import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
@@ -58,7 +57,8 @@ const flowRows = (flow, months) => (flow || []).slice(-months).map((row) => ({
   paid: money(row.paid),
 }));
 
-const PILL_STYLES = ['solid', 'inverse', 'muted', 'hatched'];
+const METER_STYLES = ['solid', 'inverse', 'muted'];
+const MEASURE_ICONS = { deliveryOTIF: Clock, qualityAcceptance: Award, invoiceAccuracy: FileText };
 
 // What a task's dot means: waiting on you, or something to look at.
 const TASK_TONE = { warning: 'bg-warning', acknowledge: 'bg-accent-solid', invoice: 'bg-accent-solid', ship: 'bg-accent-solid', rfq: 'bg-accent-solid' };
@@ -316,56 +316,72 @@ export default function DashboardView({ state, setActiveTab }) {
           )}
         />
 
-        {/* Top band: performance as pills, the three figures that matter. */}
-        <div className="mb-6 flex flex-col gap-6 xl:flex-row xl:items-end">
-          <div className="min-w-0 flex-1">
+        {/* Top band: the three scored measures · the three figures that matter. */}
+        <div className="mb-4 grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(0,1fr)]">
+          <Card className="rounded-[20px] p-4">
             {!hasPerformance ? (
-              <p className="text-sm text-fg-muted">Scores appear once you have delivered and invoiced against a purchase order.</p>
+              <div className="flex h-full flex-col justify-center gap-2">
+                <p className="text-sm text-fg-muted">Scores appear once you have delivered and invoiced against a purchase order.</p>
+                <Button variant="link" className="self-start" onClick={() => setActiveTab('performance')}>Performance details</Button>
+              </div>
             ) : (
               // Same measures and targets as the Performance page; one the
               // API has not computed is left out, not drawn as 0%.
-              <MeterPillRow
-                items={MEASURES.filter((m) => performance[m.key] != null).map((m, i) => ({
-                  label: `${m.name} · target ${m.target}%`,
-                  value: money(performance[m.key]),
-                  variant: PILL_STYLES[i % PILL_STYLES.length],
-                  format: (v) => `${+v.toFixed(2)}%`,
-                }))}
-              />
+              <div className="grid gap-4 sm:grid-cols-3">
+                {MEASURES.filter((m) => performance[m.key] != null).map((m, i) => (
+                  <MeasureMeter
+                    key={m.key}
+                    icon={MEASURE_ICONS[m.key]}
+                    name={m.name}
+                    target={m.target}
+                    value={money(performance[m.key])}
+                    variant={METER_STYLES[i % METER_STYLES.length]}
+                    format={(v) => `${+v.toFixed(2)}%`}
+                  />
+                ))}
+              </div>
             )}
-            <Button variant="link" className="mt-2" onClick={() => setActiveTab('performance')}>Performance details</Button>
-          </div>
+          </Card>
+
           {!figures ? (
-            <div className="w-full max-w-md"><TableSkeleton rows={1} cols={3} /></div>
+            <Card className="rounded-[20px] p-4"><TableSkeleton rows={1} cols={3} /></Card>
           ) : (
-            <div className="flex flex-wrap gap-x-10 gap-y-4">
-              <KPICard
-                size="hero"
-                label="Awaiting you"
+            <Card className="grid grid-cols-1 divide-y divide-border rounded-[20px] px-1 py-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+              <FigureColumn
                 value={figures.awaitingYou}
-                hint={figures.toAcknowledge ? `${figures.toAcknowledge} awaiting acknowledgement` : 'All acknowledged'}
+                label="Awaiting you"
+                hint={figures.toAcknowledge ? `${figures.toAcknowledge} to acknowledge` : 'All acknowledged'}
+                className="py-1"
               />
-              <KPICard size="hero" label="To invoice" value={figures.toInvoice} hint={figures.toInvoice ? plural(figures.toInvoice, 'goods receipt') : 'Nothing to invoice'} />
-              <KPICard
-                size="hero"
+              <FigureColumn
+                value={figures.toInvoice}
+                label="To invoice"
+                hint={figures.toInvoice ? plural(figures.toInvoice, 'goods receipt') : 'Nothing to invoice'}
+                className="py-1"
+              />
+              <FigureColumn
+                value={hasPerformance ? performance.weightedScore : '—'}
+                suffix={hasPerformance ? `/100${performance.grade ? ` - ${performance.grade}` : ''}` : undefined}
                 label="Supplier score"
-                value={hasPerformance ? <>{performance.weightedScore}<span className="ml-1 text-lg font-normal text-fg-muted">/ 100{performance.grade ? ` · ${performance.grade}` : ''}</span></> : '—'}
-                empty={!hasPerformance}
                 hint={hasPerformance ? undefined : 'After your first delivery'}
+                className="py-1"
               />
-            </div>
+            </Card>
           )}
         </div>
 
         {/* Bento: pipeline · money over time · what is owed to you. */}
-        <div className="mb-10 grid gap-4 lg:grid-cols-2 xl:grid-cols-[17rem_minmax(0,1fr)_19rem]">
-          <Card className="p-5">
-            <h2 className="mb-4 text-lg font-medium text-fg">Order pipeline</h2>
+        <div className="mb-8 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+          <Card className="rounded-[20px] p-4">
+            <h2 className="mb-3 flex items-center gap-2 text-[16px] font-semibold text-fg">
+              <Layers className="size-4 text-fg" strokeWidth={1.75} aria-hidden="true" />
+              Order pipeline
+            </h2>
             {!figures ? (
               <TableSkeleton rows={4} cols={2} />
             ) : (
               <div className="space-y-2">
-                <StatTile label="To acknowledge" count={figures.toAcknowledge} tone="info" onClick={() => setActiveTab('pos')} />
+                <StatTile label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
                 <StatTile label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
                 <StatTile label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
                 <StatTile label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
@@ -373,22 +389,26 @@ export default function DashboardView({ state, setActiveTab }) {
             )}
           </Card>
 
-          <Card className="min-w-0 p-5 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
+          <Card className="min-w-0 rounded-[20px] p-4 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
-              <h2 className="text-lg font-medium text-fg">Invoiced and paid</h2>
-              <span className="flex items-center gap-3 text-xs text-fg-muted">
-                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full bg-[var(--chart-series)]" aria-hidden="true" />Invoiced</span>
-                <span className="flex items-center gap-1.5"><span className="h-0 w-3 border-t-2 border-dashed border-[var(--chart-series-2)]" aria-hidden="true" />Paid</span>
+              <h2 className="flex items-center gap-2 text-[16px] font-semibold text-fg">
+                <ChartColumn className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                Invoiced and paid
+              </h2>
+              <span className="flex items-center gap-4 text-xs font-medium text-fg-muted">
+                <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series)]" aria-hidden="true" />Invoiced</span>
+                <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series-2)]" aria-hidden="true" />Paid</span>
               </span>
-              <div className="ml-auto">
-                <SegmentedControl
-                  aria-label="Period"
-                  size="sm"
-                  value={flowMonths}
-                  onChange={setFlowMonths}
-                  options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
-                />
-              </div>
+            </div>
+            <div className="mb-2">
+              <SegmentedControl
+                aria-label="Period"
+                size="sm"
+                tone="soft"
+                value={flowMonths}
+                onChange={setFlowMonths}
+                options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
+              />
             </div>
             {!summary ? (
               <TableSkeleton rows={4} cols={3} />
@@ -404,20 +424,23 @@ export default function DashboardView({ state, setActiveTab }) {
           </Card>
 
           {!figures ? (
-            <Card tone="accent" className="p-5" aria-busy="true"><div className="skeleton h-32 opacity-30" /></Card>
+            <Card tone="accent" className="rounded-[20px] p-4" aria-busy="true"><div className="skeleton h-32 opacity-30" /></Card>
           ) : (
-          <Card tone="accent" className="flex flex-col p-5">
-            <h2 className="text-lg font-medium">Awaiting payment</h2>
-            <p className="mono mt-3 text-[32px] leading-10 font-light tracking-[-0.02em]">{formatMoney(figures.unpaidTotal)}</p>
-            <p className="mt-1 text-sm opacity-85">
+          <Card tone="accent" className="flex flex-col rounded-[20px] p-4">
+            <h2 className="flex items-center gap-2 text-[16px] font-semibold">
+              <Wallet className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              Awaiting payment
+            </h2>
+            <p className="mono mt-3 text-[32px] leading-tight font-semibold tracking-[-0.02em] break-all">{formatMoney(figures.unpaidTotal)}</p>
+            <p className="mt-1 text-sm opacity-90">
               {figures.unpaidCount ? `${plural(figures.unpaidCount, 'invoice')} still open` : 'Nothing outstanding'}
             </p>
-            <div className="mt-auto flex flex-wrap gap-2 pt-6">
-              <button type="button" className="btn h-9! bg-[var(--accent-fg)] text-[var(--accent-solid)] hover:opacity-90" onClick={() => setActiveTab('invoices')}>
+            <div className="mt-auto flex flex-col gap-2 pt-5">
+              <button type="button" className="btn h-9! w-full text-sm! font-semibold bg-[var(--accent-fg)] text-[var(--accent-solid)] hover:opacity-90" onClick={() => setActiveTab('invoices')}>
                 Review invoices
               </button>
-              <button type="button" className="btn h-9! border-[color-mix(in_srgb,var(--accent-fg)_40%,transparent)] text-[var(--accent-fg)] hover:bg-[color-mix(in_srgb,var(--accent-fg)_10%,transparent)]" onClick={downloadStatement}>
-                <Download className="size-4" strokeWidth={1.5} /> Statement
+              <button type="button" className="btn h-9! w-full text-sm! font-semibold border-[color-mix(in_srgb,var(--accent-fg)_40%,transparent)] text-[var(--accent-fg)] hover:bg-[color-mix(in_srgb,var(--accent-fg)_10%,transparent)]" onClick={downloadStatement}>
+                <Download className="size-4" strokeWidth={1.75} /> Statement
               </button>
             </div>
           </Card>

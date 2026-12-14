@@ -75,15 +75,15 @@ export default function SapStatus() {
   return (
     <Popover.Root>
       <Popover.Trigger
-        className="flex h-8 items-center gap-2 rounded-md px-2 text-sm text-fg-muted hover:bg-subtle hover:text-fg cursor-pointer data-[popup-open]:bg-subtle"
+        className="topbar-btn"
         aria-label={`${state.label}. Show SAP connection details`}
+        title={state.label}
       >
-        <span className={`size-2 shrink-0 rounded-full ${state.dot}`} aria-hidden="true" />
-        <span className="hidden 2xl:inline">{state.label}</span>
+        <span className={`size-2.5 shrink-0 rounded-full ${state.dot}`} aria-hidden="true" />
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className="w-72 rounded-lg border border-border bg-surface p-4 text-sm text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Popover.Popup className="w-72 rounded-lg border border-border bg-surface p-4 text-[13px] text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
             <Popover.Title className="flex items-center gap-2 font-medium">
               <span className={`size-2 shrink-0 rounded-full ${state.dot}`} aria-hidden="true" />
               {state.label}

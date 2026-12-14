@@ -193,9 +193,9 @@ test.describe('demo flows, through the UI', () => {
     // --- The awarded PO downloads under the name the server chose --------------
     // CORS has to expose Content-Disposition for the browser to read it at all
     // (issue #110) — without it, apiClient.getBlob() falls back to an
-    // extensionless 'export', which is exactly what shipped undetected. This
-    // RFQ already carries the supplier's own bid, so it no longer appears in
-    // RFQ Monitor & History — the export lives on the PO's own detail page.
+    // extensionless 'export', which is exactly what shipped undetected. The
+    // same export is on the awarded RFQ's detail (RFQs → Quoted); this drives
+    // the one on the PO's own detail page.
     const download = await Promise.all([
       page.waitForEvent('download'),
       // The export formats sit in the "Download for SAP import" menu.

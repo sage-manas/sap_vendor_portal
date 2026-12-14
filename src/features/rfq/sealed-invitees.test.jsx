@@ -25,7 +25,7 @@ describe('the supplier RFQ detail with no invitee list', () => {
   it('shows the request without an "Invited vendors" section', async () => {
     renderWith(OPEN_RFQ);
 
-    expect(await screen.findByText(/Progress of this request/i)).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: /^Progress$/ })).toBeInTheDocument();
     expect(screen.queryByText(/Invited vendors/i)).not.toBeInTheDocument();
   });
 

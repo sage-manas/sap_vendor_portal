@@ -22,21 +22,25 @@ const quoteField = (page, label) => page.getByLabel(label);
 // never actually quote a multi-line RFQ. createTender's own tender is
 // always one line, line 10 (e2e/helpers.mjs), so this test only ever needs
 // that one price field.
+//
+// The request is quoted where it is read: the "To quote" list, narrowed to
+// this tender by the search box (the seeded demo has others), then the form
+// in its detail pane, then the "Send this quotation?" confirmation.
 const submitQuote = async (page, rfqId, { unitPrice, leadTimeDays }) => {
-  // The tab and the form's submit button share a label; the tab is the one
-  // with the tab role.
-  await page.getByRole('tab', { name: 'Submit quotation', exact: true }).click();
+  await page.getByRole('tab', { name: /^To quote/ }).click();
+  await page.getByLabel('Search RFQs').fill(rfqId);
+  await page.getByRole('list', { name: 'RFQs to quote' }).getByRole('button', { name: new RegExp(rfqId) }).click();
 
-  // The tab shows a skeleton for a deliberate 800ms before the form appears.
-  await expect(page.getByLabel('Choose a request')).toBeVisible();
-
-  await page.getByLabel('Choose a request').selectOption(rfqId);
   await expect(quoteField(page, 'Unit price (₹) for line 10')).toBeVisible();
   await quoteField(page, 'Unit price (₹) for line 10').fill(String(unitPrice));
-  await quoteField(page, 'Delivery lead time (days)').fill(String(leadTimeDays));
-  await quoteField(page, 'Validity date').fill('2099-06-30');
+  await quoteField(page, 'Lead time (days)').fill(String(leadTimeDays));
+  await quoteField(page, 'Valid until').fill('2099-06-30');
 
   await page.getByRole('button', { name: 'Submit quotation', exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Send to buyer' }).click();
+
+  // The request moves to Quoted and shows the quotation back.
+  await expect(page.getByText(/Your quotation was sent on/)).toBeVisible({ timeout: 20_000 });
 };
 
 test.describe('a competitive tender with two invited suppliers', () => {

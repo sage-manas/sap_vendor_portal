@@ -1,10 +1,9 @@
 'use client';
 
 import React, { useMemo, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Box, Download, FileText, Plus, Search, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/Page';
-import KPICard, { KPIStrip } from '@/components/ui/KPICard';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { SegmentedControl, Tabs } from '@/components/ui/controls';
@@ -27,6 +26,47 @@ const STATUS_FILTERS = [
   { value: 'received', label: 'Received', match: (s) => s === 'Received' },
   { value: 'closed', label: 'Rejected or cancelled', match: (s) => s === 'Rejected' || s === 'Cancelled' },
 ];
+
+const WIZARD_STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents', 'Review and submit'];
+
+// One figure of the four across the top: label, number, note, and an icon in
+// a ring at the top right. The first card is the solid accent one, as in the
+// supplier-portal design.
+function StatCard({ icon: Icon, label, value, note, featured = false }) {
+  return (
+    <div
+      className={`relative flex min-h-28 flex-col gap-2 rounded-lg border p-4 ${featured
+        ? 'border-accent-solid bg-accent-solid text-accent-fg'
+        : 'border-border bg-surface text-fg'}`}
+    >
+      <span
+        aria-hidden="true"
+        className={`absolute top-3 right-3 grid size-9 place-items-center rounded-full border ${featured
+          ? 'border-transparent bg-white/90 text-accent-text'
+          : 'border-border bg-surface text-fg'}`}
+      >
+        <Icon className="size-[18px]" strokeWidth={1.75} />
+      </span>
+      <span className="pr-12 text-sm font-medium">{label}</span>
+      <span className="text-[28px] leading-8 font-medium tracking-[-0.02em] tabular-nums">{value}</span>
+      <span className={`text-sm ${featured ? 'text-accent-fg/80' : 'text-fg-muted'}`}>{note}</span>
+    </div>
+  );
+}
+
+// An empty list: a soft ring with an icon, a line saying why, and the way on.
+function EmptyBlock({ icon: Icon, title, text, action }) {
+  return (
+    <div className="flex flex-col items-center gap-1.5 px-4 py-12 text-center whitespace-normal">
+      <span aria-hidden="true" className="mb-2 grid size-20 place-items-center rounded-full bg-accent-tint text-accent-text">
+        <Icon className="size-9" strokeWidth={1.4} />
+      </span>
+      <p className="text-lg font-semibold text-fg">{title}</p>
+      <p className="max-w-[48ch] text-sm text-fg-muted">{text}</p>
+      {action && <div className="mt-3">{action}</div>}
+    </div>
+  );
+}
 
 // Each order on a shipment, by SAP's number where it has one (lib/docNumbers.js).
 const ordersOf = (asn, pos) => [...new Set([asn, ...(asn.items || [])].map((ref) => poNumberOf(ref, pos)).filter(Boolean))];
@@ -89,8 +129,9 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
         return <span className="mono">{ids.join(', ') || '—'}</span>;
       },
     },
+    { key: 'lines', header: 'Lines', align: 'right', render: (draft) => <span className="mono">{(draft.payload?.items || []).length}</span> },
     { key: 'invoice', header: 'Invoice', render: (draft) => <span className="mono">{draft.payload?.invoiceReference || '—'}</span> },
-    { key: 'step', header: 'Step', render: (draft) => `${draft.step} of 4` },
+    { key: 'step', header: 'Step', render: (draft) => `${draft.step} of 4 · ${WIZARD_STEPS[(draft.step || 1) - 1] || ''}` },
   ];
 
   return (
@@ -101,12 +142,12 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
         primary={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
       />
 
-      <KPIStrip className="mb-6">
-        <KPICard label="Open PO lines" value={openLines} sub="Ready to ship" />
-        <KPICard label="Drafts" value={drafts.length} sub="Not sent" />
-        <KPICard label="On the way" value={onTheWay} sub="Sent, not fully received" />
-        <KPICard label="Received" value={receivedLately} sub="Last 30 days" />
-      </KPIStrip>
+      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <StatCard featured icon={Box} label="Open PO lines" value={openLines} note="Ready to ship" />
+        <StatCard icon={FileText} label="Drafts" value={drafts.length} note="Not sent" />
+        <StatCard icon={Truck} label="On the way" value={onTheWay} note="Sent, not fully received" />
+        <StatCard icon={Download} label="Received" value={receivedLately} note="Last 30 days" />
+      </div>
 
       <Tabs
         aria-label="Shipment notices"
@@ -121,17 +162,17 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
       <div className="pt-4">
         {tab === 'shipments' && (
           <>
-            <div className="mb-3 flex flex-wrap items-center gap-3">
-              <SegmentedControl aria-label="Status" options={STATUS_FILTERS} value={filter} onChange={setFilter} size="sm" />
-              <label className="relative">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+              <SegmentedControl aria-label="Status" options={STATUS_FILTERS} value={filter} onChange={setFilter} />
+              <label className="relative min-w-64 flex-1">
                 <span className="sr-only">Search shipments</span>
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
+                <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
                 <input
                   type="search"
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="ASN, order, invoice or vehicle"
-                  className="w-72! pl-8!"
+                  className="h-11! w-full rounded-pill! pl-10! shadow-card"
                 />
               </label>
             </div>
@@ -143,7 +184,14 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
               rowLabel={(asn) => asn.id}
               empty={asns.length
                 ? 'No shipments match these filters.'
-                : 'No shipment notices yet. Create one when goods leave for your buyer.'}
+                : (
+                  <EmptyBlock
+                    icon={FileText}
+                    title="No shipment notices yet"
+                    text="Create one when goods leave for your buyer."
+                    action={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
+                  />
+                )}
             />
           </>
         )}
@@ -162,7 +210,13 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                   <Button size="sm" variant="ghost" onClick={() => deleteDraft(draft)}>Delete</Button>
                 </span>
               )}
-              empty="No drafts. Save draft on any step of a new ASN keeps it here."
+              empty={(
+                <EmptyBlock
+                  icon={FileText}
+                  title="No drafts"
+                  text="Drafts you save while creating an ASN show up here."
+                />
+              )}
             />
           </>
         )}
