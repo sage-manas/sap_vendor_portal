@@ -75,7 +75,7 @@ describe('the supplier Overview renders the server\'s figures, not the loaded pa
     expect(screen.getByText('Awaiting you')).toBeInTheDocument();
     expect(screen.getByText('18')).toBeInTheDocument();
     expect(screen.queryByText('25')).not.toBeInTheDocument();
-    expect(screen.getByText('11 awaiting acknowledgement')).toBeInTheDocument();
+    expect(screen.getByText('11 to acknowledge')).toBeInTheDocument();
     // 9 goods receipts awaiting an invoice, with no GRN rows loaded at all:
     // the figure cannot have come from the array.
     expect(screen.getByText('9 goods receipts')).toBeInTheDocument();

@@ -30,31 +30,6 @@ export const rfqService = {
     return apiClient.put(`/rfqs/${rfqId}/cancel`, {});
   },
 
-  /** What SAP itself has issued to this vendor (ME43 Display RFQ) */
-  async getSapStatus() {
-    return apiClient.get('/rfqs/sap-status').catch(() => null);
-  },
-
-  /**
-   * Every purchasing document SAP holds on this vendor's code (ME48). The
-   * endpoint is named for quotations but returns POs too, so each row carries
-   * a documentType; pass one to filter server-side.
-   */
-  async getSapQuotations(documentType) {
-    const query = documentType ? `?type=${encodeURIComponent(documentType)}` : '';
-    return apiClient.get(`/rfqs/sap-quotations${query}`).catch(() => null);
-  },
-
-  /**
-   * Push an updated net price for a SAP-native quotation document (ME47,
-   * ZQUOT_NETPR/QUOT_UPDPR) — a real SAP write. `rfqId` is the portal RFQ
-   * whose line numbers the prices are keyed against; `sapRfqNumber` is the
-   * SAP document (ebeln) from the My Documents tab.
-   */
-  async updateSapQuotationPrice(rfqId, sapRfqNumber, items) {
-    return apiClient.post(`/rfqs/${rfqId}/sap-quote-price`, { sapRfqNumber, items });
-  },
-
   /**
    * The export bridge (Phase 5.2): a downloadable file for the awarded PO —
    * csv | xlsx | json | idoc — for the buyer's own team to import into SAP

@@ -63,6 +63,9 @@ const formatBid = (bid) => ({
   validityDate: bid.validityDate,
   moq: bid.moq,
   remarks: bid.remarks,
+  quoteRef: bid.quoteRef ?? null,
+  discountPct: bid.discountPct == null ? null : toNumber(bid.discountPct),
+  incoterms: bid.incoterms ?? null,
   uploadedDocs: bid.uploadedDocs.map((d) => ({ documentId: d.documentId, originalName: d.originalName, url: d.url })),
   submittedAt: bid.submittedAt,
 });
@@ -351,7 +354,10 @@ const reissueRFQ = asyncHandler(async (req, res, next) => {
 // @access  Public
 const submitBid = asyncHandler(async (req, res, next) => {
   const vendorId = requireVendorScope(req);
-  const { unitPrices, gstRate, freight, deliveryLeadTimeDays, validityDate, remarks, uploadedDocs } = req.body;
+  const {
+    unitPrices, gstRate, freight, deliveryLeadTimeDays, validityDate, remarks, uploadedDocs,
+    quoteRef, discountPct, incoterms,
+  } = req.body;
 
   if (!unitPrices) {
     return next(ApiError.badRequest('unitPrices map is required'));
@@ -420,6 +426,11 @@ const submitBid = asyncHandler(async (req, res, next) => {
     // score that would then sit in the ranking as if it were measured.
     validityDate: validityDate ? new Date(validityDate) : null,
     remarks,
+    // Written on every submit, including a revision: a revised quotation
+    // that drops its reference or discount must not keep the old one.
+    quoteRef: quoteRef || null,
+    discountPct: discountPct == null ? null : Number(discountPct),
+    incoterms: incoterms || null,
     submittedAt: new Date(),
   };
 

@@ -235,6 +235,43 @@ describe('POST /api/rfqs/:id/bid', () => {
     expect(stored.bids[0].unitPrices['10']).toBe(9.99);
   });
 
+  it('stores the quote reference, discount and Incoterms, and returns them to the supplier', async () => {
+    const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(rfqPayload())).body;
+
+    const res = await asVendor(request(app).post(`/api/rfqs/${rfq.id}/bid`)).send(
+      bidPayload({ quoteRef: 'QT-2026-014', discountPct: 2.5, incoterms: 'FOB' })
+    );
+    expect(res.status).toBe(200);
+
+    // Read back through the API the supplier's own screen uses, not the table.
+    const read = await asVendor(request(app).get(`/api/rfqs/${rfq.id}`));
+    const [bid] = read.body.bids;
+    expect(bid).toMatchObject({ quoteRef: 'QT-2026-014', discountPct: 2.5, incoterms: 'FOB' });
+  });
+
+  it('a revised quotation replaces its terms, and clears one it no longer gives', async () => {
+    const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(rfqPayload())).body;
+
+    await asVendor(request(app).post(`/api/rfqs/${rfq.id}/bid`)).send(
+      bidPayload({ quoteRef: 'QT-1', discountPct: 5, incoterms: 'EXW' })
+    );
+    await asVendor(request(app).post(`/api/rfqs/${rfq.id}/bid`)).send(
+      bidPayload({ quoteRef: 'QT-1-REV', incoterms: 'CIF' })
+    );
+
+    const read = await asVendor(request(app).get(`/api/rfqs/${rfq.id}`));
+    expect(read.body.bids).toHaveLength(1);
+    expect(read.body.bids[0]).toMatchObject({ quoteRef: 'QT-1-REV', discountPct: null, incoterms: 'CIF' });
+  });
+
+  it('rejects a discount above 100%', async () => {
+    const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(rfqPayload())).body;
+
+    const res = await asVendor(request(app).post(`/api/rfqs/${rfq.id}/bid`)).send(bidPayload({ discountPct: 120 }));
+
+    expect(res.status).toBe(400);
+  });
+
   it('rejects a bid from a non-invited vendor with 404 and creates no invitation', async () => {
     const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(
       rfqPayload({ invitedVendors: [{ id: 'someone_else' }] })

@@ -1,10 +1,14 @@
 'use client';
 
-import React, { useId, useMemo, useState } from 'react';
-import { AlertCircle, Check, Loader2 } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import {
+  AlertCircle, Box, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Factory, FileText, Info, Layers,
+  Loader2, Minus, PenLine, Plus, Truck,
+} from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/Page';
 import DataTable from '@/components/ui/DataTable';
+import FieldCard from '@/components/ui/FieldCard';
 import FileUploadZone from '@/components/shared/FileUploadZone';
 import { displayDate } from '@/lib/displayDate';
 import { useResource } from '@/components/console/primitives';
@@ -42,37 +46,39 @@ const today = () => new Date().toISOString().slice(0, 10);
 const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
 const money = (value) => (value === '' || value == null ? '—' : `₹${Number(value).toLocaleString('en-IN', { minimumFractionDigits: 2 })}`);
 
-// A labelled input with its error under it, tied together for screen readers.
-function Field({ label, required, error, hint, children }) {
-  const id = useId();
-  const control = React.cloneElement(children, {
-    id,
-    'aria-invalid': error ? true : undefined,
-    'aria-describedby': error || hint ? `${id}-note` : undefined,
-  });
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-fg">
-        {label}{required && <span aria-hidden="true" className="text-fg-subtle"> *</span>}
-      </label>
-      {control}
-      {(error || hint) && (
-        <p id={`${id}-note`} className={`text-xs ${error ? 'text-danger' : 'text-fg-subtle'}`}>
-          {error ? <><AlertCircle className="mr-1 inline size-3 align-[-1px]" aria-hidden="true" />{error}</> : hint}
-        </p>
-      )}
-    </div>
-  );
-}
+// A labelled field: FieldCard ties the label, hint and error to the control.
+const Field = ({ label, required, error, hint, wide, children }) => (
+  <FieldCard label={label} required={required} error={error} hint={hint} className={wide ? '@sm:col-span-2' : ''}>
+    {children}
+  </FieldCard>
+);
 
-function Card({ title, children }) {
+// A form card: an icon in a soft ring, a title and what it is for, then its
+// fields in two columns once the card is wide enough for them.
+function Card({ icon: Icon, title, subtitle, children, grid = true, className = '' }) {
   return (
-    <section className="card space-y-4 p-5">
-      <h3 className="text-base font-semibold text-fg">{title}</h3>
-      {children}
+    <section aria-label={title} className={`@container card flex flex-col gap-4 p-4 md:p-5 ${className}`}>
+      <div className="flex items-center gap-3">
+        <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-tint text-accent-text">
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+        </span>
+        <div className="min-w-0">
+          <h3 className="text-lg leading-6 font-semibold text-fg">{title}</h3>
+          {subtitle && <p className="text-sm text-fg-muted">{subtitle}</p>}
+        </div>
+      </div>
+      {grid ? <div className="grid content-start gap-x-3.5 gap-y-3 @sm:grid-cols-2">{children}</div> : children}
     </section>
   );
 }
+
+// A quiet note with an info icon, as on the design's step 2 and step 3 cards.
+const Note = ({ children, wide, className = '' }) => (
+  <p className={`flex items-start gap-2.5 rounded-lg border border-border bg-subtle px-3.5 py-2.5 text-sm text-fg ${wide ? '@sm:col-span-2' : ''} ${className}`}>
+    <Info className="mt-0.5 size-4 shrink-0 text-accent-text" strokeWidth={1.75} aria-hidden="true" />
+    <span>{children}</span>
+  </p>
+);
 
 // The form's values from a shipment being changed (ASN design D6).
 const formFromAsn = (asn) => Object.fromEntries(FORM_FIELDS
@@ -278,12 +284,19 @@ export default function AsnWizard({
     { key: 'line', header: 'Line', mono: true, render: ({ item }) => item.line },
     { key: 'material', header: 'Item', wrap: true, render: ({ item }) => <span><span className="mono">{item.materialCode || '—'}</span> {item.description}</span> },
     { key: 'due', header: 'Due', render: ({ item, po }) => displayDate(item.deliveryDate || po.createdDate) },
-    { key: 'qty', header: 'Ordered', align: 'right', render: ({ item }) => <span className="mono">{item.quantity}</span> },
+    { key: 'qty', header: 'Ordered', align: 'right', render: ({ item }) => <span className="mono font-medium">{item.quantity}</span> },
     { key: 'received', header: 'Received', align: 'right', render: ({ item }) => <span className="mono">{item.grnQuantity || 0}</span> },
     { key: 'transit', header: 'On open ASNs', align: 'right', render: ({ item }) => <span className="mono">{item.inTransitQuantity || 0}</span> },
-    { key: 'open', header: 'Open to ship', align: 'right', render: ({ open }) => <span className="mono font-medium">{open}</span> },
+    { key: 'open', header: 'Open to ship', align: 'right', render: ({ open }) => <span className="mono font-semibold">{open}</span> },
     { key: 'uom', header: 'Unit', render: ({ item }) => item.uom || 'EA' },
   ];
+
+  // The − / + stepper moves by whole units and stays within what is open; the
+  // box itself still takes any amount, which the step's rules then check.
+  const bump = (key, open, by) => setQuantities((prev) => {
+    const next = Math.min(open, Math.max(0, (Number(prev[key]) || 0) + by));
+    return { ...prev, [key]: String(next) };
+  });
 
   const quantityColumns = [
     { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => poNumber(po) },
@@ -293,22 +306,42 @@ export default function AsnWizard({
     {
       key: 'ship',
       header: 'Ship now',
-      align: 'right',
-      render: ({ key, item }) => (
-        <div className="flex flex-col items-end gap-1 py-1">
-          <input
-            type="number"
-            min="0"
-            step="any"
-            aria-label={`Quantity to ship for ${key.replace(':', ' line ')}`}
-            aria-invalid={errors[key] ? true : undefined}
-            value={quantities[key] ?? ''}
-            onChange={(e) => setQuantities((prev) => ({ ...prev, [key]: e.target.value }))}
-            className="mono w-28! min-h-8! py-1! text-right"
-          />
-          {errors[key] && <span className="max-w-56 whitespace-normal text-left text-xs text-danger">{errors[key]}</span>}
-        </div>
-      ),
+      render: ({ key, open }) => {
+        const label = key.replace(':', ' line ');
+        return (
+          <div className="flex flex-col items-start gap-1 py-1.5">
+            <div className={`flex h-9 w-36 items-center overflow-hidden rounded-pill border bg-surface ${errors[key] ? 'border-danger' : 'border-accent-solid'}`}>
+              <button
+                type="button"
+                aria-label={`Ship one less for ${label}`}
+                onClick={() => bump(key, open, -1)}
+                className="grid h-full w-9 shrink-0 cursor-pointer place-items-center text-accent-text hover:bg-accent-tint"
+              >
+                <Minus className="size-4" strokeWidth={2} aria-hidden="true" />
+              </button>
+              <input
+                type="number"
+                min="0"
+                step="any"
+                aria-label={`Quantity to ship for ${label}`}
+                aria-invalid={errors[key] ? true : undefined}
+                value={quantities[key] ?? ''}
+                onChange={(e) => setQuantities((prev) => ({ ...prev, [key]: e.target.value }))}
+                className="mono h-full! min-h-0! w-full min-w-0 rounded-none! border-0! bg-transparent! px-1! text-center font-semibold shadow-none! [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
+              />
+              <button
+                type="button"
+                aria-label={`Ship one more for ${label}`}
+                onClick={() => bump(key, open, 1)}
+                className="grid h-full w-9 shrink-0 cursor-pointer place-items-center text-accent-text hover:bg-accent-tint"
+              >
+                <Plus className="size-4" strokeWidth={2} aria-hidden="true" />
+              </button>
+            </div>
+            {errors[key] && <span className="max-w-56 whitespace-normal text-left text-xs text-danger">{errors[key]}</span>}
+          </div>
+        );
+      },
     },
     { key: 'uom', header: 'Unit', render: ({ item }) => item.uom || 'EA' },
   ];
@@ -317,7 +350,7 @@ export default function AsnWizard({
     ['Invoice', `${form.invoiceReference || '—'} · ${displayDate(form.invoiceDate)} · ${money(form.invoiceValue)}`],
     ['Taxable value', money(form.taxableValue)],
     ['Dispatch', displayDate(form.shipDate)],
-    ['Expected arrival', `${displayDate(form.estimatedDeliveryDate)}${form.arrivalTime ? ` ${form.arrivalTime}` : ''}`],
+    ['Expected arrival', `${displayDate(form.estimatedDeliveryDate)}${form.arrivalTime ? ` · ${form.arrivalTime}` : ''}`],
     ['Transporter', form.carrierName || '—'],
     ['LR / docket', form.trackingNumber || '—'],
     ['Vehicle', [form.vehicleNumber, form.vehicleType].filter(Boolean).join(' · ') || '—'],
@@ -325,55 +358,99 @@ export default function AsnWizard({
     ['Packages', [form.packages, form.grossWeightKg && `${form.grossWeightKg} kg`].filter(Boolean).join(' · ') || '—'],
   ];
 
+  // A finished step can be gone back to from the stepper, as with Back.
+  const goTo = (n) => {
+    setErrors({});
+    setStep(n);
+  };
+
+  const left = step < 4 ? remaining(step) : 0;
+  const attached = DOC_SLOTS.filter(({ slot }) => docs[slot]?.documentId);
+
   return (
     <div>
       <PageHeader
-        breadcrumb={<button type="button" className="text-accent-text hover:underline" onClick={onCancel}>ASN</button>}
         title={editAsn ? `Change ${editAsn.id}` : 'Create ASN'}
         caption={editAsn
           ? (lockedToDelivery
             ? `SAP holds inbound delivery ${editAsn.sapInboundDelivery} for it: quantities and details can change, but new lines go on a new ASN. If your buyer approves shipments, SAP is changed once they approve.`
             : 'Your changes replace what was sent. A shipment your buyer approved goes back to them for approval.')
           : savedAt ? `Draft saved ${new Date(savedAt).toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}` : 'Not saved yet. It gets an ASN number when you submit it.'}
+        action={(
+          <Button variant="secondary" onClick={onCancel} disabled={busy}>
+            <ChevronLeft className="mr-1 size-4" aria-hidden="true" />{editAsn ? 'Back to the shipment' : 'Back to ASN'}
+          </Button>
+        )}
       />
 
-      <ol aria-label="Steps" className="card mb-6 flex flex-wrap gap-x-6 gap-y-2 p-4">
+      <ol aria-label="Steps" className="card mb-5 flex items-center gap-2 overflow-x-auto px-3 py-2.5 no-scrollbar">
         {STEPS.map((label, i) => {
           const n = i + 1;
           const state = n < step ? 'done' : n === step ? 'current' : 'next';
-          return (
-            <li key={label} aria-current={state === 'current' ? 'step' : undefined} className={`flex items-center gap-2 text-sm ${state === 'next' ? 'text-fg-muted' : 'font-medium text-fg'}`}>
-              <span className={`flex size-6 items-center justify-center rounded-full border text-xs ${state === 'current' ? 'border-accent-solid bg-accent-solid text-accent-fg' : state === 'done' ? 'border-success text-success' : 'border-border'}`}>
-                {state === 'done' ? <Check className="size-3.5" aria-hidden="true" /> : n}
+          const inner = (
+            <>
+              <span
+                aria-hidden="true"
+                className={`grid size-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold transition-colors ${
+                  state === 'current'
+                    ? 'border-accent-solid bg-accent-solid text-accent-fg'
+                    : state === 'done'
+                      ? 'border-success bg-success text-white'
+                      : 'border-border text-fg-muted'}`}
+              >
+                {state === 'done' ? <Check className="size-4" strokeWidth={2.5} /> : n}
               </span>
               {label}
-            </li>
+            </>
+          );
+          const chip = `flex items-center gap-2 whitespace-nowrap rounded-pill px-3 py-1.5 text-sm font-medium ${
+            state === 'current' ? 'bg-accent-tint text-fg' : state === 'done' ? 'text-fg' : 'text-fg-muted'}`;
+          return (
+            <React.Fragment key={label}>
+              {i > 0 && <li aria-hidden="true" className="h-px min-w-4 flex-1 bg-border" />}
+              <li aria-current={state === 'current' ? 'step' : undefined} className="shrink-0">
+                {state === 'done' ? (
+                  <button type="button" onClick={() => goTo(n)} disabled={busy} className={`${chip} cursor-pointer hover:bg-subtle`}>
+                    {inner}<span className="sr-only"> (done, go back to it)</span>
+                  </button>
+                ) : (
+                  <span className={chip}>{inner}</span>
+                )}
+              </li>
+            </React.Fragment>
           );
         })}
       </ol>
 
       {notice && (
-        <p role="alert" className="mb-4 flex items-start gap-2 rounded-md border border-danger/30 bg-danger-tint px-3 py-2 text-sm text-danger">
+        <p role="alert" className="mb-4 flex items-start gap-2 rounded-lg border border-danger/30 bg-danger-tint px-3.5 py-2.5 text-sm text-danger">
           <AlertCircle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />{notice}
         </p>
       )}
 
       {step === 1 && (
-        <section aria-label="Select PO lines" className="space-y-4">
+        <section aria-label="Select PO lines" className="space-y-5">
           {!lines.length ? (
-            <p className="text-sm text-fg-muted">Nothing is open to ship. An order appears here once you have acknowledged it and a line still has quantity to send.</p>
+            <Note>Nothing is open to ship. An order appears here once you have acknowledged it and a line still has quantity to send.</Note>
           ) : (
             <>
-              <Field label="Plant" required hint="One shipment goes to one plant. Lines for other plants need their own ASN.">
-                <select
-                  value={plant ?? ''}
-                  onChange={(e) => { setPlant(e.target.value === '__none' ? null : e.target.value); setSelected([]); }}
-                  className="w-64!"
-                >
-                  <option value="__none">Choose a plant</option>
-                  {plants.map((code) => <option key={code || 'none'} value={code}>{code || 'Not stated on the order'}</option>)}
-                </select>
-              </Field>
+              <div className="max-w-md">
+                <FieldCard label="Plant" required hint="One shipment goes to one plant. Lines for other plants need their own ASN.">
+                  {/* The select comes first: FieldCard labels the first control in here. */}
+                  <div className="relative">
+                    <select
+                      value={plant ?? ''}
+                      onChange={(e) => { setPlant(e.target.value === '__none' ? null : e.target.value); setSelected([]); }}
+                      className="h-12! w-full cursor-pointer appearance-none rounded-2xl! border-accent-solid! pr-10! pl-11!"
+                    >
+                      <option value="__none">Choose a plant</option>
+                      {plants.map((code) => <option key={code || 'none'} value={code}>{code || 'Not stated on the order'}</option>)}
+                    </select>
+                    <Factory className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-accent-text" strokeWidth={1.75} aria-hidden="true" />
+                    <ChevronDown className="pointer-events-none absolute right-3.5 top-1/2 size-4 -translate-y-1/2 text-fg-muted" aria-hidden="true" />
+                  </div>
+                </FieldCard>
+              </div>
               {plant !== null && (
                 <DataTable
                   caption="Open PO lines"
@@ -388,173 +465,213 @@ export default function AsnWizard({
                   empty="No open lines for this plant."
                 />
               )}
-              {errors.lines && <p className="text-sm text-danger">{errors.lines}</p>}
+              {errors.lines && (
+                <p className="flex items-center gap-1.5 text-sm text-danger">
+                  <AlertCircle className="size-4 shrink-0" aria-hidden="true" />{errors.lines}
+                </p>
+              )}
             </>
           )}
         </section>
       )}
 
       {step === 2 && (
-        <section aria-label="Quantities" className="space-y-3">
-          <p className="text-sm text-fg-muted">Each line starts at what is still open. Lower it for a part shipment.</p>
+        <section aria-label="Quantities" className="space-y-4">
+          <Note>Each line starts at what is still open. Lower it for a part shipment.</Note>
           <DataTable caption="Quantities" columns={quantityColumns} rows={chosen} getRowId={(line) => line.key} rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`} />
         </section>
       )}
 
       {step === 3 && (
-        <section aria-label="Shipment and documents" className="space-y-6">
-          <div className="grid gap-6 lg:grid-cols-3">
-            <Card title="Invoice">
-              <Field label="Invoice / challan no." required error={errors.invoiceReference} hint="Goes to SAP as the external delivery ID (LIFEX).">
-                <input type="text" maxLength={16} value={form.invoiceReference || ''} onChange={setField('invoiceReference')} className="mono" />
+        <section aria-label="Shipment and documents" className="space-y-4">
+          <div className="grid items-stretch gap-4 xl:grid-cols-3">
+            <Card icon={FileText} title="Invoice" subtitle="Invoice and financial details for this shipment.">
+              <Field wide label="Invoice / challan no." required error={errors.invoiceReference} hint="Goes to SAP as the external delivery ID (LIFEX).">
+                <input type="text" maxLength={16} value={form.invoiceReference || ''} onChange={setField('invoiceReference')} placeholder="Invoice or challan number" className="mono w-full" />
               </Field>
               <Field label="Invoice date" required error={errors.invoiceDate}>
-                <input type="date" max={todayStr} value={form.invoiceDate || ''} onChange={setField('invoiceDate')} />
+                <input type="date" max={todayStr} value={form.invoiceDate || ''} onChange={setField('invoiceDate')} className="w-full" />
               </Field>
               <Field label="Taxable value (₹)" error={errors.taxableValue}>
-                <input type="number" min="0" step="0.01" value={form.taxableValue || ''} onChange={setField('taxableValue')} className="mono text-right" />
+                <input type="number" min="0" step="0.01" value={form.taxableValue || ''} onChange={setField('taxableValue')} placeholder="0.00" className="mono w-full text-right" />
               </Field>
-              <Field label="Invoice total (₹)" required error={errors.invoiceValue}>
-                <input type="number" min="0" step="0.01" value={form.invoiceValue || ''} onChange={setField('invoiceValue')} className="mono text-right" />
+              <Field wide label="Invoice total (₹)" required error={errors.invoiceValue}>
+                <input type="number" min="0" step="0.01" value={form.invoiceValue || ''} onChange={setField('invoiceValue')} placeholder="0.00" className="mono w-full text-right" />
               </Field>
             </Card>
 
-            <Card title="Delivery">
+            <Card icon={Truck} title="Delivery" subtitle="Dispatch and delivery details.">
               <Field label="Dispatch date" required error={errors.shipDate}>
-                <input type="date" value={form.shipDate || ''} onChange={setField('shipDate')} />
+                <input type="date" value={form.shipDate || ''} onChange={setField('shipDate')} className="w-full" />
               </Field>
               <Field label="Expected arrival date" required error={errors.estimatedDeliveryDate}>
-                <input type="date" min={form.shipDate || undefined} value={form.estimatedDeliveryDate || ''} onChange={setField('estimatedDeliveryDate')} />
+                <input type="date" min={form.shipDate || undefined} value={form.estimatedDeliveryDate || ''} onChange={setField('estimatedDeliveryDate')} className="w-full" />
               </Field>
               <Field label="Arrival time" error={errors.arrivalTime}>
-                <input type="time" value={form.arrivalTime || ''} onChange={setField('arrivalTime')} />
+                <input type="time" value={form.arrivalTime || ''} onChange={setField('arrivalTime')} className="w-full" />
               </Field>
-              <p className="text-xs text-fg-subtle">
+              <Note wide>
                 Unloading point: chosen from SAP&apos;s receiving points for the plant once your buyer&apos;s SAP provides them.
-              </p>
+              </Note>
             </Card>
 
-            <Card title="Transport">
+            <Card icon={Truck} title="Transport" subtitle="Transporter and vehicle information.">
               <Field label="Transporter" required error={errors.carrierName}>
-                <input type="text" maxLength={100} value={form.carrierName || ''} onChange={setField('carrierName')} />
+                <input type="text" maxLength={100} value={form.carrierName || ''} onChange={setField('carrierName')} placeholder="Transporter name" className="w-full" />
               </Field>
               <Field label="LR / docket no." error={errors.trackingNumber} hint="This, the vehicle number, or both.">
-                <input type="text" maxLength={35} value={form.trackingNumber || ''} onChange={setField('trackingNumber')} className="mono" />
+                <input type="text" maxLength={35} value={form.trackingNumber || ''} onChange={setField('trackingNumber')} className="mono w-full" />
               </Field>
               <Field label="Vehicle no." error={errors.vehicleNumber}>
-                <input type="text" maxLength={20} value={form.vehicleNumber || ''} onChange={setField('vehicleNumber')} placeholder="HR55AB1234" className="mono uppercase" />
+                <input type="text" maxLength={20} value={form.vehicleNumber || ''} onChange={setField('vehicleNumber')} placeholder="HR55AB1234" className="mono w-full uppercase" />
               </Field>
               <Field label="Vehicle type">
-                <select value={form.vehicleType || ''} onChange={setField('vehicleType')}>
+                <select value={form.vehicleType || ''} onChange={setField('vehicleType')} className="w-full">
                   <option value="">Not stated</option>
                   {VEHICLE_TYPES.map((type) => <option key={type} value={type}>{type}</option>)}
                 </select>
               </Field>
               <Field label="Driver mobile" error={errors.driverMobile} hint="Seen by you and your buyer only.">
-                <input type="tel" maxLength={16} value={form.driverMobile || ''} onChange={setField('driverMobile')} placeholder="+91 90000 00000" />
+                <input type="tel" maxLength={16} value={form.driverMobile || ''} onChange={setField('driverMobile')} placeholder="+91 90000 00000" className="w-full" />
               </Field>
               <Field label="Transporter GSTIN" error={errors.transporterGstin}>
-                <input type="text" maxLength={15} value={form.transporterGstin || ''} onChange={setField('transporterGstin')} className="mono uppercase" />
+                <input type="text" maxLength={15} value={form.transporterGstin || ''} onChange={setField('transporterGstin')} className="mono w-full uppercase" />
               </Field>
-            </Card>
-
-            <Card title="E-way bill and packing">
-              <Field label="E-way bill no." required={needsEway} error={errors.ewayBillNo}>
-                <input type="text" inputMode="numeric" maxLength={14} value={form.ewayBillNo || ''} onChange={setField('ewayBillNo')} placeholder="12 digits" className="mono" />
-              </Field>
-              <Field label="E-way bill date" required={needsEway || Boolean(form.ewayBillNo)} error={errors.ewayBillDate}>
-                <input type="date" value={form.ewayBillDate || ''} onChange={setField('ewayBillDate')} />
-              </Field>
-              <Field label="Total packages">
-                <input type="number" min="1" step="1" value={form.packages || ''} onChange={setField('packages')} className="mono text-right" />
-              </Field>
-              <Field label="Gross weight (kg)">
-                <input type="number" min="0" step="0.001" value={form.grossWeightKg || ''} onChange={setField('grossWeightKg')} className="mono text-right" />
-              </Field>
-              <p className="text-xs text-fg-subtle">
-                {needsEway
-                  ? `E-way bill is required because the invoice total is above ₹${EWAY_BILL_THRESHOLD_INR.toLocaleString('en-IN')}.`
-                  : `Needed when the invoice total is above ₹${EWAY_BILL_THRESHOLD_INR.toLocaleString('en-IN')}.`}
-              </p>
             </Card>
           </div>
 
-          <Card title="Documents">
-            {keptDocs.length > 0 && (
-              <ul aria-label="Already attached" className="space-y-1 text-sm">
-                {keptDocs.map((doc) => (
-                  <li key={doc.documentId} className="flex items-center gap-3">
-                    <span className="flex-1">{doc.originalName}</span>
-                    <Button size="sm" variant="ghost" onClick={() => setKeptDocs((prev) => prev.filter((d) => d.documentId !== doc.documentId))}>Remove</Button>
-                  </li>
-                ))}
-              </ul>
-            )}
-            <div className="grid gap-4 md:grid-cols-2">
-              {DOC_SLOTS.map(({ slot, label, optional }) => {
-                const required = slot === 'invoiceCopy' || (slot === 'ewayBill' && needsEway);
-                return (
-                  <div key={slot} role="group" aria-label={label}>
-                    <FileUploadZone
-                      label={`${label}${required ? ' · Required' : optional || slot === 'ewayBill' ? ' · Optional' : ''}`}
-                      value={docs[slot] || null}
-                      onUploadComplete={(result) => setDocs((prev) => ({ ...prev, [slot]: result }))}
-                      onFileRemoved={() => setDocs((prev) => ({ ...prev, [slot]: null }))}
-                      linkedTo="ASN"
-                      accept=".pdf,.png,.jpg,.jpeg"
-                    />
-                    {errors[slot] && <p className="mt-1 text-xs text-danger">{errors[slot]}</p>}
-                  </div>
-                );
-              })}
-            </div>
-          </Card>
+          <div className="grid items-stretch gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.25fr)]">
+            <Card icon={Box} title="E-way bill and packing" subtitle="E-way bill, packaging, and weight details.">
+              <Field label="E-way bill no." required={needsEway} error={errors.ewayBillNo}>
+                <input type="text" inputMode="numeric" maxLength={14} value={form.ewayBillNo || ''} onChange={setField('ewayBillNo')} placeholder="12 digits" className="mono w-full" />
+              </Field>
+              <Field label="E-way bill date" required={needsEway || Boolean(form.ewayBillNo)} error={errors.ewayBillDate}>
+                <input type="date" value={form.ewayBillDate || ''} onChange={setField('ewayBillDate')} className="w-full" />
+              </Field>
+              <Field label="Total packages">
+                <input type="number" min="1" step="1" value={form.packages || ''} onChange={setField('packages')} className="mono w-full text-right" />
+              </Field>
+              <Field label="Gross weight (kg)">
+                <input type="number" min="0" step="0.001" value={form.grossWeightKg || ''} onChange={setField('grossWeightKg')} className="mono w-full text-right" />
+              </Field>
+              <Note wide>
+                {needsEway
+                  ? `E-way bill is required because the invoice total is above ₹${EWAY_BILL_THRESHOLD_INR.toLocaleString('en-IN')}.`
+                  : `Needed when the invoice total is above ₹${EWAY_BILL_THRESHOLD_INR.toLocaleString('en-IN')}.`}
+              </Note>
+            </Card>
+
+            <Card icon={FileText} title="Documents" subtitle="Attach required and optional documents for this ASN." grid={false}>
+              {keptDocs.length > 0 && (
+                <ul aria-label="Already attached" className="space-y-2">
+                  {keptDocs.map((doc) => (
+                    <li key={doc.documentId} className="flex items-center gap-3 rounded-lg bg-subtle px-3.5 py-2 text-sm">
+                      <FileText className="size-4 shrink-0 text-accent-text" aria-hidden="true" />
+                      <span className="min-w-0 flex-1 truncate">{doc.originalName}</span>
+                      <Button size="sm" variant="ghost" onClick={() => setKeptDocs((prev) => prev.filter((d) => d.documentId !== doc.documentId))}>Remove</Button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="grid gap-x-3.5 gap-y-3 @md:grid-cols-2">
+                {DOC_SLOTS.map(({ slot, label }) => {
+                  const required = slot === 'invoiceCopy' || (slot === 'ewayBill' && needsEway);
+                  return (
+                    <div key={slot} role="group" aria-label={label}>
+                      <FileUploadZone
+                        compact
+                        label={(
+                          <>
+                            {label}
+                            <span className={`ml-2 rounded-pill px-2 py-0.5 text-xs font-semibold ${required ? 'bg-accent-tint text-accent-text' : 'border border-border bg-subtle text-fg-muted'}`}>
+                              {required ? 'Required' : 'Optional'}
+                            </span>
+                          </>
+                        )}
+                        value={docs[slot] || null}
+                        onUploadComplete={(result) => setDocs((prev) => ({ ...prev, [slot]: result }))}
+                        onFileRemoved={() => setDocs((prev) => ({ ...prev, [slot]: null }))}
+                        error={Boolean(errors[slot])}
+                        linkedTo="ASN"
+                        accept=".pdf,.png,.jpg,.jpeg"
+                      />
+                      {errors[slot] && <p className="mt-1 text-xs text-danger">{errors[slot]}</p>}
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-xs text-fg-subtle">PDF, JPG or PNG. Images up to 5 MB, documents up to 10 MB.</p>
+            </Card>
+          </div>
         </section>
       )}
 
       {step === 4 && (
-        <section aria-label="Review and submit" className="space-y-6">
-          <Card title="Lines">
+        <section aria-label="Review and submit" className="space-y-4">
+          <Card icon={Layers} title="Lines" grid={false}>
             <ul className="divide-y divide-border text-sm">
               {chosen.map(({ key, po, item }) => (
-                <li key={key} className="flex flex-wrap justify-between gap-2 py-2">
-                  <span><span className="mono">{poNumber(po)} / {item.line}</span> {item.description || item.materialCode}</span>
-                  <span className="mono">{quantities[key]} {item.uom || 'EA'}</span>
+                <li key={key} className="flex flex-wrap justify-between gap-2 py-2.5">
+                  <span><span className="mono font-medium">{poNumber(po)}</span> <span className="text-fg-subtle">/</span> <span className="mono">{item.line}</span> {item.description || item.materialCode}</span>
+                  <span className="mono font-semibold">{quantities[key]} {item.uom || 'EA'}</span>
                 </li>
               ))}
             </ul>
-            <Button variant="ghost" size="sm" onClick={() => setStep(2)}>Edit quantities</Button>
+            <div><Button variant="secondary" size="sm" onClick={() => goTo(2)} disabled={busy}><PenLine className="mr-1.5 size-3.5" aria-hidden="true" />Edit quantities</Button></div>
           </Card>
-          <Card title="Shipment">
-            <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2">
+          <Card icon={Truck} title="Shipment" grid={false}>
+            <dl className="grid gap-x-10 gap-y-2.5 text-sm md:grid-cols-2">
               {summary.map(([term, value]) => (
-                <div key={term} className="flex gap-3"><dt className="w-36 shrink-0 text-fg-muted">{term}</dt><dd className="min-w-0 break-words">{value}</dd></div>
+                <div key={term} className="flex gap-3"><dt className="w-32 shrink-0 text-fg-muted">{term}</dt><dd className="min-w-0 font-medium break-words">{value}</dd></div>
               ))}
             </dl>
-            <Button variant="ghost" size="sm" onClick={() => setStep(3)}>Edit shipment details</Button>
+            <div><Button variant="secondary" size="sm" onClick={() => goTo(3)} disabled={busy}><PenLine className="mr-1.5 size-3.5" aria-hidden="true" />Edit shipment details</Button></div>
           </Card>
-          <Card title="Documents">
-            <ul className="text-sm">
-              {DOC_SLOTS.filter(({ slot }) => docs[slot]?.documentId).map(({ slot, label }) => (
-                <li key={slot}>{label}: {docs[slot].originalName || 'attached'}</li>
-              ))}
-            </ul>
+          <Card icon={FileText} title="Documents" grid={false}>
+            {attached.length || keptDocs.length ? (
+              <ul className="space-y-2 text-sm">
+                {keptDocs.map((doc) => (
+                  <li key={doc.documentId} className="flex items-center gap-2.5 rounded-lg bg-subtle px-3.5 py-2.5">
+                    <FileText className="size-4 shrink-0 text-accent-text" aria-hidden="true" />{doc.originalName}
+                  </li>
+                ))}
+                {attached.map(({ slot, label }) => (
+                  <li key={slot} className="flex items-center gap-2.5 rounded-lg bg-subtle px-3.5 py-2.5">
+                    <FileText className="size-4 shrink-0 text-accent-text" aria-hidden="true" />{label}: {docs[slot].originalName || 'attached'}
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <p className="text-sm text-fg-muted">No documents attached.</p>
+            )}
           </Card>
         </section>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center justify-end gap-3 border-t border-border bg-canvas/95 px-4 py-3 md:-mx-6 md:px-6">
-        <p className="mr-auto text-sm text-fg-muted">
-          {step < 4 && (remaining(step) ? `${remaining(step)} ${remaining(step) === 1 ? 'thing' : 'things'} left on this step` : 'All required fields are filled')}
-          {step === 4 && 'Check the summary. Submit sends it to your buyer and SAP.'}
+      <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-border bg-canvas/95 px-4 py-3 shadow-[0_-8px_24px_rgba(20,10,60,0.06)] backdrop-blur md:-mx-6 md:px-6">
+        <p className={`mr-auto flex items-center gap-2 text-sm ${step === 4 || !left ? 'text-fg' : 'text-fg-muted'}`}>
+          {step === 4 ? (
+            <><Info className="size-4 shrink-0 text-accent-text" aria-hidden="true" />Check the summary. Submit sends it to your buyer and SAP.</>
+          ) : left ? (
+            <><AlertCircle className="size-4 shrink-0 text-warning" aria-hidden="true" />{left} {left === 1 ? 'thing' : 'things'} left on this step</>
+          ) : (
+            <><CheckCircle2 className="size-4 shrink-0 text-success" aria-hidden="true" />All required fields are filled</>
+          )}
         </p>
         <Button variant="ghost" onClick={onCancel} disabled={busy}>Close</Button>
         {step > 1 && <Button variant="secondary" onClick={back} disabled={busy}>Back</Button>}
-        {!editAsn && <Button variant="secondary" onClick={saveDraft} disabled={busy || !chosen.length}>Save draft</Button>}
-        {step < 4 && <Button onClick={next} disabled={busy}>Next: {STEPS[step].toLowerCase()}</Button>}
+        {!editAsn && (
+          <Button variant="secondary" onClick={saveDraft} disabled={busy || !chosen.length} className="border-accent-solid! text-accent-text!">Save draft</Button>
+        )}
+        {step < 4 && (
+          <Button onClick={next} disabled={busy}>
+            Next: {STEPS[step].toLowerCase()}<ChevronRight className="ml-1 size-4" aria-hidden="true" />
+          </Button>
+        )}
         {step === 4 && (
           <Button onClick={submit} disabled={busy}>
             {busy ? <><Loader2 className="mr-2 size-4 animate-spin" aria-hidden="true" />Submitting…</> : editAsn ? 'Save changes' : 'Submit ASN'}
+            {!busy && <ChevronRight className="ml-1 size-4" aria-hidden="true" />}
           </Button>
         )}
       </div>

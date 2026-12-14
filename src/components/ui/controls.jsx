@@ -18,17 +18,21 @@ const cx = (...c) => c.filter(Boolean).join(' ');
 export function Tabs({ items, value, defaultValue, onValueChange, children, className = '', 'aria-label': ariaLabel }) {
   return (
     <BaseTabs.Root value={value} defaultValue={defaultValue ?? items?.[0]?.value} onValueChange={onValueChange} className={className}>
-      <BaseTabs.List aria-label={ariaLabel} className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-subtle p-1 no-scrollbar">
+      <BaseTabs.List aria-label={ariaLabel} className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card no-scrollbar">
         {items.map((item) => (
           <BaseTabs.Tab
             key={item.value}
             value={item.value}
-            className="flex h-8 shrink-0 items-center gap-1.5 rounded-pill px-4 text-sm whitespace-nowrap text-fg-muted outline-none
-              hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[var(--accent-solid)]
-              data-[active]:bg-surface data-[active]:shadow-card dark:data-[active]:bg-border-strong data-[active]:font-medium data-[active]:text-fg cursor-pointer"
+            className="group flex h-9 shrink-0 items-center gap-2 rounded-pill px-4 text-sm font-medium whitespace-nowrap text-fg outline-none transition-colors
+              hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)]
+              data-[active]:bg-accent-solid data-[active]:text-accent-fg data-[active]:shadow-card cursor-pointer"
           >
             {item.label}
-            {item.count != null && <span className="mono text-xs text-fg-subtle">{item.count}</span>}
+            {item.count != null && (
+              <span className="mono min-w-6 rounded-pill px-1.5 text-center text-xs font-semibold leading-6 text-fg-muted group-data-[active]:bg-accent-fg/20 group-data-[active]:text-accent-fg">
+                {item.count}
+              </span>
+            )}
           </BaseTabs.Tab>
         ))}
       </BaseTabs.List>
@@ -40,10 +44,12 @@ export const TabPanel = ({ value, children, className = '' }) => (
   <BaseTabs.Panel value={value} className={cx('pt-4 outline-none', className)}>{children}</BaseTabs.Panel>
 );
 
-/* ── Segmented control: 2–4 mutually exclusive views ─────────────────────── */
-export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md' }) {
+/* ── Segmented control: 2–4 mutually exclusive views ───────────────────────
+   tone: 'solid' (the accent, as the tabs) or 'soft' (an accent tint — for a
+   control inside a card, where a solid pill would outweigh the content). */
+export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md', tone = 'solid' }) {
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex max-w-full overflow-x-auto rounded-pill border border-border bg-subtle p-1">
+    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card">
       {/* Segments keep their label on one line; on a narrow screen the group
           scrolls sideways rather than wrapping into uneven two-line buttons. */}
       {options.map((opt) => {
@@ -56,9 +62,13 @@ export function SegmentedControl({ options, value, onChange, 'aria-label': ariaL
             aria-checked={on}
             onClick={() => onChange?.(opt.value)}
             className={cx(
-              'shrink-0 whitespace-nowrap rounded-pill px-4 text-sm transition-colors cursor-pointer',
-              size === 'sm' ? 'h-7 px-3 text-xs' : 'h-8',
-              on ? 'bg-surface dark:bg-border-strong font-medium text-fg shadow-card' : 'text-fg-muted hover:text-fg',
+              'shrink-0 whitespace-nowrap rounded-pill px-4 text-sm font-medium transition-colors cursor-pointer',
+              size === 'sm' ? 'h-7 px-3 text-xs' : size === 'lg' ? 'h-11 px-6 text-[15px]' : 'h-9',
+              on
+                // Anything inside the label (a count, say) takes the selected
+                // colour: a muted grey would vanish on the solid accent.
+                ? (tone === 'soft' ? 'bg-accent-tint text-accent-text [&_*]:text-accent-text!' : 'bg-accent-solid text-accent-fg shadow-card [&_*]:text-accent-fg/80!')
+                : 'text-fg hover:bg-subtle',
             )}
           >
             {opt.label}

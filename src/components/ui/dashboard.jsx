@@ -69,14 +69,72 @@ export function StatTile({ label, count, tone = 'neutral', href, onClick, classN
     <>
       <span className={cx('size-2 shrink-0 rounded-full', DOT[tone] || DOT.neutral)} aria-hidden="true" />
       <span className="min-w-0 flex-1 truncate text-sm text-fg">{label}</span>
-      <span className="rounded-pill bg-surface px-2.5 py-0.5 text-xs font-medium tabular-nums text-fg border border-border">{count}</span>
+      <span className="min-w-6 text-center text-sm font-semibold tabular-nums text-fg">{count}</span>
     </>
   );
-  const cls = cx('flex h-12 items-center gap-3 rounded-tile border border-border bg-subtle px-4', className);
-  if (onClick && !href) return <button type="button" onClick={onClick} className={cx(cls, 'w-full text-left cursor-pointer transition-colors hover:border-border-strong')}>{body}</button>;
+  const cls = cx('flex h-10 items-center gap-2.5 rounded-xl border border-border bg-surface px-3.5', className);
+  if (onClick && !href) return <button type="button" onClick={onClick} className={cx(cls, 'w-full text-left cursor-pointer transition-colors hover:border-border-strong hover:bg-hover')}>{body}</button>;
   return href
-    ? <Link href={href} className={cx(cls, 'transition-colors hover:border-border-strong')}>{body}</Link>
+    ? <Link href={href} className={cx(cls, 'transition-colors hover:border-border-strong hover:bg-hover')}>{body}</Link>
     : <div className={cls}>{body}</div>;
+}
+
+/* ── MeasureMeter: one scored measure — icon, name, target, and a pill
+   meter. The track is the full width; the fill follows the value, and the
+   value is always printed, so the colour is never the only signal. ────── */
+const METER_FILL = {
+  solid: 'bg-gradient-to-r from-accent-solid to-[color-mix(in_oklab,var(--accent-solid)_75%,black)] text-accent-fg',
+  inverse: 'bg-fg text-canvas',
+  muted: 'bg-accent-tint text-accent-text',
+};
+export function MeasureMeter({ icon: Icon, name, target, value, max = 100, variant = 'muted', format = (v) => `${v}%`, className = '' }) {
+  const pct = Math.max(0, Math.min(100, (value / max) * 100));
+  const label = `${name}, target ${target}%`;
+  return (
+    <div className={cx('flex min-w-0 flex-col gap-3', className)}>
+      <div className="flex items-start gap-2.5">
+        {Icon && (
+          <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint text-accent-text" aria-hidden="true">
+            <Icon className="size-4" strokeWidth={1.75} />
+          </span>
+        )}
+        <div className="min-w-0 leading-tight">
+          <p className="truncate text-sm font-medium text-fg" title={name}>{name}</p>
+          <p className="text-xs text-fg-muted">Target {target}%</p>
+        </div>
+      </div>
+      <span
+        role="meter"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={value}
+        aria-valuetext={format(value)}
+        className="relative flex h-7 overflow-hidden rounded-pill bg-subtle"
+      >
+        <span
+          className={cx('meter-fill flex h-full min-w-[4.5rem] items-center rounded-pill px-3 text-xs font-semibold tabular-nums', METER_FILL[variant] || METER_FILL.muted)}
+          style={{ width: `${pct}%` }}
+        >
+          {format(value)}
+        </span>
+      </span>
+    </div>
+  );
+}
+
+/* ── FigureColumn: a headline count, its label and a line of context ──── */
+export function FigureColumn({ value, suffix, label, hint, className = '' }) {
+  return (
+    <div className={cx('flex min-w-0 flex-col items-center justify-center px-3 text-center', className)}>
+      <p className="flex items-baseline gap-1.5 text-[30px] leading-none font-medium tracking-tight tabular-nums text-fg">
+        {value}
+        {suffix && <span className="text-sm font-normal tracking-normal text-fg-muted">{suffix}</span>}
+      </p>
+      <p className="mt-1.5 text-sm font-semibold text-fg">{label}</p>
+      {hint && <p className="text-xs text-fg-muted">{hint}</p>}
+    </div>
+  );
 }
 
 /* ── RecordCard: one PO / invoice / RFQ / approval as a card ────────────

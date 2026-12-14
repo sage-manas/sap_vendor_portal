@@ -7,8 +7,9 @@ import { rfqService } from '../services/rfqService';
 
 export function useRFQs(profile) {
   const [rfqs, setRfqs] = useState([]);
-  const [sapRfqDocuments, setSapRfqDocuments] = useState(null);
-  const [sapQuotationDocuments, setSapQuotationDocuments] = useState(null);
+  // Whether the first fetch has settled: `rfqs` is [] both before it and
+  // after one that found nothing, so it cannot be asked (as posLoaded).
+  const [rfqsLoaded, setRfqsLoaded] = useState(false);
 
   const persistLocally = (updated) => {
     try {
@@ -17,7 +18,12 @@ export function useRFQs(profile) {
   };
 
   const refreshRFQs = async () => {
-    if (typeof window !== 'undefined' && (!localStorage.getItem('jwt_token') || hasOwnChrome(window.location.pathname))) return;
+    if (typeof window !== 'undefined' && (!localStorage.getItem('jwt_token') || hasOwnChrome(window.location.pathname))) {
+      // Nothing will be fetched, so nothing is pending — a screen waiting on
+      // `rfqsLoaded` must not wait forever.
+      setRfqsLoaded(true);
+      return;
+    }
     try {
       // Every page: an RFQ the supplier has not quoted on yet is the one most
       // worth seeing, and it is the oldest — so it was exactly what fell off
@@ -29,65 +35,43 @@ export function useRFQs(profile) {
       }
     } catch (e) {
       console.error(e);
-    }
-  };
-
-  const refreshSapRfqStatus = async () => {
-    if (typeof window !== 'undefined' && (!localStorage.getItem('jwt_token') || hasOwnChrome(window.location.pathname))) return;
-    try {
-      const data = await rfqService.getSapStatus();
-      if (data) setSapRfqDocuments(data.documents);
-    } catch (e) {
-      console.error(e);
-    }
-  };
-
-  const refreshSapQuotations = async () => {
-    if (typeof window !== 'undefined' && (!localStorage.getItem('jwt_token') || hasOwnChrome(window.location.pathname))) return;
-    try {
-      const data = await rfqService.getSapQuotations();
-      if (data) setSapQuotationDocuments(data.documents);
-    } catch (e) {
-      console.error(e);
+    } finally {
+      setRfqsLoaded(true);
     }
   };
 
   useEffect(() => {
     void (async () => {
-      await Promise.all([refreshRFQs(), refreshSapRfqStatus(), refreshSapQuotations()]);
+      await refreshRFQs();
     })();
   }, [profile]);
 
-  const submitBid = async (rfqId, unitPrices, leadTime, remarks, gstRate, validityDate, freight = 0, moq = 1, uploadedDocs = []) => {
+  // `bid` is the quotation as the RFQ screen holds it: unitPrices keyed by
+  // line, deliveryLeadTimeDays, gstRate, validityDate, freight, and the
+  // supplier's own quoteRef / discountPct / incoterms (their own columns now,
+  // no longer packed into `remarks`). `moq` is deliberately not sent: the bid
+  // API has no such field and refuses keys it does not declare.
+  const submitBid = async (rfqId, bid) => {
     try {
-      // `moq` is deliberately not sent: the bid API has no such field and refuses
-      // keys it does not declare (it used to drop this one silently).
       const bidData = {
-        unitPrices,
-        deliveryLeadTimeDays: leadTime,
-        gstRate,
-        freight,
-        validityDate,
-        remarks,
-        uploadedDocs
+        unitPrices: bid.unitPrices,
+        deliveryLeadTimeDays: bid.deliveryLeadTimeDays,
+        gstRate: bid.gstRate,
+        freight: bid.freight ?? 0,
+        validityDate: bid.validityDate,
+        uploadedDocs: [],
       };
+      // Optional terms are left out when blank rather than sent empty: the
+      // API stores what it is given, and an absent key reads as "not stated".
+      if (bid.quoteRef) bidData.quoteRef = bid.quoteRef;
+      if (bid.discountPct != null && bid.discountPct !== '') bidData.discountPct = Number(bid.discountPct);
+      if (bid.incoterms) bidData.incoterms = bid.incoterms;
       const res = await rfqService.submitBid(rfqId, bidData);
       await refreshRFQs();
       // sapSync (rfq.controller.js's submitBid) says whether the same prices
-      // also reached SAP's own quotation record — a supplier submitting a
-      // real quote has no other way to know that without opening My
-      // Documents and re-checking by hand.
+      // also reached SAP's own quotation record — the only place a supplier
+      // learns that, now that the separate Update price action is gone.
       return { success: true, sapSync: res?.sapSync };
-    } catch (e) {
-      console.error(e);
-      return { success: false, error: e.message };
-    }
-  };
-
-  const updateSapQuotationPrice = async (rfqId, sapRfqNumber, items) => {
-    try {
-      const res = await rfqService.updateSapQuotationPrice(rfqId, sapRfqNumber, items);
-      return { success: true, data: res };
     } catch (e) {
       console.error(e);
       return { success: false, error: e.message };
@@ -140,10 +124,8 @@ export function useRFQs(profile) {
 
   return {
     rfqs,
-    sapRfqDocuments,
-    sapQuotationDocuments,
+    rfqsLoaded,
     submitBid,
-    updateSapQuotationPrice,
     createRFQ,
     awardVendorBid,
     reissueRFQ,

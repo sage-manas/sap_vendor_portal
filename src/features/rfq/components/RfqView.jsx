@@ -1,14 +1,5 @@
-import React, { useState, useEffect } from 'react';
-import {
-  AlertCircle,
-  CheckCircle2,
-  ClipboardList,
-  Download,
-  Search,
-  Loader2,
-  FileText,
-  IndianRupee
-} from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { Check, CheckCircle2, ClipboardList, Download, Info, Loader2, PenLine, Search, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import SkeletonLoader from '@/components/shared/SkeletonLoader';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -18,95 +9,407 @@ import Modal from '@/components/ui/Modal';
 import DataTable from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/Page';
 import { Avatar, DropdownMenu, Tabs } from '@/components/ui/controls';
-
 import FieldCard from '@/components/ui/FieldCard';
 import { displayDate } from '@/lib/displayDate';
 import { rfqStatusVariant } from '@/lib/statusColors';
-import { mergeSapDocuments, countByType, commonPurchasingOrg, DOCUMENT_TYPE } from '@/lib/sapDocuments';
 import { rfqNumber, poNumberById } from '@/lib/docNumbers';
 import { rfqService } from '../services/rfqService';
 
-// Dates here read the same as everywhere else in the app, in the reader's own
-// local time. This screen used to carry its own formatDate, which split the
-// `T` off an ISO timestamp and so reported its UTC calendar day: an RFQ raised
-// at 01:00 IST was shown as raised the day before (issue #289). displayDate
-// keeps the date-only and SAP YYYYMMDD parsing that formatter needed.
-const formatDate = (dateStr) => (dateStr ? displayDate(dateStr) : '');
+// The supplier's RFQ screen: one list of requests and the selected one beside
+// it, quoted where it is read. There used to be a separate "Submit quotation"
+// tab that made the supplier pick the same request a second time from a
+// dropdown, and a "My documents" tab (SAP's ME43/ME48 reads plus a manual
+// "Update price" push). Submitting a quotation already pushes its prices to
+// SAP's quotation record (submitBid in rfq.controller.js), so the manual
+// push had nothing left to do here.
 
-// One titled group of the quotation form or the request detail.
-const FormSection = ({ title, children }) => (
-  <section className="space-y-4">
-    <h3 className="text-base font-semibold text-fg">{title}</h3>
-    {children}
-  </section>
-);
+// Dates read the same as everywhere else in the app, in the reader's own local
+// time (issue #289 — this screen once carried its own formatter that reported
+// the UTC calendar day).
+const formatDate = (value) => (value ? displayDate(value) : '—');
 
-const getInitialQuoteForm = () => ({
-  rfqId: '',
-  // Keyed by line number — every line on the chosen RFQ needs its own price
-  // before submitBid will accept the bid (rfq.controller.js: "Missing unit
-  // price for line N" for whichever line is left out). A single unitPrice
-  // field used to exist here, sent for whichever one line happened to be
-  // "selected" — which meant a multi-line RFQ could never actually be quoted
-  // through this form at all.
-  unitPrices: {},
-  quoteRef: '',
-  quoteDate: new Date().toISOString().split('T')[0],
-  validityDate: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().split('T')[0],
-  gstRate: '18%',
-  discount: '0',
-  deliveryLeadTime: '7',
-  freight: '0',
-  incoterms: 'EXW'
-});
+// RFQ.deadlineDate and a bid's validityDate are dates, stored as UTC midnight
+// (schema.prisma). Read as the date they are, not as a moment converted into
+// the reader's zone — west of Greenwich that would be the day before.
+const dateOnly = (value) => (value ? String(value).slice(0, 10) : '');
+const formatDateOnly = (value) => (value ? displayDate(dateOnly(value)) : '—');
 
-const QUOTE_DRAFT_KEY = 'sap_vendor_portal_quote_draft';
+const todayKey = (ms) => {
+  const now = new Date(ms);
+  return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+};
+const addDaysKey = (days) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
+const dayNumber = (key) => {
+  const [y, m, d] = key.split('-').map(Number);
+  return Date.UTC(y, m - 1, d) / 864e5;
+};
 
-const loadDraft = (key) => {
-  if (typeof window === 'undefined') return null;
+const money = (n) => Number(n || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+const GST_OPTIONS = [
+  { value: '18%', label: '18% - G1' },
+  { value: '12%', label: '12% - G2' },
+  { value: '5%', label: '5% - G3' },
+  { value: '28%', label: '28% - G4' },
+  { value: 'Exempt', label: 'Exempt - G0' },
+];
+const INCOTERMS = [
+  { value: 'EXW', label: 'EXW - Ex Works' },
+  { value: 'FOB', label: 'FOB - Free on Board' },
+  { value: 'CIF', label: 'CIF - Cost, Insurance & Freight' },
+  { value: 'FOR', label: 'FOR - Free on Rail' },
+  { value: 'DDP', label: 'DDP - Delivered Duty Paid' },
+];
+const incotermsLabel = (code) => INCOTERMS.find((o) => o.value === code)?.label || code;
+
+// Drafts are kept per RFQ. The previous single-draft key held one form with
+// its own rfqId; it is moved across once and removed.
+const DRAFTS_KEY = 'sap_vendor_portal_quote_drafts';
+const LEGACY_DRAFT_KEY = 'sap_vendor_portal_quote_draft';
+
+const readDrafts = () => {
+  if (typeof window === 'undefined') return {};
   try {
-    const saved = localStorage.getItem(key);
-    return saved ? JSON.parse(saved) : null;
-  } catch (e) {
-    return null;
+    const drafts = JSON.parse(localStorage.getItem(DRAFTS_KEY) || '{}') || {};
+    const legacy = JSON.parse(localStorage.getItem(LEGACY_DRAFT_KEY) || 'null');
+    if (legacy?.quoteForm?.rfqId && !drafts[legacy.quoteForm.rfqId]) {
+      const { rfqId, ...form } = legacy.quoteForm;
+      delete form.quoteDate;
+      drafts[rfqId] = form;
+      localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+    }
+    localStorage.removeItem(LEGACY_DRAFT_KEY);
+    return drafts;
+  } catch {
+    return {};
+  }
+};
+const writeDrafts = (drafts) => {
+  try {
+    localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts));
+    return true;
+  } catch {
+    return false;
   }
 };
 
-export default function RfqView({
-  state,
-  selectedRfqId,
-  setSelectedRfqId,
-  handleBidSubmit,
-  handleSapQuotePriceUpdate,
-  addToast
-}) {
-  const [isPageLoading, setIsPageLoading] = useState(true);
-  useEffect(() => {
-    const timer = setTimeout(() => {
-      setIsPageLoading(false);
-    }, 800);
-    return () => clearTimeout(timer);
-  }, []);
+// The form for one RFQ: blank for a first quotation, the submitted one's own
+// numbers for a revision.
+const baseForm = (rfq, bid) => ({
+  unitPrices: Object.fromEntries((rfq.items || []).map((item) => [
+    item.line,
+    bid?.unitPrices?.[item.line] != null ? String(bid.unitPrices[item.line]) : '',
+  ])),
+  quoteRef: bid?.quoteRef || '',
+  validityDate: bid?.validityDate ? dateOnly(bid.validityDate) : addDaysKey(30),
+  deliveryLeadTime: bid?.deliveryLeadTimeDays != null ? String(bid.deliveryLeadTimeDays) : '7',
+  incoterms: bid?.incoterms || 'EXW',
+  freight: bid?.freight != null ? String(bid.freight) : '0',
+  gstRate: bid?.gstRate || '18%',
+  discount: bid?.discountPct != null ? String(bid.discountPct) : '0',
+});
 
-  const isApproved = state.profile.status === 'Approved';
-  // No placeholder. This used to fall back to 'VND-CURRENT', which rendered on
-  // the My documents tab as though SAP had issued it (issue #287) — a code a
-  // supplier could quote back at their buyer. An unassigned code is '—'.
-  const currentVendorCode = state.profile.sapVendorCode || null;
+// Subtotal → discount → freight → GST on the net, as the supplier would
+// invoice it. Informational: the buyer's comparison (getEvaluationMatrix)
+// ranks on line prices plus freight, and SAP receives the line prices.
+const quoteTotals = (items, prices, { discount, freight, gstRate }) => {
+  const subtotal = (items || []).reduce((sum, item) => sum + Number(item.quantity || 0) * (Number(prices?.[item.line]) || 0), 0);
+  const discountPct = Number(discount) || 0;
+  const discountAmount = (subtotal * discountPct) / 100;
+  const freightAmount = Number(freight) || 0;
+  const gstPct = parseFloat(gstRate) || 0;
+  const net = subtotal - discountAmount + freightAmount;
+  const gstAmount = (net * gstPct) / 100;
+  return { subtotal, discountPct, discountAmount, freightAmount, gstPct, gstAmount, total: net + gstAmount };
+};
 
-  // Tab selector: 'monitor' (RFQ list & history), 'me47' (Submit Quotation),
-  // or 'me48' (what SAP itself holds against this vendor's code).
-  const [activeProcTab, setActiveProcTab] = useState('monitor');
+function QuoteSummary({ rfq, totals }) {
+  const units = new Set((rfq.items || []).map((i) => i.uom));
+  const row = (label, value, prefix = '') => (
+    <div className="flex justify-between gap-3 py-1 text-sm">
+      <dt className="text-fg-muted">{label}</dt>
+      <dd className="mono text-fg">{prefix}₹{money(value)}</dd>
+    </div>
+  );
+  return (
+    <dl aria-label="Quotation summary">
+      {row(rfq.items.length === 1 && units.size === 1
+        ? `Subtotal (${rfq.items[0].quantity.toLocaleString()} ${rfq.items[0].uom})`
+        : `Subtotal (${rfq.items.length} line${rfq.items.length === 1 ? '' : 's'})`, totals.subtotal)}
+      {totals.discountAmount > 0 && row(`Discount (${totals.discountPct}%)`, totals.discountAmount, '− ')}
+      {totals.freightAmount > 0 && row('Freight / packing', totals.freightAmount)}
+      {row(`GST (${totals.gstPct}%)`, totals.gstAmount)}
+      <div className="mt-2 flex items-baseline justify-between gap-3 border-t border-border pt-3">
+        <dt className="text-sm font-semibold text-fg">Total</dt>
+        <dd className="mono text-xl font-semibold text-fg">₹{money(totals.total)}</dd>
+      </div>
+    </dl>
+  );
+}
+
+// The design's progress track: numbered nodes, a tick once done, the current
+// step ringed. Each step says only what this supplier actually knows
+// (issue #287) — a sealed tender hands them their own bid and nothing else.
+function ProgressSteps({ steps }) {
+  return (
+    <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      {steps.map((step, i) => (
+        <li
+          key={step.label}
+          aria-current={step.active ? 'step' : undefined}
+          className="relative min-w-0 pr-3"
+        >
+          {i < steps.length - 1 && (
+            <span
+              aria-hidden="true"
+              className={`absolute top-3.5 left-10 right-2 hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border'}`}
+            />
+          )}
+          <span
+            aria-hidden="true"
+            className={`relative z-10 mb-2 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
+              step.done
+                ? 'border-success bg-success text-white'
+                : step.active
+                  ? 'border-accent-solid bg-surface text-accent-text ring-4 ring-accent-tint'
+                  : 'border-border bg-surface text-fg-subtle'}`}
+          >
+            {step.done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+          </span>
+          <span className={`block text-sm font-medium ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.label}</span>
+          <span className={`mt-0.5 block text-sm ${step.done || step.active ? 'text-fg' : 'text-fg-subtle'}`}>{step.value}</span>
+          <span className="mt-0.5 block text-xs text-fg-subtle">{step.note}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handleBidSubmit, addToast }) {
+  const vendorId = state.profile.vendorId;
+  // The sealed-tender rule (rfqIncludeFor in rfq.controller.js) already scopes
+  // a supplier's GET /rfqs to their own bid; the lookup is still explicit,
+  // since a staff-shaped payload of the same RFQ carries every vendor's bid.
+  const ownBidFor = (rfq) => rfq?.bids?.find((b) => b.vendorId === vendorId);
+
+  // "Now" for deadlines and countdowns, read once per visit to the page
+  // rather than on every render. The server's own deadline check still
+  // decides; this only decides what the screen offers.
+  const [now] = useState(() => Date.now());
+
+  // The same two refusals submitBid makes: status, then deadline. A null
+  // deadline (an RFQ SAP raised directly) means no cutoff, not a passed one.
+  const deadlinePassed = (rfq) => !!rfq.deadlineDate && now > new Date(rfq.deadlineDate).getTime();
+  const isBiddable = (rfq) => rfq.status === 'Bidding Open' && !deadlinePassed(rfq);
+
+  const rfqs = state.rfqs || [];
+  const toQuote = rfqs.filter((r) => !ownBidFor(r) && isBiddable(r));
+  const quoted = rfqs.filter((r) => ownBidFor(r));
+
+  // All · To quote · Quoted, as the design has them. "All" first: sorted
+  // with requests still to quote at the top, it opens on the most urgent one.
+  const [scope, setScope] = useState('all');
   const [listSearch, setListSearch] = useState('');
 
-  const [isLoading, setIsLoading] = useState(false);
-  const [tabLoading, setTabLoading] = useState(false);
-
-  // The export bridge (Phase 5.2): downloads the awarded PO as a file for
-  // the buyer's own MM team to import into SAP on their own schedule — not
-  // a live SAP write. `exportingFormat` tracks which of the four buttons is
-  // in flight so only that one shows a spinner.
+  const [forms, setForms] = useState({});
+  const [errors, setErrors] = useState({});
+  const [revisingId, setRevisingId] = useState(null);
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const [exportingFormat, setExportingFormat] = useState(null);
+  const detailRef = useRef(null);
+
+  // Saved drafts, after mount: localStorage is absent during the server
+  // render, so this cannot be the initial state without a hydration mismatch.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setForms(readDrafts());
+  }, []);
+
+  if (!state.rfqsLoaded) {
+    return (
+      <ErrorBoundary>
+        <div className="card space-y-4 p-4">
+          <SkeletonLoader type="table" rows={6} cols={4} />
+        </div>
+      </ErrorBoundary>
+    );
+  }
+
+  // ---- list --------------------------------------------------------------
+  const deadlineDays = (rfq) => (rfq.deadlineDate ? dayNumber(dateOnly(rfq.deadlineDate)) - dayNumber(todayKey(now)) : null);
+  const dueText = (rfq) => {
+    if (!rfq.deadlineDate) return 'No deadline';
+    if (deadlinePassed(rfq)) return 'Closed';
+    const days = deadlineDays(rfq);
+    if (days <= 0) return 'Due today';
+    return `Due in ${days} day${days === 1 ? '' : 's'}`;
+  };
+  const awardedToMeFor = (rfq) => rfq.status === 'Awarded' && !!rfq.awardedVendorId && rfq.awardedVendorId === vendorId;
+
+  // One tag per request, in the list and the detail header alike.
+  const rfqTag = (rfq) => {
+    if (awardedToMeFor(rfq)) return { label: 'Awarded to you', tone: 'done' };
+    if (rfq.status === 'Awarded') return { label: 'Closed', tone: 'ended' };
+    if (rfq.status !== 'Bidding Open') return { label: rfq.status, variant: rfqStatusVariant(rfq.status) };
+    if (ownBidFor(rfq)) return { label: 'Quoted', tone: 'done' };
+    if (!rfq.deadlineDate) return { label: 'No deadline', tone: 'neutral' };
+    if (deadlinePassed(rfq)) return { label: 'Closed', tone: 'ended' };
+    const days = deadlineDays(rfq);
+    return { label: dueText(rfq), tone: days <= 3 ? 'danger' : days <= 7 ? 'warn' : 'progress' };
+  };
+  const tagFor = (rfq, className = '') => {
+    const t = rfqTag(rfq);
+    return <StatusBadge label={t.label} tone={t.tone} variant={t.variant} className={className} />;
+  };
+
+  const scoped = scope === 'open' ? toQuote : scope === 'quoted' ? quoted : rfqs;
+  const q = listSearch.trim().toLowerCase();
+  const matchesSearch = (r) => !q
+    || [rfqNumber(r), r.id, r.description].some((v) => String(v || '').toLowerCase().includes(q));
+  // Requests still to quote first, then the soonest deadline; no deadline last.
+  const sortKey = (r) => (r.deadlineDate ? new Date(r.deadlineDate).getTime() : Number.MAX_SAFE_INTEGER);
+  const listed = scoped.filter(matchesSearch).sort((a, b) => {
+    const aOpen = !ownBidFor(a) && isBiddable(a);
+    const bOpen = !ownBidFor(b) && isBiddable(b);
+    if (aOpen !== bOpen) return aOpen ? -1 : 1;
+    return sortKey(a) - sortKey(b);
+  });
+
+  // The selected request stays shown even once it leaves the current list —
+  // quoting one under "To quote" moves it to "Quoted", and the supplier should
+  // see what they just sent rather than be moved to another request.
+  const activeRfq = rfqs.find((r) => r.id === selectedRfqId) || listed[0] || null;
+
+  const changeScope = (next) => {
+    setScope(next);
+    setListSearch('');
+    setSelectedRfqId(null);
+    setRevisingId(null);
+    setErrors({});
+  };
+  const selectRfq = (id) => {
+    setSelectedRfqId(id);
+    setRevisingId(null);
+    setErrors({});
+    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
+      detailRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  // ---- detail ------------------------------------------------------------
+  const ownBid = ownBidFor(activeRfq);
+  const biddable = activeRfq ? isBiddable(activeRfq) : false;
+  const editing = !!activeRfq && biddable && (!ownBid || revisingId === activeRfq.id);
+  const form = activeRfq ? (forms[activeRfq.id] || baseForm(activeRfq, ownBid)) : null;
+
+  const awardedToMe = activeRfq ? awardedToMeFor(activeRfq) : false;
+  const isAwarded = activeRfq?.status === 'Awarded';
+  // An award is a decision, not an order: the PO exists only once awardBid
+  // has created and linked one (issue #287).
+  const hasLinkedPo = awardedToMe && !!activeRfq.convertedPoId;
+
+  const updateForm = (patch) => {
+    setForms((prev) => ({ ...prev, [activeRfq.id]: { ...(prev[activeRfq.id] || baseForm(activeRfq, ownBid)), ...patch } }));
+  };
+  const clearError = (key, line) => {
+    setErrors((prev) => {
+      if (line != null) {
+        const unitPrices = { ...(prev.unitPrices || {}) };
+        delete unitPrices[line];
+        return { ...prev, unitPrices: Object.keys(unitPrices).length ? unitPrices : undefined };
+      }
+      return { ...prev, [key]: undefined };
+    });
+  };
+
+  const validate = () => {
+    const e = {};
+    const priceErrors = {};
+    activeRfq.items.forEach((item) => {
+      if (!(Number(form.unitPrices[item.line]) > 0)) priceErrors[item.line] = 'Enter a price above 0';
+    });
+    if (Object.keys(priceErrors).length) e.unitPrices = priceErrors;
+    if (!form.validityDate) e.validityDate = 'Choose the date this quotation is valid until';
+    else if (form.validityDate < todayKey(now)) e.validityDate = 'Choose today or a later date';
+    const lead = Number(form.deliveryLeadTime);
+    if (!form.deliveryLeadTime || !Number.isInteger(lead) || lead <= 0) e.deliveryLeadTime = 'Enter a whole number of days, 1 or more';
+    if (form.freight !== '' && !(Number(form.freight) >= 0)) e.freight = 'Enter 0 or more';
+    const disc = Number(form.discount);
+    if (form.discount !== '' && !(disc >= 0 && disc <= 100)) e.discount = 'Enter a percentage from 0 to 100';
+    return e;
+  };
+
+  const startSubmit = () => {
+    const e = validate();
+    setErrors(e);
+    if (Object.keys(e).length) {
+      addToast('error', e.unitPrices ? 'Enter a unit price for every line to continue.' : 'Fill the highlighted fields to continue.');
+      requestAnimationFrame(() => {
+        const first = detailRef.current?.querySelector('[aria-invalid="true"]');
+        first?.scrollIntoView?.({ block: 'center', behavior: 'smooth' });
+        first?.focus?.();
+      });
+      return;
+    }
+    setConfirmOpen(true);
+  };
+
+  const confirmSubmit = async () => {
+    const rfq = activeRfq;
+    setSubmitting(true);
+    const result = await handleBidSubmit(rfq.id, {
+      // Every line, priced — submitBid refuses a bid that leaves one out.
+      unitPrices: Object.fromEntries(rfq.items.map((item) => [item.line, Number(form.unitPrices[item.line])])),
+      deliveryLeadTimeDays: Number(form.deliveryLeadTime),
+      gstRate: form.gstRate,
+      validityDate: form.validityDate,
+      freight: Number(form.freight) || 0,
+      quoteRef: form.quoteRef.trim(),
+      discountPct: form.discount === '' ? undefined : Number(form.discount),
+      incoterms: form.incoterms,
+    });
+    setSubmitting(false);
+    setConfirmOpen(false);
+    // A refusal keeps the form exactly as typed: a retry, not a re-key.
+    if (!result?.success) return;
+
+    setForms((prev) => {
+      const rest = { ...prev };
+      delete rest[rfq.id];
+      writeDrafts(rest);
+      return rest;
+    });
+    setRevisingId(null);
+    setErrors({});
+    setSelectedRfqId(rfq.id);
+  };
+
+  const saveDraft = () => {
+    const drafts = { ...readDrafts(), [activeRfq.id]: form };
+    if (writeDrafts(drafts)) addToast('success', 'Draft saved. It will be here when you come back to this RFQ.');
+    else addToast('error', 'Could not save the draft in this browser.');
+  };
+
+  const startRevision = () => {
+    setForms((prev) => ({ ...prev, [activeRfq.id]: baseForm(activeRfq, ownBid) }));
+    setRevisingId(activeRfq.id);
+    setErrors({});
+  };
+  const cancelRevision = () => {
+    setForms((prev) => {
+      const rest = { ...prev };
+      delete rest[activeRfq.id];
+      return rest;
+    });
+    setRevisingId(null);
+    setErrors({});
+  };
+
   const handleExportPo = async (rfqId, format) => {
     setExportingFormat(format);
     try {
@@ -118,1041 +421,450 @@ export default function RfqView({
     }
   };
 
-  // Submit Quotation form states
-  const [quoteForm, setQuoteForm] = useState(getInitialQuoteForm);
+  const progressSteps = activeRfq ? [
+    { label: 'Request published', value: 'Published', note: formatDate(activeRfq.createdDate), done: true },
+    {
+      label: 'Your quotation',
+      value: ownBid ? 'Submitted' : 'Not submitted',
+      note: ownBid
+        ? `Submitted ${formatDate(ownBid.submittedAt)}`
+        : `Deadline: ${activeRfq.deadlineDate ? formatDateOnly(activeRfq.deadlineDate) : 'No deadline set by buyer'}`,
+      done: !!ownBid,
+      active: !ownBid && !isAwarded,
+    },
+    {
+      label: 'Buyer evaluation',
+      value: isAwarded ? 'Closed' : 'In progress',
+      note: isAwarded ? 'Your buyer has decided this request' : 'Your buyer is reviewing the quotations',
+      done: isAwarded,
+      active: !isAwarded && !!ownBid,
+    },
+    {
+      label: 'Outcome',
+      value: awardedToMe ? 'Awarded to you' : isAwarded ? 'Your quotation was not accepted' : 'Pending',
+      // A linked purchase order is the only thing that makes "Order raised"
+      // true; an award on its own does not.
+      note: awardedToMe
+        ? (hasLinkedPo ? `Order raised: ${poNumberById(activeRfq.convertedPoId, state.pos)}` : 'Order pending')
+        : isAwarded
+          ? (ownBid ? 'This request is now closed' : 'You did not quote on this request')
+          : 'Awaiting your buyer’s decision',
+      done: isAwarded,
+    },
+  ] : [];
 
-  const [quoteErrors, setQuoteErrors] = useState({});
-
-  // The merged SAP ledger holds quotations and purchase orders together, so
-  // the tab offers the same split (see lib/sapDocuments.js). Defaults to RFQs
-  // only — DOCUMENT_TYPE.QUOTATION is SAP's own name for the 6xxxxxxx range
-  // this system uses for RFQ/quotation documents, open or closed alike (SAP
-  // reports no status on either read, so there is nothing to filter further
-  // on) — "My Documents" is reached from inside RFQ management, so an RFQ is
-  // what a visitor is here for; "All documents" (including purchase orders)
-  // is one click away in the selector below, not removed.
-  const [documentTypeFilter, setDocumentTypeFilter] = useState(DOCUMENT_TYPE.QUOTATION);
-
-  // The sealed-tender rule (rfq.controller.js's rfqIncludeFor) already scopes
-  // GET /rfqs to return only this vendor's own bid, never a rival's — so
-  // "the bid in rfq.bids" and "this vendor's bid" are the same thing here,
-  // but the lookup is still explicit rather than assuming `bids` has exactly
-  // one entry, since a workspace/buyer view of the same RFQ shape carries
-  // every vendor's bid.
-  const ownBidFor = (rfq) => rfq?.bids?.find((b) => b.vendorId === state.profile.vendorId);
-
-  // The default list is requests still waiting on this vendor's quote — once
-  // they've placed a bid, that RFQ's own line items and price are reached from
-  // My Documents (Update Price / ME47) instead, so it drops out of this list
-  // rather than appearing in both places.
-  const openRfqs = state.rfqs.filter((r) => !ownBidFor(r));
-  const quotedRfqs = state.rfqs.filter((r) => ownBidFor(r));
-
-  // ...but a quoted request still has an outcome, and the supplier is the one
-  // waiting on it. "Quoted" brings those back into the same detail pane (their
-  // own quotation and the Outcome step), without putting them back in the
-  // list of requests still needing a quote. Defaults to 'open', which is what
-  // this screen is for.
-  const [listScope, setListScope] = useState('open');
-
-  // "Update Price (ME47)" modal — pushes a net price for a SAP-native
-  // quotation document. Line numbers/materials come from a portal RFQ the
-  // vendor picks (the ones they already see in RFQ Monitor & History), since
-  // SAP's own quotation display returns no line items to price against.
-  const [priceUpdateDoc, setPriceUpdateDoc] = useState(null);
-  const [priceUpdateRfqId, setPriceUpdateRfqId] = useState('');
-  const [priceUpdatePrices, setPriceUpdatePrices] = useState({});
-  const [priceUpdateLoading, setPriceUpdateLoading] = useState(false);
-
-  // Every RFQ now carries the real sapDocNumber the discovery sweep matched
-  // it to (jobs/handlers/sweepQuotations.js) — so "which portal RFQ do these
-  // line items belong to" is no longer a question a human has to answer by
-  // picking from every RFQ in the workspace. It used to be: the dropdown
-  // below let ANY RFQ's items be priced under ANY SAP document's number,
-  // and nothing stopped the two from disagreeing — the exact bug that sent
-  // RFQ-2026-007's items to document 6000000072's number instead of its own
-  // 6000000074. Restricting the option list to a document-number match makes
-  // that mismatch structurally impossible rather than trusting the picker.
-  const priceUpdateCandidates = (doc) => state.rfqs.filter((r) => r.sapDocNumber === doc?.documentNumber);
-
-  const openPriceUpdate = (doc) => {
-    setPriceUpdateDoc(doc);
-    const [onlyMatch] = priceUpdateCandidates(doc);
-    setPriceUpdateRfqId(onlyMatch ? onlyMatch.id : '');
-    setPriceUpdatePrices({});
-    if (onlyMatch) handlePriceUpdateRfqChange(onlyMatch.id);
+  // ---- item table ----------------------------------------------------------
+  const itemColumns = (mode) => {
+    const prices = mode === 'edit' ? form.unitPrices : ownBid?.unitPrices;
+    const cols = [
+      {
+        key: 'item',
+        header: 'Item',
+        primary: true,
+        wrap: true,
+        render: (item) => (
+          <span className="block min-w-0">
+            <span className="block font-medium text-fg">{item.description}</span>
+            <span className="mono block text-xs text-fg-subtle">Line {item.line}{item.materialCode ? ` · ${item.materialCode}` : ''}</span>
+          </span>
+        ),
+      },
+      { key: 'quantity', header: 'Quantity', align: 'right', mono: true, render: (item) => `${Number(item.quantity).toLocaleString()} ${item.uom || ''}` },
+    ];
+    if (mode === 'none') return cols;
+    return [
+      ...cols,
+      {
+        key: 'unitPrice',
+        header: 'Your unit price (₹)',
+        align: 'right',
+        render: (item) => (mode === 'edit' ? (
+          <input
+            type="number"
+            min="0.01"
+            step="0.01"
+            inputMode="decimal"
+            aria-label={`Unit price (₹) for line ${item.line}`}
+            aria-invalid={errors.unitPrices?.[item.line] ? true : undefined}
+            placeholder="0.00"
+            value={form.unitPrices[item.line] ?? ''}
+            onChange={(e) => {
+              updateForm({ unitPrices: { ...form.unitPrices, [item.line]: e.target.value } });
+              if (errors.unitPrices?.[item.line]) clearError('unitPrices', item.line);
+            }}
+            className="mono w-[12ch]! min-h-8! py-1! text-right"
+          />
+        ) : (
+          <span className="mono">{prices?.[item.line] != null ? money(prices[item.line]) : '—'}</span>
+        )),
+      },
+      {
+        key: 'total',
+        header: 'Total (₹)',
+        align: 'right',
+        mono: true,
+        render: (item) => <span className="font-medium">{money(Number(item.quantity || 0) * (Number(prices?.[item.line]) || 0))}</span>,
+      },
+    ];
   };
+  const itemsTable = (mode) => (
+    <DataTable
+      caption={mode === 'edit' ? 'Lines to price' : 'Requested line items'}
+      columns={itemColumns(mode)}
+      rows={activeRfq.items}
+      getRowId={(item) => item.line}
+      rowLabel={(item) => `line ${item.line}`}
+      empty="This request has no lines."
+    />
+  );
 
-  const closePriceUpdate = () => {
-    if (priceUpdateLoading) return;
-    setPriceUpdateDoc(null);
-    setPriceUpdateRfqId('');
-    setPriceUpdatePrices({});
-  };
+  // ---- render --------------------------------------------------------------
+  const totals = activeRfq
+    ? (editing
+      ? quoteTotals(activeRfq.items, form.unitPrices, form)
+      : ownBid
+        ? quoteTotals(activeRfq.items, ownBid.unitPrices, { discount: ownBid.discountPct, freight: ownBid.freight, gstRate: ownBid.gstRate })
+        : null)
+    : null;
 
-  const priceUpdateRfq = state.rfqs.find((r) => r.id === priceUpdateRfqId);
-
-  const handlePriceUpdateRfqChange = (rfqId) => {
-    setPriceUpdateRfqId(rfqId);
-    const rfq = state.rfqs.find((r) => r.id === rfqId);
-    if (!rfq) {
-      setPriceUpdatePrices({});
-      return;
-    }
-    // Pre-fill from this vendor's own bid on the RFQ, if one exists, else the
-    // target reference price — either way the vendor edits before submitting.
-    const ownBid = ownBidFor(rfq);
-    const prices = {};
-    rfq.items.forEach((item) => {
-      const existing = ownBid?.unitPrices?.[item.line] ?? ownBid?.unitPrices?.get?.(String(item.line));
-      prices[item.line] = existing ?? item.targetPrice ?? '';
-    });
-    setPriceUpdatePrices(prices);
-  };
-
-  const submitPriceUpdate = async () => {
-    if (!priceUpdateDoc || !priceUpdateRfq) return;
-    const items = priceUpdateRfq.items
-      .map((item) => ({ line: item.line, netPrice: Number(priceUpdatePrices[item.line]) }))
-      .filter((item) => item.netPrice > 0);
-
-    if (items.length === 0) {
-      addToast('error', 'Enter a net price for at least one line item.');
-      return;
-    }
-
-    setPriceUpdateLoading(true);
-    const result = await handleSapQuotePriceUpdate(priceUpdateRfq.id, priceUpdateDoc.documentNumber, items);
-    setPriceUpdateLoading(false);
-
-    if (result?.success) {
-      closePriceUpdate();
-    }
-  };
-
-  useEffect(() => {
-    if (activeProcTab === 'me47') {
-      Promise.resolve().then(() => {
-        setTabLoading(true);
-      });
-      const timer = setTimeout(() => setTabLoading(false), 800);
-      return () => clearTimeout(timer);
-    }
-  }, [activeProcTab]);
-
-  // Restore any locally saved draft after mount (client-only, so it can't
-  // cause a server/client render mismatch during hydration).
-  useEffect(() => {
-    const quoteDraft = loadDraft(QUOTE_DRAFT_KEY);
-    // Restoring a saved draft into the live form state. It cannot be the
-    // initial useState value (localStorage is absent during the server render,
-    // so hydration would mismatch) and it cannot be derived, because the form
-    // is edited from fourteen other places afterwards. One extra render on
-    // mount, not a cascade.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    if (quoteDraft?.quoteForm) setQuoteForm(quoteDraft.quoteForm);
-  }, []);
-
-  // Submit the quotation (Submit Quotation tab)
-  const handleQuotationSubmit = async (e) => {
-    if (e) e.preventDefault();
-
-    const selectedRfq = state.rfqs.find(r => r.id === quoteForm.rfqId);
-
-    const errors = {};
-    if (!quoteForm.rfqId) errors.rfqId = true;
-    if (!quoteForm.quoteDate) errors.quoteDate = true;
-    if (!quoteForm.validityDate) errors.validityDate = true;
-    // submitBid refuses a bid missing a price for ANY of the RFQ's lines
-    // (rfq.controller.js) — checked per line here so the form can point at
-    // exactly which ones are missing, rather than one generic "unit price"
-    // flag that only ever meant one (arbitrary) line.
-    const unitPriceErrors = {};
-    (selectedRfq?.items || []).forEach((item) => {
-      if (!quoteForm.unitPrices[item.line] || Number(quoteForm.unitPrices[item.line]) <= 0) {
-        unitPriceErrors[item.line] = true;
-      }
-    });
-    if (Object.keys(unitPriceErrors).length > 0) errors.unitPrices = unitPriceErrors;
-    if (!quoteForm.gstRate) errors.gstRate = true;
-    if (!quoteForm.deliveryLeadTime || Number(quoteForm.deliveryLeadTime) <= 0) errors.deliveryLeadTime = true;
-
-    if (Object.keys(errors).length > 0) {
-      setQuoteErrors(errors);
-      alert('Please fill in all required fields correctly.');
-      return;
-    }
-
-    setIsLoading(true);
-
-    // Every line on the RFQ, priced — not just whichever one was last
-    // selected.
-    const prices = Object.fromEntries(
-      selectedRfq.items.map((item) => [item.line, Number(quoteForm.unitPrices[item.line])])
-    );
-
-    // Formulate comments/remarks
-    const remarks = `Quote Ref: ${quoteForm.quoteRef || 'N/A'} | Discount: ${quoteForm.discount || '0'}% | Incoterms: ${quoteForm.incoterms}`;
-
-    const result = await handleBidSubmit(
-      quoteForm.rfqId,
-      prices,
-      Number(quoteForm.deliveryLeadTime),
-      remarks,
-      quoteForm.gstRate,
-      quoteForm.validityDate,
-      Number(quoteForm.freight),
-      1, // MOQ default
-      [] // docs empty
-    );
-
-    setIsLoading(false);
-
-    if (!result.success) {
-      // Keep the form and draft intact so the user can retry without re-entering data.
-      return;
-    }
-
-    try {
-      localStorage.removeItem(QUOTE_DRAFT_KEY);
-    } catch (err) {}
-
-    // Reset form
-    setQuoteForm(getInitialQuoteForm());
-    setQuoteErrors({});
-    setActiveProcTab('monitor');
-  };
-
-
-  if (isPageLoading) {
-    return (
-      <ErrorBoundary>
-        <div className="card p-4 space-y-4">
-          <SkeletonLoader type="table" rows={6} cols={5} />
-        </div>
-      </ErrorBoundary>
-    );
-  }
-
-  const quotedCount = quotedRfqs.length;
-  const matchesSearch = (r) =>
-    [r.sapDocNumber, r.id].some((n) => String(n || '').toLowerCase().includes(listSearch.toLowerCase())) || r.description.toLowerCase().includes(listSearch.toLowerCase());
-  const scopedRfqs = listScope === 'quoted' ? quotedRfqs : listScope === 'all' ? state.rfqs : openRfqs;
-  const listedRfqs = scopedRfqs.filter(matchesSearch);
-  const activeRfq = scopedRfqs.find(r => r.id === selectedRfqId) || scopedRfqs[0];
-
-  // What this supplier actually knows about the award, and nothing more.
-  //
-  // The API names the awarded vendor only when it is the caller (formatRfqFor
-  // in backend/controllers/rfq.controller.js) — so for a supplier, a present
-  // `awardedVendorId` means "you won", and an Awarded tender without one means
-  // the buyer chose someone else, with nothing said about who, at what price,
-  // or against which order. The `=== profile.vendorId` check is belt and
-  // braces on top of that, not the thing doing the sealing.
-  const ownActiveBid = ownBidFor(activeRfq);
-  const isAwarded = activeRfq?.status === 'Awarded';
-  const awardedToMe = isAwarded
-    && !!activeRfq.awardedVendorId
-    && activeRfq.awardedVendorId === state.profile.vendorId;
-  // An award is a decision, not an order: the PO exists only once awardBid has
-  // actually created and linked one (issue #287 — "Conversion completed" used
-  // to render off the status alone).
-  const hasLinkedPo = awardedToMe && !!activeRfq.convertedPoId;
-
-  const rfqLineColumns = [
-    { key: 'lineNo', header: 'Line', mono: true, primary: true },
-    { key: 'materialCode', header: 'Item code', render: (item) => <span className="mono">{item.materialCode}</span> },
-    { key: 'description', header: 'Description', wrap: true },
-    { key: 'quantity', header: 'Quantity', align: 'right', mono: true, render: (item) => item.quantity.toLocaleString() },
-    { key: 'uom', header: 'Unit' },
-    { key: 'targetPrice', header: 'Target price (₹)', align: 'right', mono: true, render: (item) => (item.targetPrice ? item.targetPrice.toFixed(2) : '0.00') },
-    { key: 'deliveryDate', header: 'Delivery', render: (item) => formatDate(item.deliveryDate) },
-  ];
+  const sideNote = (
+    <p className="mt-3 text-xs text-fg-subtle">
+      Your buyer compares quotations on line prices plus freight. The unit prices are what reach SAP.
+    </p>
+  );
 
   return (
     <ErrorBoundary>
       <div className="space-y-6 pb-16">
+        <PageHeader
+          title="RFQs"
+          description={(
+            <>
+              Quote on requests you have been invited to, and revise a quotation while bidding is open.{' '}
+              <span className="whitespace-nowrap text-fg-subtle">{toQuote.length} to quote &middot; {quoted.length} quoted</span>
+            </>
+          )}
+        />
 
-      <PageHeader
-        title="RFQs"
-        description={(
-          <>
-            Quote on requests you have been invited to, and track them through to a purchase order.{' '}
-            <span className="whitespace-nowrap text-fg-subtle">{openRfqs.length} open &middot; {quotedCount} quoted</span>
-          </>
-        )}
-      />
-
-      <Tabs
-        aria-label="RFQ screens"
-        value={activeProcTab}
-        onValueChange={(tab) => { setActiveProcTab(tab); setListSearch(''); }}
-        items={[
-          { value: 'monitor', label: 'Open requests', count: openRfqs.length },
-          { value: 'me47', label: 'Submit quotation' },
-          { value: 'me48', label: 'My documents' },
-        ]}
-      />
-
-      {activeProcTab === 'monitor' ? (
-        <>
-        <div className="flex items-center gap-2">
-          <label htmlFor="rfq-list-scope" className="text-sm text-fg-muted">Show</label>
-          <select
-            id="rfq-list-scope"
-            value={listScope}
-            onChange={(e) => { setListScope(e.target.value); setListSearch(''); }}
-            className="w-56 max-w-full"
-          >
-            <option value="open">Awaiting your quotation ({openRfqs.length})</option>
-            <option value="quoted">Quoted by you ({quotedRfqs.length})</option>
-            <option value="all">All requests ({state.rfqs.length})</option>
-          </select>
-        </div>
-        {/* One empty state when there is nothing to show — never an empty list
-            beside an empty detail pane. */}
-        {!activeRfq ? (
-          listScope === 'quoted' ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="No quoted RFQs to show"
-              description="Requests you have quoted appear here, with your quotation and its outcome."
-            />
-          ) : listScope === 'all' ? (
-            <EmptyState
-              icon={ClipboardList}
-              title="No RFQs to show"
-              description="Requests you are invited to quote for appear here."
-            />
-          ) : (
-            <EmptyState
-              icon={ClipboardList}
-              title="No open RFQs to show"
-              description="RFQs you've already quoted move to Quoted by you, where you can see your quotation and its outcome."
-            />
-          )
+        {rfqs.length === 0 ? (
+          <EmptyState
+            icon={ClipboardList}
+            title="No RFQs yet"
+            description="Requests your buyer invites you to quote for appear here."
+          />
         ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[18rem_minmax(0,1fr)]">
+          <div className="grid items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
             {/* LIST */}
-            <div className="overflow-hidden rounded-lg border border-border bg-surface">
-              <div className="border-b border-border p-2">
-                <div className="relative">
-                  <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
-                  <input
-                    type="search"
-                    aria-label="Search open requests"
-                    placeholder="Search requests"
-                    value={listSearch}
-                    onChange={e => setListSearch(e.target.value)}
-                    className="w-full pl-8!"
-                  />
-                </div>
+            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
+              <Tabs
+                aria-label="Which RFQs to show"
+                value={scope}
+                onValueChange={changeScope}
+                className="[&>div]:flex [&>div]:w-full [&>div>button]:flex-1 [&>div>button]:justify-center [&>div>button]:px-2"
+                items={[
+                  { value: 'all', label: 'All', count: rfqs.length },
+                  { value: 'open', label: 'To quote', count: toQuote.length },
+                  { value: 'quoted', label: 'Quoted', count: quoted.length },
+                ]}
+              />
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+                <input
+                  type="search"
+                  aria-label="Search RFQs"
+                  placeholder="Search by number or description"
+                  value={listSearch}
+                  onChange={(e) => setListSearch(e.target.value)}
+                  className="w-full pl-8!"
+                />
               </div>
-              <ul
-                className="max-h-[32rem] divide-y divide-border overflow-y-auto"
-                aria-label={listScope === 'open' ? 'Open requests' : listScope === 'quoted' ? 'Quoted requests' : 'All requests'}
-              >
-                {listedRfqs.map(rfq => {
-                  const isSelected = activeRfq.id === rfq.id;
+              <ul className="space-y-2" aria-label={scope === 'open' ? 'RFQs to quote' : scope === 'quoted' ? 'Quoted RFQs' : 'All RFQs'}>
+                {listed.map((rfq) => {
+                  const on = activeRfq?.id === rfq.id;
                   return (
                     <li key={rfq.id}>
                       <button
                         type="button"
-                        aria-current={isSelected ? 'true' : undefined}
-                        onClick={() => setSelectedRfqId(rfq.id)}
-                        className={`block w-full cursor-pointer px-3.5 py-3 text-left transition-colors ${isSelected
-                          ? 'bg-accent-tint shadow-[inset_2px_0_0_var(--accent-solid)]'
-                          : 'hover:bg-subtle'}`}
+                        aria-current={on ? 'true' : undefined}
+                        onClick={() => selectRfq(rfq.id)}
+                        className={`block w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${on
+                          ? 'border-accent-solid bg-accent-solid text-accent-fg'
+                          : 'border-border bg-surface hover:border-accent-solid'}`}
                       >
                         <span className="flex items-center justify-between gap-2">
-                          <span className="mono text-sm text-fg">{rfqNumber(rfq)}</span>
-                          <StatusBadge label={rfq.status} variant={rfqStatusVariant(rfq.status)} />
+                          <span className={`mono text-sm font-semibold ${on ? '' : 'text-fg'}`}>{rfqNumber(rfq)}</span>
+                          {tagFor(rfq, on ? 'bg-white/20! text-accent-fg!' : '')}
                         </span>
-                        <span className="mt-1 block truncate text-sm text-fg" title={rfq.description}>{rfq.description}</span>
-                        <span className="mt-1 flex items-center justify-between gap-2 text-xs text-fg-subtle">
-                          {/* '—' when nobody chose one (issue #125). This used to
-                              read "Org: 1000" on every RFQ in the list, chosen or not,
-                              because the column defaulted to SAP's IDES demo value. */}
-                          <span>Buying unit {rfq.purchasingOrg || '—'}</span>
-                          <span className="whitespace-nowrap">{formatDate(rfq.createdDate)}</span>
+                        <span className={`mt-1 block truncate text-sm ${on ? 'opacity-90' : 'text-fg-muted'}`} title={rfq.description}>
+                          {rfq.description}
                         </span>
                       </button>
                     </li>
                   );
                 })}
-                {listedRfqs.length === 0 && (
-                  <li className="px-3.5 py-6 text-sm text-fg-muted">No requests match “{listSearch}”.</li>
+                {listed.length === 0 && (
+                  <li className="px-1 py-4 text-sm text-fg-muted">
+                    {q
+                      ? <>No RFQs match “{listSearch}”.</>
+                      : scope === 'open'
+                        ? 'Nothing waiting for your quotation.'
+                        : scope === 'quoted'
+                          ? 'You have not quoted on any RFQ yet.'
+                          : 'No RFQs to show.'}
+                  </li>
                 )}
               </ul>
             </div>
 
             {/* DETAIL */}
-            <article className="min-w-0 space-y-8 rounded-lg border border-border bg-surface p-5 md:p-6">
-              <header className="flex flex-wrap items-start justify-between gap-3">
-                <div className="min-w-0">
-                  <h2 className="text-lg font-semibold text-fg">
-                    <span className="mono">{rfqNumber(activeRfq)}</span> · {activeRfq.description}
-                  </h2>
-                  <p className="mt-1 text-sm text-fg-muted">
-                    Raised {formatDate(activeRfq.createdDate)}
-                    {' · '}Buying unit <span className="mono">{activeRfq.purchasingOrg || '—'}</span>
-                    {activeRfq.rfqType ? <> · Type <span className="mono">{activeRfq.rfqType}</span></> : null}
-                  </p>
-                </div>
-                <StatusBadge label={activeRfq.status} variant={rfqStatusVariant(activeRfq.status)} />
-              </header>
+            {!activeRfq ? (
+              <EmptyState
+                icon={ClipboardList}
+                title={scope === 'open' ? 'No RFQs to quote' : scope === 'quoted' ? 'No quoted RFQs' : 'No RFQs to show'}
+                description={scope === 'open'
+                  ? 'Requests you have already quoted are under Quoted, where you can revise them while bidding is open.'
+                  : 'Requests you have quoted appear here, with your quotation and its outcome.'}
+              />
+            ) : (
+              <article ref={detailRef} className="min-w-0 space-y-6 scroll-mt-6 rounded-lg border border-border bg-surface p-5 md:p-6">
+                <header className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 className="text-lg font-semibold text-fg">{activeRfq.description}</h2>
+                    <p className="mt-1 text-sm text-fg-muted">
+                      RFQ <span className="mono">{rfqNumber(activeRfq)}</span>
+                      {' · '}Raised {formatDate(activeRfq.createdDate)}
+                      {' · '}{activeRfq.deadlineDate
+                        ? <>Closes {formatDateOnly(activeRfq.deadlineDate)}{biddable && !ownBid ? ` (${dueText(activeRfq).toLowerCase()})` : ''}</>
+                        : 'No deadline set by buyer'}
+                      {activeRfq.deliveryLocation ? <> · Deliver to {activeRfq.deliveryLocation}</> : null}
+                    </p>
+                  </div>
+                  {tagFor(activeRfq)}
+                </header>
 
-              <FormSection title="Line items">
-                <DataTable
-                  caption="Requested line items"
-                  columns={rfqLineColumns}
-                  rows={activeRfq.items.map((item, idx) => ({ ...item, lineNo: (idx + 1) * 10 }))}
-                  getRowId={(item) => item.lineNo}
-                  rowLabel={(item) => `line ${item.lineNo}`}
-                  empty="This request has no lines."
-                />
-              </FormSection>
+                <section aria-labelledby="rfq-progress-h" className="rounded-lg bg-subtle px-4 py-3.5">
+                  <h3 id="rfq-progress-h" className="mb-3 text-sm font-semibold text-fg">Progress</h3>
+                  <ProgressSteps steps={progressSteps} />
+                </section>
 
-              {/* The API withholds the invitee list from suppliers (a sealed
-                  tender does not name the competition); it is only present
-                  for staff. */}
-              {activeRfq.invitedVendors && (
-                <FormSection title="Invited vendors">
-                  <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                    {activeRfq.invitedVendors?.map(v => (
-                      <li key={v.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
-                        <Avatar name={v.name || '?'} />
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate text-sm text-fg" title={v.name}>{v.name}</span>
-                          <span className="mono block truncate text-xs text-fg-subtle">{v.id}</span>
-                        </span>
-                        <span className="mono text-sm text-fg-muted" title={`Vendor rating: ${v.rating}`}>{v.rating}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </FormSection>
-              )}
-
-              <FormSection title="Progress of this request">
-                {(() => {
-                  // Every step here is something this supplier actually knows
-                  // (issue #287). The previous version counted `bids.length`
-                  // as "N bid(s) received" — but the sealed-tender rule means
-                  // a supplier receives only their own bid, so a whole tender
-                  // read as having exactly one quote in it, theirs. The count
-                  // belongs to the staff view, and is gone from here; what is
-                  // left is their own quotation and the buyer's decision on it.
-                  const steps = [
-                    { label: 'Request published', value: 'Published', note: formatDate(activeRfq.createdDate), done: true },
-                    {
-                      label: 'Your quotation',
-                      value: ownActiveBid ? 'Submitted' : 'Not submitted',
-                      // An RFQ SAP raised directly carries no deadline
-                      // (schema.prisma's RFQ.deadlineDate comment) — said
-                      // plainly, not as a bare "—" that reads like a gap.
-                      note: ownActiveBid
-                        ? `Submitted ${formatDate(ownActiveBid.submittedAt)}`
-                        : `Deadline: ${activeRfq.deadlineDate ? formatDate(activeRfq.deadlineDate) : 'No deadline set by buyer'}`,
-                      done: !!ownActiveBid,
-                      active: !ownActiveBid && !isAwarded,
-                    },
-                    {
-                      label: 'Buyer evaluation',
-                      value: isAwarded ? 'Closed' : 'In progress',
-                      note: isAwarded
-                        ? 'Your buyer has decided this request'
-                        : 'Your buyer is reviewing the quotations',
-                      done: isAwarded,
-                      active: !isAwarded && !!ownActiveBid,
-                    },
-                    {
-                      label: 'Outcome',
-                      value: awardedToMe
-                        ? 'Awarded to you'
-                        : isAwarded
-                          ? 'Your quotation was not accepted'
-                          : 'Pending',
-                      // A linked purchase order is the only thing that makes
-                      // "Order raised" true; an award on its own does not.
-                      note: awardedToMe
-                        ? (hasLinkedPo ? `Order raised: ${poNumberById(activeRfq.convertedPoId, state.pos)}` : 'Order pending')
-                        : isAwarded
-                          ? (ownActiveBid ? 'This request is now closed' : 'You did not quote on this request')
-                          : 'Awaiting your buyer’s decision',
-                      done: isAwarded,
-                    },
-                  ];
-                  return (
-                    <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-                      {steps.map((step) => (
-                        <li
-                          key={step.label}
-                          aria-current={step.active ? 'step' : undefined}
-                          className={`border-t-2 pt-2.5 ${step.done ? 'border-fg' : step.active ? 'border-accent-solid' : 'border-border'}`}
-                        >
-                          <span className="flex items-center gap-1.5 text-xs text-fg-muted">
-                            {step.done && <CheckCircle2 className="size-3.5 text-success" strokeWidth={1.5} aria-hidden="true" />}
-                            {step.label}
+                {/* The API withholds the invitee list from suppliers (a sealed
+                    tender does not name the competition); it is only present
+                    for staff. */}
+                {activeRfq.invitedVendors && (
+                  <section className="space-y-3">
+                    <h3 className="text-sm font-semibold text-fg">Invited vendors</h3>
+                    <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+                      {activeRfq.invitedVendors.map((v) => (
+                        <li key={v.id} className="flex items-center gap-3 rounded-md border border-border px-3 py-2.5">
+                          <Avatar name={v.name || '?'} />
+                          <span className="min-w-0 flex-1">
+                            <span className="block truncate text-sm text-fg" title={v.name}>{v.name}</span>
+                            <span className="mono block truncate text-xs text-fg-subtle">{v.id}</span>
                           </span>
-                          <span className={`mt-1 block text-sm ${step.done || step.active ? 'font-medium text-fg' : 'text-fg-subtle'}`}>{step.value}</span>
-                          <span className="mt-0.5 block text-xs text-fg-subtle">{step.note}</span>
+                          <span className="mono text-sm text-fg-muted" title={`Vendor rating: ${v.rating}`}>{v.rating}</span>
                         </li>
                       ))}
-                    </ol>
-                  );
-                })()}
-              </FormSection>
-
-              <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-border pt-4 text-sm text-fg-muted">
-                <p>
-                  Delivery location: <span className="text-fg">{activeRfq.deliveryLocation || '—'}</span>
-                  <span
-                    className="ml-1 cursor-help text-fg-subtle"
-                    title="Sourcing (RFQs, bids, awards) is managed in VendorConnect. SAP has no inbound API for issuing an RFQ or capturing a bid, so this stays portal-internal — optionally reconciled against SAP once the resulting PO is matched (see the ledger tab)."
-                  >
-                    &middot; managed in VendorConnect
-                  </span>
-                </p>
-                {/* Only a winner is told there is an order, and only a winner
-                    is offered it. This used to render on `status === 'Awarded'`
-                    alone — so a supplier who lost saw "Awarded to <rival>" and
-                    an Export order button that could only 404 (issue #287).
-                    The export itself needs a PO to export, which an award does
-                    not by itself produce. */}
-                {awardedToMe && (
-                  <div className="flex items-center gap-3">
-                    <StatusBadge label="Awarded to you" tone="done" />
-                    {hasLinkedPo && (
-                      <DropdownMenu
-                        label="Download the order for SAP import"
-                        trigger={<Button variant="secondary" size="sm"><Download className="mr-1.5 size-3.5" strokeWidth={1.5} /> Export order</Button>}
-                        items={['csv', 'xlsx', 'json', 'idoc'].map((format) => ({
-                          label: exportingFormat === format ? `Preparing ${format.toUpperCase()}…` : `Download ${format.toUpperCase()}`,
-                          icon: Download,
-                          disabled: exportingFormat !== null,
-                          onClick: () => handleExportPo(activeRfq.id, format),
-                        }))}
-                      />
-                    )}
-                  </div>
+                    </ul>
+                  </section>
                 )}
-              </footer>
-            </article>
+
+                {editing ? (
+                  <form
+                    noValidate
+                    aria-label={ownBid ? 'Revise quotation' : 'Quotation'}
+                    onSubmit={(e) => { e.preventDefault(); startSubmit(); }}
+                    className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]"
+                  >
+                    <div className="min-w-0 space-y-5">
+                      {ownBid && (
+                        <p className="flex items-center gap-2 rounded-md bg-accent-tint px-3 py-2 text-sm text-accent-text">
+                          <PenLine className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                          Revising your quotation. Your buyer keeps the one already sent until you send this one.
+                        </p>
+                      )}
+                      {itemsTable('edit')}
+                      {errors.unitPrices && (
+                        <p className="text-sm text-danger">Enter a unit price above 0 for every line.</p>
+                      )}
+
+                      <div className="grid gap-4 sm:grid-cols-3">
+                        <FieldCard label="Quote reference" hint="Your own reference, optional">
+                          <input
+                            type="text"
+                            maxLength={40}
+                            placeholder="e.g. QT-2026-014"
+                            value={form.quoteRef}
+                            onChange={(e) => updateForm({ quoteRef: e.target.value })}
+                            className="mono w-full"
+                          />
+                        </FieldCard>
+                        <FieldCard label="Valid until" required error={errors.validityDate}>
+                          <input
+                            type="date"
+                            min={todayKey(now)}
+                            value={form.validityDate}
+                            onChange={(e) => { updateForm({ validityDate: e.target.value }); clearError('validityDate'); }}
+                            className="w-full"
+                          />
+                        </FieldCard>
+                        <FieldCard label="Lead time (days)" required error={errors.deliveryLeadTime}>
+                          <input
+                            type="number"
+                            min="1"
+                            step="1"
+                            inputMode="numeric"
+                            value={form.deliveryLeadTime}
+                            onChange={(e) => { updateForm({ deliveryLeadTime: e.target.value }); clearError('deliveryLeadTime'); }}
+                            className="mono w-full"
+                          />
+                        </FieldCard>
+                      </div>
+
+                      <details
+                        className="group rounded-lg border border-border px-4 py-3"
+                        open={errors.freight || errors.discount ? true : undefined}
+                      >
+                        <summary className="cursor-pointer text-sm font-medium text-fg">
+                          More terms <span className="ml-1 font-normal text-fg-subtle">Incoterms, freight, GST, discount</span>
+                        </summary>
+                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
+                          <FieldCard label="Incoterms">
+                            <select value={form.incoterms} onChange={(e) => updateForm({ incoterms: e.target.value })} className="w-full">
+                              {INCOTERMS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                          </FieldCard>
+                          <FieldCard label="Freight / packing (₹)" error={errors.freight}>
+                            <input
+                              type="number"
+                              min="0"
+                              step="0.01"
+                              value={form.freight}
+                              onChange={(e) => { updateForm({ freight: e.target.value }); clearError('freight'); }}
+                              className="mono w-full"
+                            />
+                          </FieldCard>
+                          <FieldCard label="GST rate">
+                            <select value={form.gstRate} onChange={(e) => updateForm({ gstRate: e.target.value })} className="w-full">
+                              {GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                            </select>
+                          </FieldCard>
+                          <FieldCard label="Discount (%)" error={errors.discount}>
+                            <input
+                              type="number"
+                              min="0"
+                              max="100"
+                              step="0.01"
+                              value={form.discount}
+                              onChange={(e) => { updateForm({ discount: e.target.value }); clearError('discount'); }}
+                              className="mono w-full"
+                            />
+                          </FieldCard>
+                        </div>
+                      </details>
+                    </div>
+
+                    <aside className="rounded-lg border border-border p-4 xl:sticky xl:top-6">
+                      <QuoteSummary rfq={activeRfq} totals={totals} />
+                      <Button type="submit" className="mt-4 w-full gap-1.5">
+                        <Send className="size-4" strokeWidth={1.5} aria-hidden="true" />
+                        {ownBid ? 'Send revised quotation' : 'Submit quotation'}
+                      </Button>
+                      {ownBid ? (
+                        <Button type="button" variant="secondary" className="mt-2 w-full" onClick={cancelRevision}>Cancel</Button>
+                      ) : (
+                        <Button type="button" variant="secondary" className="mt-2 w-full" onClick={saveDraft}>Save draft</Button>
+                      )}
+                      {sideNote}
+                    </aside>
+                  </form>
+                ) : ownBid ? (
+                  <>
+                    <p className="flex items-start gap-2 rounded-md bg-success-tint px-3 py-2.5 text-sm text-success">
+                      <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                      <span>
+                        {ownBid.quoteRef
+                          ? <>Quotation <b className="mono font-semibold">{ownBid.quoteRef}</b> sent on {formatDate(ownBid.submittedAt)}.</>
+                          : <>Your quotation was sent on {formatDate(ownBid.submittedAt)}.</>}
+                        {' '}Valid until {formatDateOnly(ownBid.validityDate)}
+                        {ownBid.deliveryLeadTimeDays != null ? ` · lead time ${ownBid.deliveryLeadTimeDays} day${ownBid.deliveryLeadTimeDays === 1 ? '' : 's'}` : ''}
+                        {ownBid.incoterms ? ` · ${incotermsLabel(ownBid.incoterms)}` : ''}.
+                      </span>
+                    </p>
+                    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
+                      <div className="min-w-0">{itemsTable('view')}</div>
+                      <aside className="rounded-lg border border-border p-4">
+                        <QuoteSummary rfq={activeRfq} totals={totals} />
+                        {biddable && (
+                          <Button type="button" className="mt-4 w-full gap-1.5" onClick={startRevision}>
+                            <PenLine className="size-4" strokeWidth={1.5} aria-hidden="true" /> Revise quotation
+                          </Button>
+                        )}
+                        {sideNote}
+                      </aside>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="flex items-start gap-2 rounded-md bg-subtle px-3 py-2.5 text-sm text-fg-muted">
+                      <Info className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
+                      {activeRfq.status === 'Bidding Open'
+                        ? 'The deadline for quotations on this request has passed.'
+                        : 'Bidding is closed for this request.'}
+                    </p>
+                    {itemsTable('none')}
+                  </>
+                )}
+
+                {/* Only a winner is told there is an order, and only a winner
+                    is offered it (issue #287). The export needs a PO, which an
+                    award does not by itself produce. */}
+                {hasLinkedPo && (
+                  <footer className="flex justify-end border-t border-border pt-4">
+                    <DropdownMenu
+                      label="Download the order for SAP import"
+                      trigger={<Button variant="secondary" size="sm"><Download className="mr-1.5 size-3.5" strokeWidth={1.5} /> Export order</Button>}
+                      items={['csv', 'xlsx', 'json', 'idoc'].map((format) => ({
+                        label: exportingFormat === format ? `Preparing ${format.toUpperCase()}…` : `Download ${format.toUpperCase()}`,
+                        icon: Download,
+                        disabled: exportingFormat !== null,
+                        onClick: () => handleExportPo(activeRfq.id, format),
+                      }))}
+                    />
+                  </footer>
+                )}
+              </article>
+            )}
           </div>
         )}
-        </>
-      ) : activeProcTab === 'me48' ? (
-        /* TAB: EVERY PURCHASING DOCUMENT SAP HOLDS ON THIS VENDOR CODE.
-           Two reads, one list — ME43 (ZME43/ME43) reports the RFQ/quotation
-           documents, ME48 (ZCL_ME48/vendor) the whole purchasing set including
-           those same quotations. Both are vendor-scoped, neither takes an RFQ
-           id, and the overlap is deduplicated in lib/sapDocuments.js. */
-        (() => {
-          const documents = mergeSapDocuments({
-            rfqDocuments: state.sapRfqDocuments,
-            quotationDocuments: state.sapQuotationDocuments,
-          });
 
-          return (
-            <section className="space-y-4">
-              <div className="flex flex-wrap items-end justify-between gap-3">
-                <div className="max-w-3xl">
-                  <h2 className="text-lg font-semibold text-fg">Your buyer&rsquo;s records</h2>
-                  <p className="mt-1 text-sm text-fg-muted">
-                    Read straight from your buyer&rsquo;s system for supplier ID{' '}
-                    <span className="mono text-fg">{currentVendorCode || '—'}</span>.{' '}
-                    {currentVendorCode
-                      ? <>These are your buyer&rsquo;s own records, so they are listed separately from the open requests.</>
-                      : <>Your SAP vendor code is assigned after approval, so your buyer has nothing on file to read yet.</>}
-                  </p>
-                </div>
-                <div className="flex items-center gap-2">
-                  <label htmlFor="sap-document-type" className="text-sm text-fg-muted">Type</label>
-                  <select id="sap-document-type" value={documentTypeFilter} onChange={(e) => setDocumentTypeFilter(e.target.value)}>
-                    {/* DOCUMENT_TYPE.QUOTATION is SAP's own name for the
-                        RFQ/quotation range (lib/sapDocuments.js) — labelled
-                        "RFQs" here, which is this screen's own vocabulary. */}
-                    <option value={DOCUMENT_TYPE.QUOTATION}>RFQs</option>
-                    <option value={DOCUMENT_TYPE.PURCHASE_ORDER}>Purchase orders</option>
-                    <option value="all">All documents</option>
-                  </select>
-                </div>
-              </div>
-
-              {documents === null ? (
-                <p className="flex items-center justify-center gap-2 py-6 text-sm text-fg-muted" role="status">
-                  <Loader2 className="size-4 animate-spin" strokeWidth={1.5} aria-hidden="true" /> Loading your buyer&rsquo;s records for your company…
-                </p>
-              ) : documents.length === 0 ? (
-                <EmptyState
-                  icon={FileText}
-                  title="Nothing on file yet"
-                  description="Your buyer has no documents on file for your company yet. RFQs and purchase orders appear here once they do."
-                />
-              ) : (() => {
-                const counts = countByType(documents);
-                const org = commonPurchasingOrg(documents);
-                const shown = documentTypeFilter === 'all'
-                  ? documents
-                  : documents.filter((doc) => doc.documentType === documentTypeFilter);
-
-                const documentColumns = [
-                  { key: 'documentNumber', header: 'Document', mono: true, primary: true, render: (doc) => doc.documentNumber || '—' },
-                  {
-                    key: 'documentType',
-                    header: 'Type',
-                    // The data value stays SAP's own name (DOCUMENT_TYPE.QUOTATION)
-                    // — only the label shown here uses this screen's vocabulary.
-                    render: (doc) => (
-                      <StatusBadge
-                        label={doc.documentType === DOCUMENT_TYPE.QUOTATION ? 'RFQ' : doc.documentType}
-                        variant={doc.documentType === DOCUMENT_TYPE.QUOTATION ? 'info' : 'pending'}
-                      />
-                    ),
-                  },
-                  { key: 'date', header: 'Date', render: (doc) => formatDate(doc.date) },
-                  { key: 'currency', header: 'Currency', mono: true, render: (doc) => doc.currency || '—' },
-                  ...(!org ? [{ key: 'purchasingOrg', header: 'Buying unit', mono: true, render: (doc) => doc.purchasingOrg || '—' }] : []),
-                  {
-                    key: 'actions',
-                    header: <span className="sr-only">Actions</span>,
-                    align: 'right',
-                    render: (doc) => (doc.documentType === DOCUMENT_TYPE.QUOTATION ? (
-                      <Button type="button" variant="secondary" size="sm" onClick={() => openPriceUpdate(doc)}>
-                        <IndianRupee className="mr-1.5 size-3.5" strokeWidth={1.5} /> Update price
-                      </Button>
-                    ) : null),
-                  },
-                ];
-
-                return (
-                  <>
-                    <p className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-fg-muted">
-                      <span><span className="mono text-fg">{counts.quotations}</span> RFQ(s)</span>
-                      <span><span className="mono text-fg">{counts.purchaseOrders}</span> purchase order(s)</span>
-                      {/* Shown once as context rather than repeated down a
-                          column: it is the same value on every row. */}
-                      {org && <span>Buying unit <span className="mono text-fg">{org}</span></span>}
-                    </p>
-
-                    {shown.length === 0 ? (
-                      <EmptyState
-                        icon={FileText}
-                        title="No documents of this type"
-                        description="Your buyer has documents for your company, but none of the selected type."
-                      />
-                    ) : (
-                      <DataTable
-                        caption="Purchasing documents on file"
-                        columns={documentColumns}
-                        rows={shown}
-                        getRowId={(doc, index) => `${doc.documentNumber || 'unnumbered'}-${index}`}
-                        rowLabel={(doc) => `document ${doc.documentNumber || ''}`}
-                        maxHeight="520px"
-                      />
-                    )}
-
-                    <p className="text-xs text-fg-subtle">
-                      Showing {shown.length} of {documents.length} document(s), newest first.
-                    </p>
-                  </>
-                );
-              })()}
-            </section>
-          );
-        })()
-      ) : (
-        /* TAB: SUBMIT QUOTATION FORM */
-        tabLoading ? (
-          <div className="card space-y-4 p-6" aria-busy="true">
-            <div className="h-4.5 w-48 skeleton" />
-            <div className="h-3 w-80 skeleton" />
-            {[1, 2, 3].map(i => <div key={i} className="h-9 w-full skeleton" />)}
-          </div>
-        ) : (
-          <form onSubmit={handleQuotationSubmit} className="relative space-y-8">
-            {isLoading && (
-              <div className="absolute inset-0 z-30 flex min-h-[400px] flex-col items-center justify-center bg-canvas/85" role="status">
-                <Loader2 className="mb-3 size-6 animate-spin text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
-                <p className="text-sm font-medium text-fg">Submitting your quote…</p>
-                <p className="mt-1 text-sm text-fg-muted">Sending your prices and delivery terms to your buyer.</p>
-              </div>
-            )}
-
-            <div>
-              <h2 className="text-lg font-semibold text-fg">Submit quotation</h2>
-              <p className="mt-1 text-sm text-fg-muted">Send your prices, discounts and delivery timelines to your buyer.</p>
-            </div>
-
-            {/* RFQ selection and its lines */}
-            {(() => {
-              const selectedRfq = state.rfqs.find(r => r.id === quoteForm.rfqId);
-              const priceColumns = [
-                { key: 'line', header: 'Line', mono: true, primary: true },
-                { key: 'materialCode', header: 'Item code', render: (item) => <span className="mono">{item.materialCode}</span> },
-                { key: 'description', header: 'Description', wrap: true },
-                { key: 'quantity', header: 'Quantity', align: 'right', mono: true, render: (item) => `${item.quantity.toLocaleString()} ${item.uom}` },
-                { key: 'targetPrice', header: 'Target price (₹)', align: 'right', mono: true, render: (item) => (item.targetPrice ? item.targetPrice.toFixed(2) : '—') },
-                {
-                  key: 'unitPrice',
-                  header: 'Your unit price (₹) *',
-                  align: 'right',
-                  render: (item) => (
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      required
-                      aria-label={`Unit price (₹) for line ${item.line}`}
-                      aria-invalid={quoteErrors.unitPrices?.[item.line] ? true : undefined}
-                      placeholder="0.00"
-                      value={quoteForm.unitPrices[item.line] ?? ''}
-                      onChange={e => {
-                        setQuoteForm({
-                          ...quoteForm,
-                          unitPrices: { ...quoteForm.unitPrices, [item.line]: e.target.value },
-                        });
-                        if (quoteErrors.unitPrices?.[item.line]) {
-                          setQuoteErrors(prev => {
-                            const rest = { ...prev.unitPrices };
-                            delete rest[item.line];
-                            return { ...prev, unitPrices: Object.keys(rest).length ? rest : undefined };
-                          });
-                        }
-                      }}
-                      className="mono w-[12ch]! min-h-8! py-1! text-right"
-                    />
-                  ),
-                },
-              ];
-              return (
-                <section className="space-y-4">
-                  <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
-                    <div>
-                      <h3 id="quote-rfq-label" className="text-base font-semibold text-fg">Choose a request</h3>
-                      <p className="text-sm text-fg-muted">Pick one of the open requests you have been invited to quote for.</p>
-                    </div>
-                    {/* Named by the heading beside it rather than by a <label>
-                        — pointed at rather than duplicated, so the two cannot
-                        drift. */}
-                    <select
-                      id="quote-rfq"
-                      aria-labelledby="quote-rfq-label"
-                      aria-required="true"
-                      aria-invalid={quoteErrors.rfqId ? true : undefined}
-                      value={quoteForm.rfqId}
-                      onChange={e => {
-                        const selectedId = e.target.value;
-                        const rfq = state.rfqs.find(r => r.id === selectedId);
-                        // A quotation already submitted for this RFQ shows its
-                        // own numbers back rather than a blank form — the gap
-                        // that left an earlier submission with nowhere to
-                        // confirm it had gone in at all.
-                        const ownBid = ownBidFor(rfq);
-                        const unitPrices = {};
-                        (rfq?.items || []).forEach((item) => {
-                          unitPrices[item.line] = ownBid ? String(ownBid.unitPrices?.[item.line] ?? '') : '';
-                        });
-                        setQuoteForm({
-                          ...quoteForm,
-                          rfqId: selectedId,
-                          unitPrices,
-                          gstRate: ownBid?.gstRate || quoteForm.gstRate,
-                          deliveryLeadTime: ownBid ? String(ownBid.deliveryLeadTimeDays ?? '') : quoteForm.deliveryLeadTime,
-                          freight: ownBid ? String(ownBid.freight ?? '0') : quoteForm.freight,
-                          validityDate: ownBid?.validityDate
-                            ? new Date(ownBid.validityDate).toISOString().split('T')[0]
-                            : quoteForm.validityDate,
-                        });
-                        setQuoteErrors(prev => ({ ...prev, rfqId: false, unitPrices: undefined }));
-                      }}
-                      className="w-full max-w-md"
-                    >
-                      <option value="">Choose a request…</option>
-                      {state.rfqs.map(r => (
-                        <option key={r.id} value={r.id}>
-                          {rfqNumber(r)} - {r.description} ({r.status})
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                  {quoteErrors.rfqId && (
-                    <p className="flex items-center gap-1.5 text-sm text-danger">
-                      <AlertCircle className="size-4" strokeWidth={1.5} aria-hidden="true" /> Choose the request you are quoting for.
-                    </p>
-                  )}
-
-                  {selectedRfq && (
-                    // Every line, priced together — submitBid refuses a bid
-                    // that leaves any line unpriced, so a single "pick one
-                    // line" selector could never actually quote a multi-line RFQ.
-                    <div className="space-y-2">
-                      <p className="flex items-center gap-2 text-sm text-fg-muted">
-                        Lines to price <StatusBadge label={selectedRfq.status} variant={rfqStatusVariant(selectedRfq.status)} />
-                      </p>
-                      <DataTable
-                        caption="Lines to price"
-                        columns={priceColumns}
-                        rows={selectedRfq.items}
-                        getRowId={(item) => item.line}
-                        rowLabel={(item) => `line ${item.line}`}
-                      />
-                    </div>
-                  )}
-                </section>
-              );
-            })()}
-
-            <FormSection title="Quotation header">
-              <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 lg:grid-cols-3">
-                <FieldCard label="Your quote reference" error={quoteErrors.quoteRef}>
-                  <input
-                    type="text"
-                    maxLength={12}
-                    placeholder="QT-2026-001"
-                    value={quoteForm.quoteRef}
-                    onChange={e => setQuoteForm({ ...quoteForm, quoteRef: e.target.value })}
-                    className="mono w-[16ch] max-w-full uppercase"
-                  />
-                </FieldCard>
-
-                <FieldCard label="Quotation date" required error={quoteErrors.quoteDate}>
-                  <input
-                    type="date"
-                    required
-                    value={quoteForm.quoteDate}
-                    onChange={e => {
-                      setQuoteForm({ ...quoteForm, quoteDate: e.target.value });
-                      if (quoteErrors.quoteDate) setQuoteErrors(prev => ({ ...prev, quoteDate: false }));
-                    }}
-                    className="w-48 max-w-full"
-                  />
-                </FieldCard>
-
-                <FieldCard label="Validity date" required error={quoteErrors.validityDate}>
-                  <input
-                    type="date"
-                    required
-                    value={quoteForm.validityDate}
-                    onChange={e => {
-                      setQuoteForm({ ...quoteForm, validityDate: e.target.value });
-                      if (quoteErrors.validityDate) setQuoteErrors(prev => ({ ...prev, validityDate: false }));
-                    }}
-                    className="w-48 max-w-full"
-                  />
-                </FieldCard>
-              </div>
-            </FormSection>
-
-            {/* Per-line unit price is entered in the line table above; these
-                apply to the whole quotation. */}
-            <FormSection title="GST and discount">
-              <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 lg:grid-cols-3">
-                <FieldCard label="GST rate (%)" required error={quoteErrors.gstRate}>
-                  <select
-                    value={quoteForm.gstRate}
-                    onChange={e => {
-                      setQuoteForm({ ...quoteForm, gstRate: e.target.value });
-                      if (quoteErrors.gstRate) setQuoteErrors(prev => ({ ...prev, gstRate: false }));
-                    }}
-                    className="w-56 max-w-full"
-                  >
-                    <option value="18%">18% - G1</option>
-                    <option value="12%">12% - G2</option>
-                    <option value="5%">5% - G3</option>
-                    <option value="28%">28% - G4</option>
-                    <option value="Exempt">Exempt - G0</option>
-                  </select>
-                </FieldCard>
-
-                <FieldCard label="Discount (%)">
-                  <input
-                    type="number"
-                    min="0"
-                    max="100"
-                    step="0.01"
-                    placeholder="0"
-                    value={quoteForm.discount}
-                    onChange={e => setQuoteForm({ ...quoteForm, discount: e.target.value })}
-                    className="mono w-[10ch] max-w-full"
-                  />
-                </FieldCard>
-              </div>
-            </FormSection>
-
-            <FormSection title="Delivery terms">
-              <div className="grid grid-cols-1 gap-x-6 gap-y-4 md:grid-cols-2 lg:grid-cols-3">
-                <FieldCard label="Delivery lead time (days)" required error={quoteErrors.deliveryLeadTime}>
-                  <input
-                    type="number"
-                    min="1"
-                    required
-                    placeholder="7"
-                    value={quoteForm.deliveryLeadTime}
-                    onChange={e => {
-                      setQuoteForm({ ...quoteForm, deliveryLeadTime: e.target.value });
-                      if (quoteErrors.deliveryLeadTime) setQuoteErrors(prev => ({ ...prev, deliveryLeadTime: false }));
-                    }}
-                    className="mono w-[10ch] max-w-full"
-                  />
-                </FieldCard>
-
-                <FieldCard label="Freight / packing (₹)">
-                  <input
-                    type="number"
-                    min="0"
-                    step="0.01"
-                    placeholder="0"
-                    value={quoteForm.freight}
-                    onChange={e => setQuoteForm({ ...quoteForm, freight: e.target.value })}
-                    className="mono w-[14ch] max-w-full"
-                  />
-                </FieldCard>
-
-                <FieldCard label="Incoterms">
-                  <select
-                    value={quoteForm.incoterms}
-                    onChange={e => setQuoteForm({ ...quoteForm, incoterms: e.target.value })}
-                    className="w-56 max-w-full"
-                  >
-                    <option value="EXW">EXW - Ex Works</option>
-                    <option value="FOB">FOB - Free on Board</option>
-                    <option value="CIF">CIF - Cost, Insurance &amp; Freight</option>
-                    <option value="FOR">FOR - Free on Rail</option>
-                    <option value="DDP">DDP - Delivered Duty Paid</option>
-                  </select>
-                </FieldCard>
-              </div>
-            </FormSection>
-
-            {/* Sticky action bar: the one primary action on this tab. */}
-            <div className="sticky bottom-0 z-20 -mx-4 flex items-center justify-end gap-3 border-t border-border bg-canvas px-4 py-3 md:-mx-6 md:px-6">
-              <p className="mr-auto hidden text-sm text-fg-muted sm:block">Your buyer sees the quotation as soon as you submit it.</p>
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  try {
-                    localStorage.setItem(QUOTE_DRAFT_KEY, JSON.stringify({ quoteForm }));
-                    addToast('success', 'Quotation draft saved. It will be restored next time you open this form.');
-                  } catch (e) {
-                    addToast('error', 'Failed to save quotation draft.');
-                  }
-                }}
-              >
-                Save draft
+        <Modal
+          open={confirmOpen && !!activeRfq}
+          onClose={() => { if (!submitting) setConfirmOpen(false); }}
+          title={ownBid ? 'Send this revised quotation?' : 'Send this quotation?'}
+          footer={(
+            <>
+              <Button type="button" variant="ghost" onClick={() => setConfirmOpen(false)} disabled={submitting}>Keep editing</Button>
+              <Button type="button" onClick={confirmSubmit} disabled={submitting} className="gap-1.5">
+                {submitting
+                  ? <Loader2 className="size-3.5 animate-spin" aria-hidden="true" />
+                  : <Send className="size-3.5" strokeWidth={1.5} aria-hidden="true" />}
+                {submitting ? 'Sending…' : 'Send to buyer'}
               </Button>
-              <Button type="submit">Submit quotation</Button>
-            </div>
-          </form>
-        )
-      )}
-
-      {/* UPDATE PRICE (ME47) MODAL — pushes a net price to a SAP-native
-          quotation document, sourced from a portal RFQ's own line items. */}
-      <Modal
-        open={!!priceUpdateDoc}
-        onClose={closePriceUpdate}
-        title={`Update price — ${priceUpdateDoc?.documentNumber || ''}`}
-        footer={
-          <>
-            <Button type="button" variant="ghost" onClick={closePriceUpdate} disabled={priceUpdateLoading}>
-              Cancel
-            </Button>
-            <Button
-              type="button"
-              onClick={submitPriceUpdate}
-              disabled={priceUpdateLoading || !priceUpdateRfq}
-              className="gap-1.5"
-            >
-              {priceUpdateLoading && <Loader2 className="size-3.5 animate-spin" />}
-              Send to SAP
-            </Button>
-          </>
-        }
-      >
-        <div className="space-y-4">
-          {(() => {
-            const candidates = priceUpdateCandidates(priceUpdateDoc);
-            if (!candidates.length) {
-              return (
-                <p className="flex items-start gap-2 text-sm text-danger">
-                  <AlertCircle className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                  <span>
-                    No RFQ in this workspace is matched to SAP document {priceUpdateDoc?.documentNumber} — there is
-                    nothing to price yet. This document may not have been discovered as a portal RFQ (or was
-                    discovered on an earlier sweep before an SAP correlation existed).
-                  </span>
-                </p>
-              );
-            }
-            return (
-              <>
-                <p className="text-sm text-fg-muted">
-                  Line items below are RFQ {candidates[0].id}&rsquo;s own — the one SAP has matched to this document
-                  ({priceUpdateDoc?.documentNumber}). Enter the net price per line to send to your buyer&rsquo;s system.
-                </p>
-                {/* Restricted to the matching RFQ(s) only — see priceUpdateCandidates
-                    above for why this can no longer be any RFQ in the workspace. A
-                    document with more than one match (shouldn't happen; sapDocNumber
-                    is meant to be unique per document) still lets a human pick, rather
-                    than silently guessing one. */}
-                {candidates.length > 1 && (
-                  <div className="space-y-1.5">
-                    <label className="block text-sm font-medium text-fg" htmlFor="quote-linked-rfq">Linked RFQ</label>
-                    <select id="quote-linked-rfq"
-                      value={priceUpdateRfqId}
-                      onChange={(e) => handlePriceUpdateRfqChange(e.target.value)}
-                      className="w-full"
-                      disabled={priceUpdateLoading}
-                    >
-                      <option value="">Choose an RFQ…</option>
-                      {candidates.map((r) => (
-                        <option key={r.id} value={r.id}>
-                          {rfqNumber(r)} - {r.description}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-                )}
-              </>
-            );
-          })()}
-
-          {priceUpdateRfq && (
-            <DataTable
-              caption="Net price per line"
-              columns={[
-                { key: 'line', header: 'Line', mono: true, primary: true },
-                { key: 'materialCode', header: 'Item code', render: (item) => <span className="mono">{item.materialCode}</span> },
-                {
-                  key: 'netPrice',
-                  header: 'Net price (₹)',
-                  align: 'right',
-                  render: (item) => (
-                    <input
-                      type="number"
-                      min="0.01"
-                      step="0.01"
-                      aria-label={`Net price (₹) for line ${item.line}`}
-                      value={priceUpdatePrices[item.line] ?? ''}
-                      onChange={(e) =>
-                        setPriceUpdatePrices((prev) => ({ ...prev, [item.line]: e.target.value }))
-                      }
-                      disabled={priceUpdateLoading}
-                      className="mono w-[12ch]! min-h-8! py-1! text-right"
-                    />
-                  ),
-                },
-              ]}
-              rows={priceUpdateRfq.items}
-              getRowId={(item) => item.line}
-              rowLabel={(item) => `line ${item.line}`}
-            />
+            </>
           )}
-        </div>
-      </Modal>
-
+        >
+          {activeRfq && form && (
+            <div className="space-y-4">
+              <p className="text-sm text-fg-muted">
+                RFQ <span className="mono">{rfqNumber(activeRfq)}</span> · valid until {formatDateOnly(form.validityDate)}
+                {ownBid ? '. This replaces the quotation you sent before.' : '.'}
+              </p>
+              <div className="rounded-lg border border-border p-4">
+                <QuoteSummary rfq={activeRfq} totals={quoteTotals(activeRfq.items, form.unitPrices, form)} />
+              </div>
+            </div>
+          )}
+        </Modal>
       </div>
     </ErrorBoundary>
   );

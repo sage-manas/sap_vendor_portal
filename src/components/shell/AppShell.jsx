@@ -40,18 +40,18 @@ const sr = (item) => item.count > 0 && <span className="sr-only">, {item.countLa
 
 function CountBadge({ item, className = '' }) {
   if (!(item.count > 0)) return null;
-  return <span aria-hidden="true" className={`mono rounded-pill px-1.5 text-xs leading-5 ${className}`}>{item.count}</span>;
+  return <span aria-hidden="true" className={`mono min-w-5 rounded-pill px-1.5 text-center text-[12px] font-semibold leading-5 ${className}`}>{item.count}</span>;
 }
 
 /* An item in the top-bar pill. */
 function PillItem({ item, display = 'inline-flex' }) {
-  const cls = `${display} h-9 shrink-0 items-center gap-1.5 rounded-pill px-3.5 2xl:px-4 text-sm whitespace-nowrap transition-colors cursor-pointer ${
-    item.active ? 'bg-subtle font-medium text-fg dark:bg-border-strong' : 'text-fg-muted hover:text-fg'
+  const cls = `${display} h-8 shrink-0 items-center gap-1.5 rounded-pill px-3 2xl:px-3.5 text-[13px] font-medium whitespace-nowrap transition-colors cursor-pointer ${
+    item.active ? 'bg-accent-solid text-accent-fg shadow-card' : 'text-fg hover:bg-subtle'
   }`;
   const content = (
     <>
       {item.label}
-      <CountBadge item={item} className={item.active ? 'bg-surface text-fg' : 'bg-subtle text-fg-muted'} />
+      <CountBadge item={item} className={item.active ? 'bg-accent-fg/20 text-accent-fg' : 'bg-accent-tint text-accent-text'} />
       {sr(item)}
     </>
   );
@@ -69,9 +69,9 @@ function MoreMenu({ items }) {
   return (
     <Menu.Root>
       <Menu.Trigger
-        className={`inline-flex h-9 shrink-0 items-center gap-1 rounded-pill px-3.5 2xl:px-4 text-sm cursor-pointer data-[popup-open]:bg-subtle ${
-          active ? 'bg-subtle font-medium text-fg dark:bg-border-strong' : 'text-fg-muted hover:text-fg'
-        } ${activeXl ? 'min-[1800px]:bg-transparent min-[1800px]:font-normal min-[1800px]:text-fg-muted dark:min-[1800px]:bg-transparent' : ''} ${allXl ? 'min-[1800px]:hidden' : ''}`}
+        className={`inline-flex h-8 shrink-0 items-center gap-1 rounded-pill px-3 2xl:px-3.5 text-[13px] font-medium cursor-pointer ${
+          active ? 'bg-accent-solid text-accent-fg shadow-card' : 'text-fg hover:bg-subtle data-[popup-open]:bg-subtle'
+        } ${activeXl ? 'min-[1800px]:bg-transparent min-[1800px]:text-fg min-[1800px]:shadow-none' : ''} ${allXl ? 'min-[1800px]:hidden' : ''}`}
       >
         {active ? <span className={activeXl ? 'min-[1800px]:hidden' : ''}>{active.item.label}</span> : null}
         <span className={active ? (activeXl ? 'hidden min-[1800px]:inline' : 'hidden') : ''}>More</span>
@@ -79,7 +79,7 @@ function MoreMenu({ items }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="center" sideOffset={8} className="z-50">
-          <Menu.Popup className="min-w-52 rounded-xl border border-border bg-surface p-1.5 text-sm shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Menu.Popup className="min-w-52 rounded-xl border border-border bg-surface p-1.5 text-[13px] shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
             {items.map(({ item, inlineXl, separatorBefore }) => {
               const Icon = item.icon;
               return (
@@ -89,11 +89,11 @@ function MoreMenu({ items }) {
                     onClick={() => item.onClick?.()}
                     render={item.href ? <Link href={item.href} /> : undefined}
                     aria-current={item.active ? 'page' : undefined}
-                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-pill px-3 outline-none select-none data-[highlighted]:bg-subtle ${item.active ? 'font-medium text-fg' : 'text-fg-muted'}`}
+                    className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-pill px-3 outline-none select-none data-[highlighted]:bg-subtle ${item.active ? 'bg-accent-tint font-medium text-accent-text' : 'text-fg-muted'}`}
                   >
                     {Icon && <Icon className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />}
                     <span className="flex-1">{item.label}</span>
-                    <CountBadge item={item} className="bg-subtle text-fg-muted" />
+                    <CountBadge item={item} className="bg-accent-tint text-accent-text" />
                     {sr(item)}
                   </Menu.Item>
                 </div>
@@ -110,15 +110,15 @@ function Identity({ surface, identity }) {
   const s = SURFACE[surface];
   return (
     <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-1 pl-1 pr-3 ${s.header}`}>
-      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-accent-solid text-sm font-semibold text-accent-fg">
+      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-accent-solid text-[13px] font-semibold text-accent-fg">
         {identity.logo
           // eslint-disable-next-line @next/next/no-img-element -- a tenant's own logo URL, chosen at runtime
           ? <img src={identity.logo} alt="" className="size-full bg-surface object-contain" />
           : identity.mark}
       </span>
       <div className="hidden min-w-0 leading-tight sm:block">
-        <p className="truncate text-sm font-semibold" title={identity.title}>{identity.title}</p>
-        <p className="identity-caption truncate text-xs text-fg-subtle">{identity.caption || s.label}</p>
+        <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
+        <p className="identity-caption truncate text-[12px] text-fg-muted">{identity.caption || s.label}</p>
       </div>
     </div>
   );
@@ -126,8 +126,8 @@ function Identity({ surface, identity }) {
 
 function NavItem({ item, collapsed, onNavigate }) {
   const Icon = item.icon;
-  const className = `group relative flex h-10 w-full items-center gap-2.5 rounded-pill px-3.5 text-sm transition-colors cursor-pointer ${
-    item.active ? 'bg-subtle font-medium text-fg' : 'text-fg-muted hover:bg-hover hover:text-fg'
+  const className = `group relative flex h-10 w-full items-center gap-2.5 rounded-pill px-3.5 text-[13px] transition-colors cursor-pointer ${
+    item.active ? 'bg-accent-solid font-medium text-accent-fg' : 'text-fg-muted hover:bg-hover hover:text-fg'
   } ${collapsed ? 'justify-center px-0' : ''}`;
   const content = (
     <>
@@ -136,7 +136,7 @@ function NavItem({ item, collapsed, onNavigate }) {
       {item.count > 0 && (collapsed ? (
         <span className="absolute right-1.5 top-1 size-1.5 rounded-full bg-fg" aria-hidden="true" />
       ) : (
-        <span aria-hidden="true" className="mono rounded-full bg-subtle px-1.5 text-xs leading-5 text-fg-muted group-hover:bg-surface">
+        <span aria-hidden="true" className={`mono rounded-full px-1.5 text-[12px] font-semibold leading-5 ${item.active ? 'bg-accent-fg/20 text-accent-fg' : 'bg-accent-tint text-accent-text'}`}>
           {item.count}
         </span>
       ))}
@@ -161,7 +161,7 @@ function SidebarBody({ surface, identity, nav, footerNav, note, collapsed, onNav
   return (
     <>
       <div className={`flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 ${s.header}`}>
-        <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-md bg-accent-solid text-sm font-semibold text-accent-fg">
+        <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-md bg-accent-solid text-[13px] font-semibold text-accent-fg">
           {identity.logo
             // eslint-disable-next-line @next/next/no-img-element -- a tenant's own logo URL, chosen at runtime
             ? <img src={identity.logo} alt="" className="size-full bg-surface object-contain" />
@@ -169,15 +169,15 @@ function SidebarBody({ surface, identity, nav, footerNav, note, collapsed, onNav
         </span>
         {!collapsed && (
           <div className="min-w-0 leading-tight">
-            <p className="truncate text-sm font-semibold" title={identity.title}>{identity.title}</p>
-            <p className="identity-caption truncate text-xs text-fg-subtle">{identity.caption || s.label}</p>
+            <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
+            <p className="identity-caption truncate text-[12px] text-fg-subtle">{identity.caption || s.label}</p>
           </div>
         )}
         {headerAction && <div className="ml-auto shrink-0">{headerAction}</div>}
       </div>
       <nav aria-label={`${s.label} navigation`} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto p-2">
         {nav.map((item) => <NavItem key={item.key} item={item} collapsed={collapsed} onNavigate={onNavigate} />)}
-        {note && !collapsed && <div className="mx-1 mt-3 rounded-md bg-subtle p-2.5 text-xs text-fg-muted">{note}</div>}
+        {note && !collapsed && <div className="mx-1 mt-3 rounded-md bg-subtle p-2.5 text-[12px] text-fg-muted">{note}</div>}
         {footerNav?.length > 0 && (
           <div className="mt-auto flex flex-col gap-0.5 border-t border-border pt-2">
             {footerNav.map((item) => <NavItem key={item.key} item={item} collapsed={collapsed} onNavigate={onNavigate} />)}
@@ -271,11 +271,11 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
         </div>
       )}
 
-      <header className="flex h-16 min-w-0 shrink-0 items-center gap-2 px-4 md:gap-3 md:px-6">
+      <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 px-4 md:gap-3 md:px-6">
         <Button ref={menuButtonRef} variant="ghost" size="icon" className="lg:hidden" onClick={() => setSheetOpen(true)} aria-label="Open navigation">
           <MenuIcon strokeWidth={1.5} />
         </Button>
-        <div className="flex min-w-0 shrink items-center lg:max-w-56 2xl:max-w-64">
+        <div className="flex min-w-0 shrink items-center lg:max-w-56 2xl:max-w-80">
           <Identity surface={surface} identity={identity} />
         </div>
         <nav aria-label={`${s.label} navigation`} className="hidden min-w-0 flex-1 justify-center lg:flex">
@@ -292,12 +292,12 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
         </div>
       </header>
       {note && (
-        <div className="mx-4 mb-2 rounded-pill bg-subtle px-4 py-2 text-sm text-fg-muted md:mx-6">{note}</div>
+        <div className="mx-4 mb-2 rounded-pill bg-subtle px-4 py-2 text-[13px] text-fg-muted md:mx-6">{note}</div>
       )}
       {/* relative: the scroller is the containing block for absolutely
           positioned content (sr-only table captions), which otherwise anchors
           to the page and stretches the document past the shell. */}
-      <main id={mainId} className="relative min-h-0 flex-1 overflow-y-auto">
+      <main id={mainId} className="shell-panel relative mx-2 mb-2 min-h-0 flex-1 overflow-y-auto md:mx-4 md:mb-4">
         {children}
       </main>
     </div>

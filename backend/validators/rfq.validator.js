@@ -50,6 +50,9 @@ const bidSchema = z.strictObject({
   validityDate: z.string().refine((val) => !isNaN(Date.parse(val)), { message: "Invalid validityDate format" }),
   freight: z.coerce.number().min(0).optional(),
   remarks: z.string().optional(),
+  quoteRef: z.string().trim().max(40).optional(),
+  discountPct: z.coerce.number().min(0).max(100).optional(),
+  incoterms: z.string().trim().max(60).optional(),
   uploadedDocs: z.array(z.string()).optional()
 });
 

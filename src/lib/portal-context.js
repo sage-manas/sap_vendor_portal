@@ -230,8 +230,7 @@ export function PortalProvider({ children }) {
   const state = {
     profile: profileHook.profile,
     rfqs: rfqHook.rfqs,
-    sapRfqDocuments: rfqHook.sapRfqDocuments,
-    sapQuotationDocuments: rfqHook.sapQuotationDocuments,
+    rfqsLoaded: rfqHook.rfqsLoaded,
     pos: poHook.pos,
     // Whether the first fetch has settled, for the screens that show a
     // skeleton while it has not. `pos`/`invoices` are [] before and after, so
@@ -315,9 +314,10 @@ export function PortalProvider({ children }) {
     setActiveTab('registration');
   };
 
-  const handleBidSubmit = async (rfqId, prices, leadTime, remarks, gstRate, validityDate, freight, moq, docs) => {
-    const result = await rfqHook.submitBid(rfqId, prices, leadTime, remarks, gstRate, validityDate, freight, moq, docs);
-    setSelectedRfqId(null);
+  // `bid` is the object useRFQs.submitBid documents. The selection is left
+  // alone: the RFQ screen stays on the request just quoted, to show it back.
+  const handleBidSubmit = async (rfqId, bid) => {
+    const result = await rfqHook.submitBid(rfqId, bid);
     if (result.success) {
       // sapSync.attempted is false for an RFQ with no SAP document to push
       // to (a portal-only RFQ) — the quote submission is exactly as
@@ -333,16 +333,6 @@ export function PortalProvider({ children }) {
       }
     } else {
       addToast('error', result.error || `Failed to submit quotation for ${rfqId}.`);
-    }
-    return result;
-  };
-
-  const handleSapQuotePriceUpdate = async (rfqId, sapRfqNumber, items) => {
-    const result = await rfqHook.updateSapQuotationPrice(rfqId, sapRfqNumber, items);
-    if (result.success) {
-      addToast('success', `Net price for ${sapRfqNumber} updated in SAP.`);
-    } else {
-      addToast('error', result.error || `Failed to update the price for ${sapRfqNumber} in SAP.`);
     }
     return result;
   };
@@ -426,7 +416,6 @@ export function PortalProvider({ children }) {
         setBidRemarks,
         handleCompanySubmit,
         handleBidSubmit,
-        handleSapQuotePriceUpdate,
         handleCreateRFQ,
         handleReissueRFQ,
         handleCancelRFQ,

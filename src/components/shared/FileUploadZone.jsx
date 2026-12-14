@@ -11,7 +11,11 @@ export default function FileUploadZone({
   onFileRemoved, 
   value = null, // Current uploaded file info: { documentId, originalName, url }
   linkedTo = "Profile",
-  accept = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx"
+  accept = ".pdf,.doc,.docx,.jpg,.jpeg,.png,.xlsx",
+  // `compact`: a one-line drop row with a dashed accent border (the ASN
+  // wizard's documents card). `error` outlines it in the danger colour.
+  compact = false,
+  error: invalid = false,
 }) {
   const [isDragActive, setIsDragActive] = useState(false);
   const [uploading, setUploading] = useState(false);
@@ -164,6 +168,67 @@ export default function FileUploadZone({
     const i = Math.floor(Math.log(bytes) / Math.log(k));
     return parseFloat((bytes / Math.pow(k, i)).toFixed(dm)) + ' ' + sizes[i];
   };
+
+  if (compact) {
+    return (
+      <div className="w-full space-y-1.5">
+        <span className="label flex items-center">{label}</span>
+        {error && (
+          <p role="alert" className="flex items-start gap-1.5 text-xs text-danger">
+            <AlertCircle className="mt-px size-3.5 shrink-0" aria-hidden="true" />
+            <span className="flex-1">{error}</span>
+            <button type="button" onClick={() => setError(null)} className="cursor-pointer hover:underline">Dismiss</button>
+          </p>
+        )}
+        {value ? (
+          <div className="flex min-h-12 items-center gap-3 rounded-xl border border-border bg-accent-tint px-3.5 py-2">
+            <File className="size-5 shrink-0 text-accent-text" aria-hidden="true" />
+            <div className="min-w-0 flex-1">
+              <p className="truncate text-sm font-medium text-fg">{value.originalName}</p>
+              <p className="text-xs text-fg-muted">Uploaded{value.size ? ` · ${formatSize(value.size)}` : ''}</p>
+            </div>
+            <button
+              type="button"
+              onClick={handleRemove}
+              disabled={uploading}
+              aria-label={`Remove ${value.originalName}`}
+              className="grid size-8 shrink-0 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-surface hover:text-danger disabled:opacity-50"
+            >
+              {uploading ? <Loader2 className="size-4 animate-spin" aria-hidden="true" /> : <Trash2 className="size-4" aria-hidden="true" />}
+            </button>
+          </div>
+        ) : (
+          <div
+            role="button"
+            tabIndex={uploading ? -1 : 0}
+            onDragEnter={handleDrag}
+            onDragOver={handleDrag}
+            onDragLeave={handleDrag}
+            onDrop={handleDrop}
+            onClick={() => fileInputRef.current?.click()}
+            onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInputRef.current?.click(); } }}
+            className={`flex min-h-12 cursor-pointer items-center justify-center gap-2.5 rounded-xl border-[1.5px] border-dashed px-3 py-2 text-sm font-medium text-fg transition-colors select-none hover:bg-accent-tint focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)] ${
+              invalid ? 'border-danger' : 'border-accent-solid'} ${isDragActive ? 'bg-accent-tint' : ''} ${uploading ? 'pointer-events-none opacity-80' : ''}`}
+          >
+            <input
+              type="file"
+              id={id}
+              ref={fileInputRef}
+              onChange={handleChange}
+              accept={accept}
+              className="hidden"
+              disabled={uploading}
+            />
+            {uploading ? (
+              <><Loader2 className="size-5 animate-spin text-accent-text" aria-hidden="true" />Uploading… {progress}%</>
+            ) : (
+              <><UploadCloud className="size-5 shrink-0 text-accent-text" aria-hidden="true" />{isDragActive ? 'Drop here to attach' : 'Drag a file here or click to browse'}</>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className="space-y-1.5 w-full">

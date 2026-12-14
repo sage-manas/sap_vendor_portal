@@ -90,6 +90,9 @@ export default function PortalLayout({ children }) {
     ...modules.filter((m) => m.id !== 'registration').map(item),
   ];
   const footerNav = modules.filter((m) => m.id === 'registration').map(item);
+  // RFQs always sit in the pill, never under More: everything up to and
+  // including it is shown inline (five items at least).
+  const inlineLg = Math.max(5, nav.findIndex((n) => n.key === 'rfqs') + 1);
 
   const companyName = (mounted && profile.companyName) || 'Guest supplier';
   const vendorCode = mounted && profile.sapVendorCode;
@@ -102,7 +105,7 @@ export default function PortalLayout({ children }) {
       <CommandPalette />
       <AppShell
         surface="supplier"
-        inlineLg={5}
+        inlineLg={inlineLg}
         identity={{
           logo: branding?.logo || null,
           mark: (buyerName || 'VendorConnect').charAt(0).toUpperCase(),
@@ -117,11 +120,11 @@ export default function PortalLayout({ children }) {
             <button
               type="button"
               onClick={openPalette}
-              className="flex h-9 shrink-0 items-center gap-2 rounded-pill border border-border bg-surface px-2.5 text-sm text-fg-subtle hover:border-border-strong hover:text-fg-muted cursor-pointer 2xl:w-64 2xl:px-3.5"
+              className="topbar-btn"
+              title="Search (Ctrl K)"
             >
-              <Search className="size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-              <span className="sr-only 2xl:not-sr-only 2xl:flex-1 2xl:truncate 2xl:text-left">Search orders, invoices…</span>
-              <kbd className="hidden rounded border border-border px-1 font-mono text-xs text-fg-muted 2xl:inline">Ctrl K</kbd>
+              <Search className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              <span className="sr-only">Search orders, invoices…</span>
             </button>
           ),
           end: (
