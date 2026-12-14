@@ -2,8 +2,16 @@
 
 > **Purpose of this file.** A single, self-contained reference that gives any developer or AI agent the *complete* mental model of this project — architecture, data model, every module, every API endpoint, the SAP-simulation design, conventions, and known gotchas — **without needing the codebase open**. Read this top to bottom and you can navigate, extend, or debug the system.
 >
-> **Last synced with code:** 2026-09-27 — a large go-live remediation pass (issues #107–#120,
-> plus untracked fixes) landed since the previous sync. Highlights: RFQs SAP raises directly
+> **Last synced with code:** 2026-12-14 — a documentation audit against the code at commit
+> `fd85d27`. It corrected: the versions in §2; local-setup notes in §3 (Node 25+, npm install
+> scripts); the removed auto-approve timer (§7.1, §13); the job worker (§5.7); the frontend
+> chrome, which moved to `src/components/shell/` (§8.2, §8.5); the session-isolation fix of
+> issue #373 (§8.3, §8.6, §8.7); the tenant-filled supplier profile of issue #369 (§7.1, §8.9);
+> current test counts (§10); and references to docs that were deleted (§1, §5.6, §11, §12).
+> `DECISIONS.md` is current through ADR-0049.
+>
+> **Previous sync:** 2026-09-27 — a large go-live remediation pass (issues #107–#120,
+> plus untracked fixes) landed since the sync before it. Highlights: RFQs SAP raises directly
 > (ME41) are now **discovered** into the portal, not portal-authored only (§5.6, §6); a
 > supplier can **propose** an invoice-plan date change for a buyer to approve/reject, on top
 > of the buyer's existing direct edit (§6 `InvoicePlan`); a bank-change approval no longer
@@ -14,9 +22,9 @@
 > internal exception text; the test suites' database-isolation guard (issue #107) was
 > hardened twice more after a real incident wiped the development database (§10); and the
 > app's Google-hosted fonts were replaced with self-hosted files (§8.2) after a CI build broke
-> on the network fetch. **No ADR was written for any of this** — `DECISIONS.md`'s newest entry
-> is still ADR-0042; the RFQ-discovery and bank-change-gating changes in particular look
-> ADR-worthy and are flagged here rather than invented. Before that: 2026-09-17 (asset PO
+> on the network fetch. At that sync no ADR had been written for any of this (the newest was
+> then ADR-0042); the RFQ-discovery and bank-change-gating changes are still flagged in §5.6
+> rather than given invented ADR numbers. Before that: 2026-09-17 (asset PO
 > creation — ADR-0042, §5.6 — and the invoicing-plan write contract with plan-number
 > discovery — ADR-0041); 2026-09-12 (QA remediation: sealed-tender fixes, `trust proxy`, CORS
 > gating, the document-counter allocator, and the frontend test harness + Playwright suite —
@@ -24,8 +32,8 @@
 >
 > ⚠️ **This app is now multi-tenant** (SaaS Phase 1 complete). Every tenant-scoped query
 > runs inside a bound tenant context or it *throws*. Read §5.5 before writing any backend
-> code; the SaaS plan lives in `SAAS_IMPLEMENTATION_PLAN.md` and the decisions in
-> `DECISIONS.md`. Operational concerns — plan limits, billing, rate limits, structured
+> code; the decisions live in `DECISIONS.md`. (The SaaS plan, `SAAS_IMPLEMENTATION_PLAN.md`,
+> was removed from the repository after it was carried out — `git show 8d0381d:SAAS_IMPLEMENTATION_PLAN.md`.) Operational concerns — plan limits, billing, rate limits, structured
 > logging, backups — are §5.7.
 
 ---
@@ -59,10 +67,10 @@ sap_vendor_portal/
 ├── .github/workflows/test.yml ← CI: runs BOTH frontend + backend test suites
 ├── AGENTS.md / CLAUDE.md    ← agent instructions (CLAUDE.md just @-includes AGENTS.md)
 ├── DECISIONS.md             ← the ADR log — every numbered decision cited elsewhere in this file
-├── claude/DESIGN.md         ← reference for the retired "Cream & Coral" system (current: docs/redesign/design-system.md)
-├── HOSTING_PROVIDER_HANDOFF.md, SERVER_SETUP_QUICK_READ.md ← deploy/ops reference
-├── README.md                ← stock create-next-app readme (not project-specific)
-├── package.json             ← FRONTEND package (Next, React, some backend deps duplicated)
+├── claude/DESIGN.md         ← reference for the retired "Cream & Coral" system (current system: §11)
+├── SERVER_SETUP_QUICK_READ.md ← deploy/ops reference (plus docs/runbooks/)
+├── README.md                ← short project readme: what it is, how to run it locally
+├── package.json             ← FRONTEND package (Next, React, Vitest, Playwright)
 ├── next.config.ts           ← reactCompiler: true
 ├── components.json          ← shadcn/ui registry config
 ├── vitest.config.mjs        ← frontend test config (src/**/*.test.{js,jsx})
@@ -70,9 +78,9 @@ sap_vendor_portal/
 └── .cursor/ .gemini/ .impeccable/ ← "impeccable" design-linter tool skill (dev tooling, ignorable)
 ```
 
-`backend/logs/` and `backend/uploads/` **were** committed artifacts (winston logs / an uploaded PDF) — already `.gitignore`d but committed before that rule existed. A repo-hygiene pass (deploy fix, below) purged them from the git index along with a Windows-built `backend/node_modules` that had also been committed, ~860k deletions in one commit; none of the three is application source and none is expected to reappear. The old `mongodb_data/` (a committed local MongoDB data dir) was removed once the Postgres migration was confirmed complete; nothing recreates it. `src/app/fonts/` holds the self-hosted IBM Plex Sans / Plex Mono `.woff2` files, Latin and Latin Extended subsets (§8.2, §11); `docs/abap-requests/` holds endpoint specs handed to the SAP team for not-yet-implemented writes (currently `vendor-bank-update.md`, §5.6/§6).
+`backend/logs/` and `backend/uploads/` **were** committed artifacts (winston logs / an uploaded PDF) — already `.gitignore`d but committed before that rule existed. A repo-hygiene pass (deploy fix, below) purged them from the git index along with a Windows-built `backend/node_modules` that had also been committed, ~860k deletions in one commit; none of the three is application source and none is expected to reappear. The old `mongodb_data/` (a committed local MongoDB data dir) was removed once the Postgres migration was confirmed complete; nothing recreates it. `src/app/fonts/` holds the self-hosted IBM Plex Sans / Plex Mono `.woff2` files, Latin and Latin Extended subsets (§8.2, §11); `docs/abap-requests/` holds endpoint specs handed to the SAP team for not-yet-implemented writes (currently `inbound-delivery.md` and `zpo_grn_vendor-party-fields.md`; the earlier `vendor-bank-update.md`, §5.6/§6, was removed in `a444deb` — `git show a444deb^:docs/abap-requests/vendor-bank-update.md`).
 
-**Note on `package.json` duplication:** the root (frontend) package.json lists backend-ish deps (express, socket.io, bcryptjs, jsonwebtoken…) *and* frontend deps. The **actual backend** runs from `backend/package.json` (its own `node_modules`). When touching the API, use `backend/`.
+**Two `package.json` files:** the root one is the frontend's and lists only what the Next app imports (plus dev tooling). The backend runs from `backend/package.json` with its own `node_modules`; `backend/tests/dependency-hygiene.test.js` keeps API dependencies out of the root file. When touching the API, use `backend/`.
 
 ---
 
@@ -80,13 +88,13 @@ sap_vendor_portal/
 
 | Layer | Choice | Version | Notes |
 |---|---|---|---|
-| Frontend framework | Next.js (App Router) | 16.2.7 | `reactCompiler: true`; **modified** per AGENTS.md |
-| UI runtime | React / React DOM | 19.2.4 | React Compiler auto-memoization |
+| Frontend framework | Next.js (App Router) | 16.5.1 | `reactCompiler: true`; **modified** per AGENTS.md |
+| UI runtime | React / React DOM | 19.3.1 | React Compiler auto-memoization |
 | Styling | Tailwind CSS | v4 | `@tailwindcss/postcss`; tokens in `globals.css` |
 | UI primitives | shadcn/ui + `@base-ui/react` | — | only `button.tsx` is a shadcn primitive; most UI is hand-rolled in `src/components/ui/` |
-| Icons | lucide-react | ^1.17 | |
+| Icons | lucide-react | ^1.89 | |
 | QR (MFA enrolment) | qrcode | ^1.5 | renders the operator's TOTP `otpauth://` URI client-side in `PlatformGate.jsx` so the secret never leaves the browser |
-| Charts | recharts | ^3.8 | analytics/performance; theming in `src/lib/chartTheme.js` |
+| Charts | recharts | ^3.11 | analytics/performance; shared chart components and theming in `src/components/ui/charts.jsx` |
 | Realtime (client) | socket.io-client | ^4.8 | `src/lib/socket.js` |
 | Frontend tests | Vitest | ^4.1 | `npm test` at root |
 | Backend framework | Express | ^5.2 | v5 async error propagation |
@@ -96,10 +104,10 @@ sap_vendor_portal/
 | Validation | zod | ^4 | `backend/validators/*` via `validate` middleware |
 | Security | helmet, cors, express-rate-limit, express-mongo-sanitize, hpp, compression | — | see `server.js`. `express-mongo-sanitize` is kept post-migration — despite the name it's a generic `$`/`.`-key stripper on request bodies, not Mongo-specific |
 | Logging | winston + winston-daily-rotate-file, morgan | — | `backend/logs/` |
-| PDF | pdfkit | ^0.19 | statement / invoice PDFs (`reports.controller`) |
+| PDF | pdfkit | ^0.21 | statement / invoice PDFs (`reports.controller`) |
 | Uploads | multer | ^2.1 | `backend/uploads/` |
 | Backend tests | jest + supertest, against a real Postgres instance | — | `backend` package; `NODE_ENV=test`, `--forceExit`; `tests/setup.js` resets between tests (§10) |
-| Node | v22.x | | |
+| Node | v24 (CI) | | CI pins 24. Node 25+ also runs the app, but see §3 for the frontend-test flag it needs. |
 
 ---
 
@@ -110,6 +118,13 @@ sap_vendor_portal/
 **Frontend** (repo root): `npm install` → `npm run dev` (Next dev, port **3000**). Build: `npm run build`. Tests: `npm test` (Vitest). Lint: `npm run lint`.
 
 Frontend talks to backend via `NEXT_PUBLIC_API_URL` (default `http://localhost:5000/api`). Socket connects to the same host with `/api` stripped.
+
+**Demo data:** `npm run seed:demo` in `backend/` creates tenant `CLT-0001` (slug `legacy`) with a supplier, a client admin, a buyer and a finance user (all `Demo@12345`; the script prints the emails). `npm run seed:platform-admin -- --email <address>` creates a platform operator for `/platform` and prints a one-time password. Without Docker, a native PostgreSQL 16 works: create the role `sap_portal` (password `sap_portal_dev`, with `CREATEDB` so the test database can be created) and the database `sap_vendor_portal`, to match `backend/.env.example`.
+
+**Local toolchain gotchas** (found setting up a Windows machine on 2026-12-14):
+- **Node 25 and later:** Node's own experimental `localStorage` global hides jsdom's, and every frontend test fails at `localStorage.clear()`. Run the suite with `NODE_OPTIONS=--no-experimental-webstorage npm test`, or use Node 24 as CI does. The app itself is not affected.
+- **npm 11.21 and later** skips package install scripts that are not approved, including Prisma's. After `npm ci` in `backend/`, run `npx prisma generate` yourself (or approve the scripts with `npm install-scripts approve`).
+- `tests/statement-timeout.test.js` ("resetDatabase() surfaces the blocker…") failed every time on that machine with a native Windows PostgreSQL, while CI passes it. It tests a diagnostic in the test harness, not application behaviour.
 
 **CI:** `.github/workflows/test.yml` runs both suites on PRs and pushes to `master`. `.github/workflows/audit.yml` runs `npm audit --audit-level=high` against both lockfiles on every PR, push and weekly, and `.github/dependabot.yml` opens weekly update PRs (Next and Prisma majors are ignored on purpose: those are deliberate migrations). The root `package.json` lists only what the Next app imports; the API's runtime dependencies live in `backend/package.json` only (`backend/tests/dependency-hygiene.test.js`). `backend/package.json` carries one `overrides` entry, `deepmerge-ts`, because the Prisma 6 CLI pins a 7.x with an advisory; drop it when Prisma is next upgraded.
 
@@ -162,12 +177,11 @@ Vendor onboarding → RFQ (bidding) → award → Purchase Order → ASN (dispat
 **SAP transaction-code mapping** (simulated, surfaced in UI/logs):
 ME41 create RFQ · ME47 submit quotation · ME48 evaluate · ME58 award→PO · MIGO/MB01 goods receipt · MIRO invoice verification · F110 payment run · FBL1N ledger clearing · XK01/FI02 vendor master. **The portal writes only the vendor master (XK01) and sourcing documents; MIGO, MIRO and F110 are read, never posted.**
 
-**Three deferred "SAP pushes" — since Phase 4 they are driver behaviour, not controller timers** (see §5.6):
-- After **ASN submit** → MIGO goods receipt after `timings.goodsReceiptMs` (default 10s), creating a GRN and emitting `grn:received`.
-- After **invoice submit** → F110 payment run after `timings.paymentRunMs` (default 12s), creating a Payment and emitting `payment:cleared`.
-- On **registration submit** → vendor master confirmation after `timings.vendorApprovalMs` (default 5s).
+**Two deferred SAP answers — driver behaviour run by the job worker, not controller timers** (see §5.6; the contract marks exactly `awaitGoodsReceipt` and `awaitPaymentRun` as `deferred`):
+- After an **ASN is submitted** (and approved, when the workspace requires ASN approval) → the MIGO goods receipt; on the mock driver after `timings.goodsReceiptMs` (default 10s). This creates a GRN and emits `grn:received`.
+- After an **invoice exists** → the F110 payment run; on the mock driver after `timings.paymentRunMs` (default 12s). This creates a Payment and emits `payment:cleared`. The portal no longer submits invoices: `jobs/handlers/sweepInvoices.js` discovers the MIRO document AP posted, and `awaitPaymentRun`/`sweepPayments.js` settle it.
 
-All three default to **0ms under test**, are configurable per tenant on `SapConnection.config.timings`, and live in `sap/drivers/mock.driver.js`. There is no `setTimeout` left in any controller for SAP work.
+Both timings default to **0ms under test**, are configurable per tenant on `SapConnection.config.timings`, and live in `sap/drivers/mock.driver.js`. There is no `setTimeout` left in any controller for SAP work. **Registration submit no longer triggers anything in SAP:** a tenant user approves the supplier (§7.1). The mock driver still offers a `timings.vendorApprovalMs` field in its config form, but nothing reads it.
 
 The frontend `portal-context.js` also sets fallback refresh `setTimeout`s (~11s / ~13s) explicitly commented `// MOCK —` so they aren't mistaken for real polling.
 
@@ -289,8 +303,9 @@ F110 pays from SAP's own vendor master, so approving a bank-change request used
 to update only the portal's copy while SAP kept paying the old account. A new
 contract method, `vendorBankUpdate`, is called on approval; only on SAP success
 does the live row move. Neither real driver implements it yet (`VENDOR_CR` only
-creates a vendor, it doesn't update one — see `docs/abap-requests/vendor-bank-update.md`
-for the endpoint spec handed to the SAP team), so today the approval is recorded
+creates a vendor, it doesn't update one — the endpoint spec handed to the SAP team,
+`docs/abap-requests/vendor-bank-update.md`, was removed in `a444deb`; recover it with
+`git show a444deb^:docs/abap-requests/vendor-bank-update.md`), so today the approval is recorded
 on the pending request (`sapApproval`) and the live account stays the SAP-true
 one until an operator manually confirms the XK02 change via
 `PUT /vendors/:id/bank-change/confirm-sap` (`vendor:approve`); a reject can
@@ -424,7 +439,7 @@ next call.
 |---|---|---|
 | **Usage metering** | `utils/usage.js` | `usageAgainstLimits(client)` — vendors, RFQs-this-month **and storageMb** (issue #116) against `Client.limits`, shared by the workspace overview, the platform health board, and enforcement. `storageMb` is `SUM(Document.size)` across the tenant's documents, computed fresh (no cached counter) and converted/rounded to MB. `null` limit = unlimited; `0` is a real limit, not "unset" (they are checked differently — see the gotcha below). Before #116, `limits.storageMb` was settable and displayed on the console but had no METRICS entry at all — a configured storage cap silently did nothing. |
 | **Plan enforcement** | `usage.js` `assertCanCreate(client, metric, amount = 1)` | Called before the write in `POST /auth/register`, `POST /vendors`, `POST /rfqs` and (issue #116) `POST /uploads`. Throws `402` with `reason: 'plan_limit_reached'` when `used + amount > limit`. The `amount` parameter (default 1, so the pre-existing "count of things" call sites are unaffected) exists because storage isn't a count-of-1-per-call metric — `upload.controller.js` passes the file's actual size in MB and unlinks multer's already-written temp file on rejection. Counted fresh on every call — no cached counter to drift. |
-| **Billing** | `services/billing.service.js` | `getBillingProvider()` — one interface (`onTenantCreated`, `onTenantStatusChanged`, `reportUsage`), one implementation today (`null`, logs and no-ops), selected by `BILLING_PROVIDER`. Wired into tenant create/suspend/reactivate/terminate; `POST /platform/tenants/:clientId/billing/sync-usage` reports on demand (operator-triggered — there is no job runner in this codebase). |
+| **Billing** | `services/billing.service.js` | `getBillingProvider()` — one interface (`onTenantCreated`, `onTenantStatusChanged`, `reportUsage`), one implementation today (`null`, logs and no-ops), selected by `BILLING_PROVIDER`. Wired into tenant create/suspend/reactivate/terminate; `POST /platform/tenants/:clientId/billing/sync-usage` reports on demand (operator-triggered). The job worker (`jobs/worker.js`) runs SAP sweeps, goods-receipt and payment watches and data retention, but has no billing job, so usage is not reported on a schedule. |
 | **Structured logging** | `middleware/requestLogger.js` | `req.log.{info,warn,error}` stamps `requestId` and, once bound, `clientId` on every call automatically. The request-completion and error-handler log lines carry `clientId` too, so any log line can be traced to the tenant and request that produced it. |
 | **Per-tenant rate limits** | `middleware/rateLimiter.js` `tenantLimiter` | Keyed on `req.clientId` (falls back to IP), mounted after `protect` on every tenant/supplier route (`routes/index.js` `protectTenant = [protect, tenantLimiter]`). Independent of `apiLimiter`, which is per-IP and production-only — this one guards against one noisy tenant regardless of how many addresses it calls from. Disabled under `NODE_ENV=test`. `TENANT_RATE_LIMIT_MAX` (default 300/min). |
 | **Backup/restore drill** | `scripts/backup-restore-drill.js`, `npm run backup:drill` | Dumps every table to JSON, restores into a scratch schema, asserts counts match, drops the scratch schema. No `pg_dump`/`pg_restore` binary required — goes through the Prisma driver directly. Talks to the real `DATABASE_URL` over the network (read-only against `public`) — see `docs/runbooks/backup-restore.md` before running it. |
@@ -471,7 +486,7 @@ displayed on. `vendorId` (a string like `VND-40013`) is the cross-table link to 
 several places (a holdover from the abandoned Clerk-auth plan, §4).
 
 ### Vendor — master data / auth principal
-- `vendorId` (unique, e.g. `VND-40013`), `clerkId` (deprecated), `role` (`vendor`|`admin`, default `vendor`).
+- `vendorId` (unique, e.g. `VND-40013`), `clerkId` (deprecated), `role` (`vendor` only — validated against `config/roles.js` `SUPPLIER_ROLES`; there is no `admin` role).
 - `password` (bcrypt, `select:false`), `resetPasswordToken`/`resetPasswordExpires` (`select:false`).
 - Company: `companyName`(req), `tradeName`, `businessType`, `incorporationDate`, `gstin`(req, unique, upper), `gstType`, `pan`(req, upper), `cin`, `msmeNumber`, `tdsSection`, `email`(req, unique, lower), `phone`.
 - **Flat** address (`address/city/state/postalCode`) and bank (`bankName/accountNumber/ifscCode/accountName/bankBranch`). Responses re-nest bank into a `bankDetails` object for backward compat (`formatVendorResponse`).
@@ -524,7 +539,7 @@ several places (a holdover from the abandoned Clerk-auth plan, §4).
 - Every SAP driver's `vendorPaymentDisplay`/`invoicePaymentDetail` still speak the pre-#63 flat per-invoice shape (one MIRO document's amounts, not a whole remittance's) — `db/paymentHelpers.js`'s `flattenPaymentItems` bridges a header+items Payment back into that shape for the two callers that read them (`payment.controller.js`'s `getSapPaymentStatus`, `sweepPayments.js`).
 
 ### SapLog — the BAPI/RFC audit trail (drives the console)
-- `vendorId`, `type` (`BAPI`|`RFC`|`OData`|`IDoc`|`SYS`|`KYC`), `direction` (`OUTBOUND`|`INBOUND`), `name` (e.g. `BAPI_RFQ_CREATE`), `payload` (JSON-serialized **string**, kept verbatim — deliberately not a `Json` column), `status` (`SUCCESS`|`PENDING`|`FAILED`), `errorMessage`, `documentRef`, `timestamp`. Retention: Mongoose's TTL index used to purge rows after 30 days; Postgres has no schema-level equivalent, so the recurring `purgeSapLogs` job (`jobs/retention.js`, issue #128) deletes a tenant's rows older than its `retention.sapLogDays` setting (default 90, range 7–3650) in bounded batches, daily. `purgeFinishedJobs` does the same for finished `sap_jobs` rows (`retention.finishedJobDays`, default 14). Both settings live in the workspace settings screen's *Data retention* group; neither job touches `AuditLog` or `SapConnectionAudit`, and neither needs the tenant's SAP connection to be healthy (`needsAdapter: false` in `jobs/kinds.js`).
+- `vendorId`, `type` (`BAPI`|`RFC`|`OData`|`IDoc`|`SYS`|`KYC`), `direction` (`OUTBOUND`|`INBOUND`), `name` (a code from `config/sapTransactions.js`, e.g. `VENDOR_CREATE`), `payload` (JSON-serialized **string**, kept verbatim — deliberately not a `Json` column), `status` (`SUCCESS`|`PENDING`|`FAILED`), `errorMessage`, `documentRef`, `timestamp`. Retention: Mongoose's TTL index used to purge rows after 30 days; Postgres has no schema-level equivalent, so the recurring `purgeSapLogs` job (`jobs/retention.js`, issue #128) deletes a tenant's rows older than its `retention.sapLogDays` setting (default 90, range 7–3650) in bounded batches, daily. `purgeFinishedJobs` does the same for finished `sap_jobs` rows (`retention.finishedJobDays`, default 14). Both settings live in the workspace settings screen's *Data retention* group; neither job touches `AuditLog` or `SapConnectionAudit`, and neither needs the tenant's SAP connection to be healthy (`needsAdapter: false` in `jobs/kinds.js`).
 
 ### AuditLog — the platform + tenant action trail. **Not** tenant-scoped (ADR-0014)
 - `clientId` (optional — null for platform actions concerning no tenant), `actorId`, `actorRole`, `actorEmail`, `plane`, `action` (from `config/auditActions.js`), `target` (Json `{type,id,label}`), `meta` (Json, secrets redacted), `ip`, `at`. Indexes: `{at desc}`, `{clientId,at desc}`, `{action,at desc}`, `{actorId,at desc}`. **Append-only** — enforced by `db/appendOnlyExtension.js` plus a Postgres `REVOKE` on `UPDATE`/`DELETE`, not a Mongoose hook. Written only through `utils/audit.js`.
@@ -610,10 +625,10 @@ Base path `/api`. Auth column: **Public** / the permission the route declares (s
 |---|---|---|---|
 | GET | `/vendors/profile` | JWT | current vendor profile |
 | PUT | `/vendors/profile` | JWT | update (`profileUpdateSchema`); flattens legacy nested address/bank |
-| POST | `/vendors/profile/submit` | JWT | submit registration → 5s auto-approve timer |
+| POST | `/vendors/profile/submit` | JWT | submit registration → status `Under Review` (from `Pending`) or `Pending Approval`. There is **no** automatic approval any more: a tenant user with `vendor:approve` decides (`PUT /vendors/:id/approve`). Refused if already `Approved` |
 | GET | `/vendors/performance` | JWT | scorecard KPIs |
 | POST | `/vendors/invitations` | `vendor:invite` | invite a supplier into this workspace |
-| POST | `/vendors` | `vendor:create` | **tenant-side create** (`vendorCreateSchema` = the self-registration schema minus `vendorId`/`status`); random password + emailed set-password link (ADR-0026) |
+| POST | `/vendors` | `vendor:create` | **tenant-side create** (`vendorCreateSchema` = the self-registration schema minus `vendorId`/`status`); random password + emailed set-password link (ADR-0026). Since issue #369 the tenant can fill in most of the company profile (GSTIN — PAN and SAP region derived from it — names, business type, contact, address, GST type, TDS section, CIN, MSME number); only legal name, email and GSTIN are required. The welcome email lists what the supplier still has to provide, from `config/registrationChecklist.js`, and the supplier's form opens on the first step with something outstanding |
 | GET | `/vendors` | `vendor:read` | `?status` (validated against the registry) · `?search` (name/ID/email/GSTIN) · paginated; response carries `filters.statuses` |
 | GET | `/vendors/:id/approval-preview` | `vendor:approve` | what approval will do in SAP: `sapVendorMaster` (`created`/`linked`), the exact VENDOR_CR `request`, and `problems` that would stop it (issue #365) |
 | PUT | `/vendors/:id/approve` | `vendor:approve` | approve; body `{ terms? }` — the purchasing terms for this supplier, over the workspace's `purchasingTerms.*` defaults (issue #368; a supplier can no longer set them); audits `vendor.approved`, emails the supplier if the workspace wants that. On a real SAP driver, refuses first (409 `sap_settings_incomplete` / `incomplete_profile`) when VENDOR_CR could not succeed; a SAP refusal answers 502 `sap_vendor_create_refused` with SAP's own message |
@@ -639,7 +654,7 @@ Each row in the *My SAP Documents* table whose type is `Quotation` (the 6xxxxxxx
 | Method | Path | Notes |
 |---|---|---|
 | GET | `/rfqs` | invited-vendor filtered unless `?all=true`; paginated |
-| POST | `/rfqs` | create (`rfqCreateSchema`) → `BAPI_RFQ_CREATE` log |
+| POST | `/rfqs` | create (`rfqCreateSchema`); portal-internal, so no SAP call and no SAP log (§5.6) |
 | GET | `/rfqs/:id` | |
 | PUT | `/rfqs/:id/cancel` | → status `Closed` |
 | PUT | `/rfqs/:id/reissue` | new deadline, status → `Bidding Open` (`reissueRfqSchema`) |
@@ -753,17 +768,18 @@ This *is* a real multi-route App Router app. (Earlier `workflow/` docs described
 Nesting: `ThemeProvider` → `ShellProvider` → `PortalProvider` → `PortalLayout` → `{children}`. A `beforeInteractive` inline script resolves dark/light theme pre-paint (localStorage `vc-theme`) to avoid flash. Fonts: IBM Plex Sans and IBM Plex Mono, **self-hosted** as `.woff2` files under `src/app/fonts/` via `next/font/local` (not `next/font/google`) — a build that fetched them from `fonts.gstatic.com` at build time failed CI on a network hiccup with nothing wrong in the code; same CSS variables and weights, no build-time network dependency.
 
 - **`ThemeProvider`** (`lib/theme-context.js`) — light/dark toggle.
-- **`ShellProvider`** (`lib/shell-context.js`) — owns `sapPayloadLogs` (the BAPI console feed): seeds a `PORTAL_INITIALIZE` log, hydrates from `localStorage('sap_vendor_portal_logs')`, fetches `/logs` when authed, exposes `addSapLog / clearSapLogs / refreshSapLogs`. Caps at 100 logs.
+- **`ShellProvider`** (`lib/shell-context.js`) — now only holds the legacy `activeTab` state (`useShell()`). The SAP payload-log feed and the docked `BapiConsole` it used to drive are gone.
 - **`PortalProvider`** (`lib/portal-context.js`) — **the central orchestrator** (see §8.3).
-- **`PortalLayout`** (`components/portal/PortalLayout.jsx`) — if on an auth page, renders a centered wrapper; otherwise the app chrome: `Header`, `CommandPalette`, `Sidebar`, `<main>` with the page, and the docked `BapiConsole`.
+- **`PortalLayout`** (`components/portal/PortalLayout.jsx`) — if on an auth page, renders a centered wrapper; otherwise the supplier chrome through the shared `components/shell/AppShell.jsx` (sidebar and top bar), with `SapStatus`, `NotificationsMenu`, `ThemeToggle`, `UserMenu` and `CommandPalette`. The supplier's modules come from `components/portal/supplierModules.js`, filtered by `modulesFor` (`lib/onboarding.js`); the back-office link comes from `useWhoami()`.
 
 ### 8.3 `PortalProvider` — the hub (`lib/portal-context.js`)
 Composes all feature hooks and exposes them plus cross-cutting handlers via `usePortal()`:
 - Instantiates: `useProfile`, `usePOs(profile)`, `usePayments(profile)` (issue #111 — it used to take no arguments, so its mount effect never re-ran once a token appeared after the sign-in page mount; the dashboard's first render post-login showed "No payments yet" regardless of real history until a manual reload. Now shaped like `usePOs`/`useInvoices`; `payments` starts `null` rather than `[]` so "not loaded yet" is distinguishable from "genuinely none"), `useInvoices(profile, …)`, `useRFQs(profile)`, `useDashboard(profile, clearSapLogs)`.
-- **Toasts + notifications:** `addToast(type, message)` pushes an auto-dismissing toast **and** appends to a capped (30) `notifications` history (for the Header bell). `<ToastNotification>` is mounted here app-wide.
+- **Toasts + notifications:** `addToast(type, message)` pushes an auto-dismissing toast **and** appends to a capped (30) `notifications` history (for the top bar's `NotificationsMenu`). `<ToastNotification>` is mounted here app-wide.
 - **Auth gating:** redirects to `/sign-in` when no `jwt_token` (except on auth pages); multi-tab logout via `storage` event; `logout()` clears localStorage + redirects.
 - **Socket wiring:** on `profile.vendorId`, `initSocket(token, vendorId)` and subscribes to `po:new`, `grn:received`, `payment:cleared`, `log:new` — each refreshes the relevant hook, fires a toast, and writes SAP logs.
-- **Cross-cutting action handlers** (async, toast success/error from real backend results): `handleCreateRFQ`, `handleBidSubmit`, `handleReissueRFQ`, `handleCancelRFQ`, `awardVendorBidWrapper`, `handleInvoiceSubmit`, `handleCompanySubmit`, `handleSendMessage`, `handleResetDatabase` (dev-only; only clears localStorage + reloads — never hit a real DB despite the label).
+- **Cross-cutting action handlers** (async, toast success/error from real backend results): `handleCreateRFQ`, `handleBidSubmit`, `handleReissueRFQ`, `handleCancelRFQ`, `awardVendorBidWrapper`, `handleSapQuotePriceUpdate`, `handleCompanySubmit`, `handleResetDatabase` (dev-only; only clears localStorage + reloads — never hit a real DB despite the label). (`handleInvoiceSubmit` and `handleSendMessage` went with invoice submission and chat.)
+- **Session isolation (issue #373).** Signing in as a second supplier in the same tab used to show the first supplier's registration form, bank details included, and autosave could write it into the second supplier's record. Now sign-in, sign-out (portal and workspace) and accepting an invitation end in a **full page load** (`lib/session.js`), which drops all in-memory state; sign-out, session expiry and sign-in clear **every** `sap_vendor_*` cache key (`lib/session-storage.js`); a token changed in another tab reloads this one (`handleStorageChange`); and the registration form is built fresh for each supplier and refuses to save unless it was seeded for the supplier now signed in. Do not add a client-side-only sign-out path.
 - A legacy `state` object (`{profile, rfqs, pos, asns, grns, invoices, payments, logs, performance}`) is assembled for component back-compat.
 
 ### 8.4 Feature-sliced structure (`src/features/<domain>/`)
@@ -782,15 +798,16 @@ Each domain follows **`components/` + `hooks/` + `services/`** (+ sometimes `con
 **Convention:** `service` = thin `apiClient` wrappers per endpoint; `hook` = React state + calls the service, returns `{success, error, ...}` shaped results (errors propagate, not swallowed); `View` = presentation, reads from `usePortal()`/props.
 
 ### 8.5 Shared UI (`src/components/`)
-- `portal/`: `Header` (branding, theme toggle, notifications bell), `Sidebar` (nav + live badge counts; Admin Console link only for `role==='admin'` or `@enterprise.com`; dev-only Reset), `BapiConsole` (docked SAP payload debugger), `PortalLayout`, `ToastNotification`.
-- `ui/`: hand-rolled primitives — `Card, KPICard, Modal, Drawer, StatusBadge, EmptyState, Spinner, SkeletonLoader, TableSkeleton, CommandPalette, Page`, plus shadcn `button.tsx`. `Modal`'s focus-on-open effect depends on `[open]` alone, not `[open, onClose]` — it used to re-run (and yank focus back to the panel) on every keystroke of a field inside it, because a typical inline `onClose` is a fresh function every render.
+- `shell/`: the chrome shared by the planes — `AppShell` (sidebar + top bar), `SapStatus` (the single SAP indicator, fed by `GET /dashboard/sap-status`), `NotificationsMenu`, `ThemeToggle`, `UserMenu`, `roleLabel.js`.
+- `portal/`: `PortalLayout`, `supplierModules.js` (the supplier's destinations, read by the sidebar and the command palette), `TenantBranding`, `WorkspaceBrand`, `ToastNotification`. The old `Header`, `Sidebar` and `BapiConsole` components no longer exist.
+- `ui/`: hand-rolled primitives — `Card, KPICard, FieldCard, Modal, Drawer, StatusBadge, EmptyState, Spinner, TableSkeleton, DataTable, CommandPalette, Page, PasswordChecklist`, `charts.jsx`, `controls.jsx`, `dashboard.jsx`, plus shadcn `button.tsx`. `Modal`'s focus-on-open effect depends on `[open]` alone, not `[open, onClose]` — it used to re-run (and yank focus back to the panel) on every keystroke of a field inside it, because a typical inline `onClose` is a fresh function every render.
 - `shared/`: `FileUploadZone`, `SkeletonLoader`. `ErrorBoundary.jsx`.
 
 ### 8.6 `src/lib/`
-`api-client.js` (fetch wrapper: attaches `Bearer` JWT, 401→clears storage+redirect to `/sign-in` unless on a public auth page; a dropped network connection on a **GET** still returns `null` as before, but on a write method — POST/PUT/PATCH/DELETE — it now **throws** a marked `err.offline` error instead, issue #119, so a caller creating something irreversible (e.g. the New Asset PO screen) can distinguish "confirmed failed" from "connection dropped, outcome unknown" instead of inviting a reflex resubmit on top of a possibly-already-created document), `socket.js` (singleton socket init/close), `portal-context.js`, `shell-context.js`, `theme-context.js`, `statusColors.js`, `chartTheme.js`, `utils.ts` (`cn()`).
+`api-client.js` (fetch wrapper: attaches `Bearer` JWT, 401→clears storage+redirect to `/sign-in` unless on a public auth page; a dropped network connection on a **GET** still returns `null` as before, but on a write method — POST/PUT/PATCH/DELETE — it now **throws** a marked `err.offline` error instead, issue #119, so a caller creating something irreversible (e.g. the New Asset PO screen) can distinguish "confirmed failed" from "connection dropped, outcome unknown" instead of inviting a reflex resubmit on top of a possibly-already-created document), `socket.js` (singleton socket init/close), `portal-context.js`, `shell-context.js`, `theme-context.js`, `session.js` (sign-in/sign-out end in a full page load — issue #373, §8.3), `session-storage.js` (`clearPortalStorage()`: the session token plus every `sap_vendor_*` cache key; no imports, so `api-client.js` can use it), `statusColors.js`, `utils.ts` (`cn()`). Plus small pure helpers with their own tests: `money`, `displayDate`, `docNumbers`, `documentStatus`, `gstin`, `indianStates`, `sapRegion`, `sapFields`, `sapDocuments`, `syncState`, `paymentInvoiceLabel`, `monitoring` (Sentry), `security-headers`.
 
 ### 8.7 Client-side persistence (localStorage keys)
-`jwt_token`, `clerk_user_id` (legacy), `sap_vendor_profile_data`, `sap_vendor_portal_logs`, `vc-theme`, `sap_vendor_portal_quote_draft`, `sap_vendor_portal_rfq_draft` (RFQ/quote draft autosave/restore), and — deliberately separate from all of the above — `vc_platform_token` for the platform console.
+`jwt_token`, `clerk_user_id` (legacy), `vc-theme`, `vc_workspace` (the workspace slug remembered after sign-in, `lib/workspace-slug.js`), and the supplier caches — all under the `sap_vendor_` prefix: `sap_vendor_profile_data`, `sap_vendor_portal_{pos,asns,grns,invoices,payments,rfqs,performance,logs}` and `sap_vendor_portal_quote_draft`. **Any new supplier cache must use the `sap_vendor_` prefix**, because `clearPortalStorage()` clears by prefix (issue #373). Deliberately separate from all of the above: `vc_platform_token` for the platform console.
 
 ### 8.8 The platform console (`src/app/platform/`)
 A second plane inside the same Next app, sharing only the design system.
@@ -808,7 +825,7 @@ The third plane: the client's own back office, for `client_admin` / `buyer` / `f
 - **`src/lib/workspace-session.js`** — `WorkspaceSessionProvider` + `useWorkspaceSession()`. Reads `GET /api/auth/me`; stages are `LOADING → SIGNED_OUT | WRONG_PLANE | WORKSPACE`. Exposes `user`, `workspace` (identity + branding + feature flags), `permissions`, `can()`, `refresh()`.
 - **`src/lib/workspaceNav.js`** — the nav registry, filtered by the permissions the API reports. `workspaceNav.test.js` checks its permission strings against the **real** backend map, so a typo cannot silently hide a tab.
 - **`src/app/workspace/layout.jsx`** — the chrome (tenant name, branding logo, permission-filtered nav) plus the gate: signed-out redirects to `/sign-in`, a supplier gets "not your workspace" rather than a 403 wall.
-- **Screens.** `/workspace` overview (queue, SLA breaches, sourcing/finance counts, usage vs limits — every tile links to the screen that acts on it) · `/suppliers` (directory, search, status filter, approve/decline, invite, and the tenant-side create form that renders from `SUPPLIER_IDENTITY_FIELDS` and runs the supplier form's own `validateField` rules) · `/users` (staff, role changes, suspend/reactivate, invitations; roles come from `GET /users/roles`) · `/settings` (renders entirely from the settings registry the API serves — it knows how to draw a boolean, a number and a string, and nothing about which settings exist) · `/audit`.
+- **Screens.** `/workspace` overview (queue, SLA breaches, sourcing/finance counts, usage vs limits — every tile links to the screen that acts on it) · `/suppliers` (directory, search, status filter, approve/decline, invite, and the tenant-side **Add supplier** form, `features/profile/components/AddSupplier.jsx` — since issue #369 the company profile, not just identity fields; it shares `REGISTRATION_STEPS` and the option lists with the supplier's own form through `features/profile/registrationSteps.js` and runs the same `validateField` rules) · `/users` (staff, role changes, suspend/reactivate, invitations; roles come from `GET /users/roles`) · `/settings` (renders entirely from the settings registry the API serves — it knows how to draw a boolean, a number and a string, and nothing about which settings exist) · `/audit`.
 - **`src/lib/whoami.js`** — `useWhoami()`, the one bit of session the supplier portal's sidebar and command palette need in order to show the back-office link (ADR-0027).
 
 **The supplier plane under tenancy (Phase 6).**
@@ -835,7 +852,7 @@ The third plane: the client's own back office, for `client_admin` / `buyer` / `f
 ## 10. Testing
 
 **Backend** (`backend/`, Jest + Supertest against a real Postgres instance, `NODE_ENV=test`, `--forceExit`):
-`tests/env.js` (Jest `setupFiles`, so it runs before `db/prisma.js` constructs the client) points `DATABASE_URL` at the test database and **throws** if the target's name does not end in `_test` — the suite cannot be pointed at development or production data (issue #107, `backend/config/testDatabase.js`'s `assertSafeToWipe`). **This guard was insufficient on its own**: on 2026-09-23 a run wiped the live development database (a stale checkout, working theory, predating #107's merge) — `tests/setup.js` had trusted that `env.js` had already run rather than checking for itself, and "runs first" is Jest's normal case, not a guarantee. Recovery needed hand-run `pg_surgery` with no backup to fall back on. Fix (issue #143): `tests/setup.js` now calls `assertSafeToWipe` on `process.env.DATABASE_URL` itself, before requiring `db/prisma` at all, independent of whether `env.js` ran — a no-op reconfirmation on a correct run, the one thing standing between a broken run and repeating the incident (`tests/setup-guards-itself.test.js` spawns real child processes to exercise both paths). A separate hardening pass (issue #120, prompted by an unexplained `job-runtime.test.js` timeout that gave no diagnostic information) gives every resolved test `DATABASE_URL` a 15s Postgres `statement_timeout` via the libpq `options=-c statement_timeout=...` startup parameter — a bare `?statement_timeout=` query param is confirmed **not** honored by Prisma's connector — so a genuinely blocked write now fails with a named Postgres error well under Jest's own 30s ceiling, and `resetDatabase()` runs a concurrent watcher polling `pg_locks`/`pg_stat_activity` while its `DELETE` waits, logging the blocking pid/query (checking only from the `catch` is confirmed too late — Postgres clears the canceled backend's lock-wait entry the instant the timeout fires); `jobs/worker.js` exposes `isRunning()` and `afterEach` asserts no test left its tick loop running. `tests/setup.js` then resets every table (`DELETE` with `session_replication_role = 'replica'` to skip FK-trigger ordering, falling back to `TRUNCATE ... CASCADE` if the DB role lacks the privilege) before and after each test; `tests/testApp.js` (real routes + errorHandler, no sockets/CORS/rate-limit), `tests/helpers.js` (`registerVendor`, `createTenantUser`, `createPlatformUser`, `createOperatorSession` — an operator who has already cleared MFA — and `asTenant`). Suites include: `auth.test.js`, `auth-middleware.test.js`, `vendor.test.js`, `vendor-detail.test.js`, `vendor-create-map.test.js`, `rfq.test.js` (full lifecycle + scoring math + award), `rfq-sap-quotations.test.js`, `password-reset.test.js`, `identity.test.js`, **`route-role-matrix.test.js`** (walks the real router; a route with no permission fails CI), **`tenant-isolation.test.js`** (2 tenants × every model × read/update/delete/count, plus API-level 404s), **`tenant-wide-visibility.test.js`**, **`rbac-hardening.test.js`**, **`platform-console.test.js`** (tenant lifecycle, the end-to-end provisioning acceptance test, MFA gating, operator management, audit, health, plane separation), **`crypto-primitives.test.js`** (TOTP against the RFC 6238 vectors; AES-GCM round-trip and tamper rejection), **`sap-adapter.test.js`**, **`sap-conformance.test.js`**, **`sap-read-contracts.test.js`**, **`po-sap-status.test.js`**, **`decimal-money-fields.test.js`**, **`sequential-id-overflow.test.js`**, **`id-collision-retry.test.js`**, **`prisma-error-mapping.test.js`**, **`tds-summary.test.js`**, **`phase7-operations.test.js`**, **`invoice-plan.test.js`**, **`workspace.test.js`** (the tenant back office: overview scoping and SLA counting, the settings registry and its whole-or-nothing patch, self-registration closed but invitations still admitted (the feature-flag-closes-the-API pattern's other half — the 404-per-tenant half — moved to `tests/requireFeature.test.js` when its worked example, supplier messaging, was removed in issue #168), tenant-side supplier creation, decision emails, and the audit view's tenant scope and operator anonymisation), **`tenant-realm.test.js`** (subdomain resolution and its reserved labels, the header ignored in production, the public realm endpoint's 404s, registration and login addressed to one workspace), **`lifecycle-e2e.test.js`** (the phase-6 acceptance test: a full RFQ→bid→award→PO→ASN→GRN→invoice→payment cycle on the mock driver, with a second tenant running the same cycle and seeing none of it — 404 per document, empty lists, no cross-realm login; ADR-0029). New since the last full count (40 suites, 581 passing + 2 skipped, as of 2026-09-17): **`setup-guards-itself.test.js`** (#143, above), **`statement-timeout.test.js`** (#120, above), **`discovery-sweeps.test.js`** (SAP-raised RFQ discovery, §5.6/§6), **`asset-po.test.js`** and **`line-value.test.js`** (issue #108, price-unit division), **`vendor-status-integrity.test.js`** (issue #8c7c19e, status/identity lock), **`vendor-reject-real-sap.test.js`** (rejecting a supplier that already holds a SAP vendor master), plus expansions of `sweep-invoices.test.js` (retry-until-recorded) and `invoice-plan.test.js` (the dates-only proposal rule). Run `npm test` for the current count rather than trusting a number here — this file is not re-synced on every commit.
+`tests/env.js` (Jest `setupFiles`, so it runs before `db/prisma.js` constructs the client) points `DATABASE_URL` at the test database and **throws** if the target's name does not end in `_test` — the suite cannot be pointed at development or production data (issue #107, `backend/config/testDatabase.js`'s `assertSafeToWipe`). **This guard was insufficient on its own**: on 2026-09-23 a run wiped the live development database (a stale checkout, working theory, predating #107's merge) — `tests/setup.js` had trusted that `env.js` had already run rather than checking for itself, and "runs first" is Jest's normal case, not a guarantee. Recovery needed hand-run `pg_surgery` with no backup to fall back on. Fix (issue #143): `tests/setup.js` now calls `assertSafeToWipe` on `process.env.DATABASE_URL` itself, before requiring `db/prisma` at all, independent of whether `env.js` ran — a no-op reconfirmation on a correct run, the one thing standing between a broken run and repeating the incident (`tests/setup-guards-itself.test.js` spawns real child processes to exercise both paths). A separate hardening pass (issue #120, prompted by an unexplained `job-runtime.test.js` timeout that gave no diagnostic information) gives every resolved test `DATABASE_URL` a 15s Postgres `statement_timeout` via the libpq `options=-c statement_timeout=...` startup parameter — a bare `?statement_timeout=` query param is confirmed **not** honored by Prisma's connector — so a genuinely blocked write now fails with a named Postgres error well under Jest's own 30s ceiling, and `resetDatabase()` runs a concurrent watcher polling `pg_locks`/`pg_stat_activity` while its `DELETE` waits, logging the blocking pid/query (checking only from the `catch` is confirmed too late — Postgres clears the canceled backend's lock-wait entry the instant the timeout fires); `jobs/worker.js` exposes `isRunning()` and `afterEach` asserts no test left its tick loop running. `tests/setup.js` then resets every table (`DELETE` with `session_replication_role = 'replica'` to skip FK-trigger ordering, falling back to `TRUNCATE ... CASCADE` if the DB role lacks the privilege) before and after each test; `tests/testApp.js` (real routes + errorHandler, no sockets/CORS/rate-limit), `tests/helpers.js` (`registerVendor`, `createTenantUser`, `createPlatformUser`, `createOperatorSession` — an operator who has already cleared MFA — and `asTenant`). Suites include: `auth.test.js`, `auth-middleware.test.js`, `vendor.test.js`, `vendor-detail.test.js`, `vendor-create-map.test.js`, `rfq.test.js` (full lifecycle + scoring math + award), `rfq-sap-quotations.test.js`, `password-reset.test.js`, `identity.test.js`, **`route-role-matrix.test.js`** (walks the real router; a route with no permission fails CI), **`tenant-isolation.test.js`** (2 tenants × every model × read/update/delete/count, plus API-level 404s), **`tenant-wide-visibility.test.js`**, **`rbac-hardening.test.js`**, **`platform-console.test.js`** (tenant lifecycle, the end-to-end provisioning acceptance test, MFA gating, operator management, audit, health, plane separation), **`crypto-primitives.test.js`** (TOTP against the RFC 6238 vectors; AES-GCM round-trip and tamper rejection), **`sap-adapter.test.js`**, **`sap-conformance.test.js`**, **`sap-read-contracts.test.js`**, **`po-sap-status.test.js`**, **`decimal-money-fields.test.js`**, **`sequential-id-overflow.test.js`**, **`id-collision-retry.test.js`**, **`prisma-error-mapping.test.js`**, **`tds-summary.test.js`**, **`phase7-operations.test.js`**, **`invoice-plan.test.js`**, **`workspace.test.js`** (the tenant back office: overview scoping and SLA counting, the settings registry and its whole-or-nothing patch, self-registration closed but invitations still admitted (the feature-flag-closes-the-API pattern's other half — the 404-per-tenant half — moved to `tests/requireFeature.test.js` when its worked example, supplier messaging, was removed in issue #168), tenant-side supplier creation, decision emails, and the audit view's tenant scope and operator anonymisation), **`tenant-realm.test.js`** (subdomain resolution and its reserved labels, the header ignored in production, the public realm endpoint's 404s, registration and login addressed to one workspace), **`lifecycle-e2e.test.js`** (the phase-6 acceptance test: a full RFQ→bid→award→PO→ASN→GRN→invoice→payment cycle on the mock driver, with a second tenant running the same cycle and seeing none of it — 404 per document, empty lists, no cross-realm login; ADR-0029). New since the last full count (40 suites, 581 passing + 2 skipped, as of 2026-09-17): **`setup-guards-itself.test.js`** (#143, above), **`statement-timeout.test.js`** (#120, above), **`discovery-sweeps.test.js`** (SAP-raised RFQ discovery, §5.6/§6), **`asset-po.test.js`** and **`line-value.test.js`** (issue #108, price-unit division), **`vendor-status-integrity.test.js`** (issue #8c7c19e, status/identity lock), **`vendor-reject-real-sap.test.js`** (rejecting a supplier that already holds a SAP vendor master), plus expansions of `sweep-invoices.test.js` (retry-until-recorded) and `invoice-plan.test.js` (the dates-only proposal rule). **Count on 2026-12-14: 137 suites, 1,726 tests** (1,720 passed, 2 skipped, 4 failed on a loaded Windows machine — see §3). Run `npm test` for the current count rather than trusting a number here — this file is not re-synced on every commit.
 
 **Before adding a test, read the rule in `AGENTS.md`:** if you have to write through Prisma to build a state the API is supposed to produce, that is a finding about the API, not a test helper — and no test name may describe a defect approvingly. This repo's two worst defects both survived inside *passing* tests that did one or the other (ADR-0037). Seeding preconditions you are not exercising stays normal.
 
@@ -843,7 +860,7 @@ The third plane: the client's own back office, for `client_admin` / `buyer` / `f
 
 `tests/setup.js` seeds the `CLT-0001` tenant before each test, because every request path now resolves one. Test code touching models directly must bind a tenant with the `asTenant()` helper — the same rule application code follows.
 
-**Frontend** (root, Vitest + jsdom + Testing Library, `src/**/*.test.{js,jsx}`). 20 files, 191 tests as of 2026-09-17; since then also **`gst-display.test.jsx`** (issue #113, honest GST display — see §6 `Invoice`/§8.6), **`post-signin-hydration.test.jsx`** (issue #111, a real sign-in→dashboard transition with the token arriving post-mount — no existing page-load suite exercised that), and **`po-manage-gating.test.jsx`** (issue #117, the New Asset PO form refuses to render for a caller lacking `po:manage`, not just hide its button). Run `npm test` for the current count.
+**Frontend** (root, Vitest + jsdom + Testing Library, `src/**/*.test.{js,jsx}`). 20 files, 191 tests as of 2026-09-17; since then also **`gst-display.test.jsx`** (issue #113, honest GST display — see §6 `Invoice`/§8.6), **`post-signin-hydration.test.jsx`** (issue #111, a real sign-in→dashboard transition with the token arriving post-mount — no existing page-load suite exercised that), and **`po-manage-gating.test.jsx`** (issue #117, the New Asset PO form refuses to render for a caller lacking `po:manage`, not just hide its button). Later additions include **`sign-in-isolation.test.jsx`** and **`lib/session.test.js`** (issue #373) and **`add-supplier.test.jsx`**, **`registration-resume.test.jsx`** and **`registrationSteps.test.js`** (issue #369). **Count on 2026-12-14: 88 files, 665 tests, all passing** (on Node 25+ only with `NODE_OPTIONS=--no-experimental-webstorage`, §3). Run `npm test` for the current count.
 
 *Pure functions:* `src/features/profile/validation.test.js`, `src/lib/platformNav.test.js` and `src/lib/workspaceNav.test.js` — the two nav registries are checked against the real backend permission map via `createRequire`, so the two languages cannot drift silently — plus `branding`, `onboarding`, `sapDocuments`, `sapFields` and `syncState`.
 
@@ -878,9 +895,11 @@ The seed is idempotent and the specs create their own tenders, so a warm databas
 
 ## 11. Design System — "Ledger" (`src/app/globals.css`)
 
-**`docs/redesign/design-system.md` is the reference; `src/app/globals.css` holds the
-tokens.** Ledger replaced "Cream & Coral" in the 2026-10 redesign (audit and direction
-choice in `docs/redesign/`); `/__design` (dev only) renders every primitive in both themes.
+**`src/app/globals.css` holds the tokens and is now the reference**, together with the
+rules below. Ledger replaced "Cream & Coral" in the 2026-10 redesign. The written reference,
+`docs/redesign/design-system.md`, and the rest of `docs/redesign/` were removed in `a444deb`
+(recover with `git show a444deb^:docs/redesign/design-system.md`). `/__design` (dev only,
+`src/app/%5F%5Fdesign/`) renders every primitive in both themes.
 
 Rules that matter when writing UI:
 - Three token layers: primitives (`--slate-*`) → semantic (`--surface`, `--fg-muted`,
@@ -915,7 +934,15 @@ the whole `workflow/` directory and `PROJECT_ARCHITECTURE_FLOW.md` (pre-auth, pr
 pre-multi-route planning docs describing SAP methods that no longer exist);
 `docs/01-PRD.md` and `docs/02-TRD-architecture.md` (a v1.0 PRD/TRD for "CustomerConnect"
 specifying a NestJS + TypeScript stack that was never built);
-`DESIGN.md` (superseded by §11).
+`DESIGN.md` (superseded by §11);
+`SAAS_IMPLEMENTATION_PLAN.md` (the SaaS plan, carried out — last in `8d0381d`);
+`HOSTING_PROVIDER_HANDOFF.md`, `docs/redesign/` and `docs/abap-requests/vendor-bank-update.md`
+(all removed in `a444deb`; use `git show a444deb^:<path>`).
+
+Still present in `docs/` besides the runbooks: `03-verification-layer-design.md`,
+`04-sap-runtime-engineering-plan.md`, `guardrails.md`, `open-decisions.md`,
+`design/sessions-and-csrf.md`, the two `abap-requests/` specs (§1), and two `.docx`
+project descriptions.
 
 **When docs conflict with code, trust the code**, then this PROJECT_CONTEXT.md, then `docs/`.
 
@@ -934,6 +961,6 @@ specifying a NestJS + TypeScript stack that was never built);
 9. **Modified Next.js 16** — consult `node_modules/next/dist/docs/` before using Next APIs (AGENTS.md mandate).
 10. **Committed artifacts** (`backend/logs/`, `backend/uploads/`, root `node_modules` entries in git) are not source; don't treat them as such.
 11. **`apiClient` returns `null` on network failure for GET; a write method (POST/PUT/PATCH/DELETE) throws a marked `err.offline` error instead** (issue #119) — callers must handle both, and a screen that creates something irreversible should show a dedicated "could not confirm the outcome" state rather than an ordinary error banner.
-12. **Backend tests need `--forceExit`** because `submitRegistration` schedules a 5s auto-approve timer.
+12. **Backend tests run with `--forceExit`** (in the `npm test` script). The 5s registration auto-approve timer that first required it is gone (§7.1); the flag stays as a guard against open handles such as sockets and pooled database connections.
 13. **Sequential business ids come from a counter, not a scan.** `utils/nextSequentialId.js` allocates `RFQ-YYYY-NNN` / `PO-YYYY-NNNN` with one atomic `UPDATE ... RETURNING` against `document_counters` (one row per tenant + prefix), so it is O(1) in the tenant's document count and two allocators — an award inside its transaction, a discovery sweep outside one — can never be handed the same number. A counter with no row yet seeds itself past the highest suffix already present, which is how rows predating the table and SAP-originated documents are absorbed. Gaps from rolled-back transactions are expected and harmless. Never compare id suffixes as strings (`'1000' < '999'`); see `tests/sequential-id-overflow.test.js`.
 ```
