@@ -156,33 +156,36 @@ function QuoteSummary({ rfq, totals }) {
 // (issue #287) — a sealed tender hands them their own bid and nothing else.
 function ProgressSteps({ steps }) {
   return (
-    <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+    <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-0">
       {steps.map((step, i) => (
         <li
           key={step.label}
           aria-current={step.active ? 'step' : undefined}
-          className="relative min-w-0 pr-3"
+          className="relative min-w-0 pr-3 xl:px-3 xl:text-center"
         >
+          {/* Circle centre to circle centre, short of each by the same gap. */}
           {i < steps.length - 1 && (
             <span
               aria-hidden="true"
-              className={`absolute top-3.5 left-10 right-2 hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border'}`}
+              className={`absolute top-3.5 left-[calc(50%+1.5rem)] hidden h-0.5 w-[calc(100%-3rem)] rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
             />
           )}
+          {/* The design's palette: green once done, the accent ringed in an
+              18% halo for the current step, a quiet outline for what is to come. */}
           <span
             aria-hidden="true"
-            className={`relative z-10 mb-2 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
+            className={`relative z-10 mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold xl:mx-auto ${
               step.done
                 ? 'border-success bg-success text-white'
                 : step.active
-                  ? 'border-accent-solid bg-surface text-accent-text ring-4 ring-accent-tint'
-                  : 'border-border bg-surface text-fg-subtle'}`}
+                  ? 'border-accent-solid bg-surface text-accent-text shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent-solid)_18%,transparent)]'
+                  : 'border-border-strong bg-surface text-fg-muted'}`}
           >
             {step.done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
           </span>
-          <span className={`block text-sm font-medium ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.label}</span>
-          <span className={`mt-0.5 block text-sm ${step.done || step.active ? 'text-fg' : 'text-fg-subtle'}`}>{step.value}</span>
-          <span className="mt-0.5 block text-xs text-fg-subtle">{step.note}</span>
+          <span className={`block text-sm font-semibold ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.label}</span>
+          <span className={`mt-0.5 block text-sm ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.value}</span>
+          <span className="mt-0.5 block text-xs text-fg-muted">{step.note}</span>
         </li>
       ))}
     </ol>
@@ -296,8 +299,16 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
     setSelectedRfqId(id);
     setRevisingId(null);
     setErrors({});
-    if (typeof window !== 'undefined' && window.innerWidth < 1024) {
-      detailRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    // Bring the detail's top into view: always on a narrow screen, where it
+    // sits below the list, and on a wide one when the page has been scrolled
+    // past it — otherwise the newly chosen RFQ opens mid-way down.
+    const detail = detailRef.current;
+    if (detail && typeof window !== 'undefined') {
+      const scroller = detail.closest('main');
+      const scrolledPast = scroller && detail.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
+      if (window.innerWidth < 1024 || scrolledPast) {
+        detail.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+      }
     }
   };
 
@@ -554,8 +565,18 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
           />
         ) : (
           <div className="grid items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-            {/* LIST */}
-            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[calc(100dvh-8rem)] lg:overflow-y-auto">
+            {/* LIST. On wide screens the detail sets the row's height, not the
+                list: the list is lifted out of flow (absolute) inside a column
+                stretched to that row, then pinned (sticky) and capped at both
+                the row and the visible scroller, scrolling within itself. A
+                list taller than its row could not stay pinned — it scrolled
+                up under the header with the page and left two scrollbars.
+                The min-height keeps a short detail from squeezing the list.
+                11rem = the shell's header and margins plus this page's bottom
+                padding, so even scrolled to the end the list is whole. */}
+            <div className="relative lg:min-h-[min(32rem,calc(100dvh-16rem))] lg:self-stretch">
+            <div className="lg:absolute lg:inset-0">
+            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[min(100%,calc(100dvh-11rem))] lg:overflow-y-auto lg:overscroll-contain">
               <Tabs
                 aria-label="Which RFQs to show"
                 value={scope}
@@ -615,6 +636,8 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                 )}
               </ul>
             </div>
+            </div>
+            </div>
 
             {/* DETAIL */}
             {!activeRfq ? (
@@ -642,7 +665,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                   {tagFor(activeRfq)}
                 </header>
 
-                <section aria-labelledby="rfq-progress-h" className="rounded-lg bg-subtle px-4 py-3.5">
+                <section aria-labelledby="rfq-progress-h" className="rounded-2xl bg-accent-tint px-5 pt-4 pb-[1.125rem]">
                   <h3 id="rfq-progress-h" className="mb-3 text-sm font-semibold text-fg">Progress</h3>
                   <ProgressSteps steps={progressSteps} />
                 </section>
