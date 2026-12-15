@@ -492,3 +492,44 @@ describe('the supplier report exports cover every row', () => {
     expect(injected).toMatch(/'\+cmd\|calc/);
   });
 });
+
+// "RFQs to quote" is what the supplier can still quote: submitBid refuses an
+// RFQ whose deadline has passed even while its status reads Bidding Open, so
+// the figure must not count one. A Bidding Open RFQ past its deadline is an
+// ordinary state — time passes — so seeding it is a precondition, not a
+// workaround (AGENTS.md).
+describe('GET /api/dashboard/summary counts only RFQs the supplier can still quote', () => {
+  const RFQ_VENDOR = 'vendor_summary_rfq';
+  let supplier;
+
+  const seedRfq = (id, { deadlineDate, status = 'Bidding Open' }) => runWithTenant(CLIENT, () => prisma.rFQ.create({
+    data: {
+      id, clientId: CLIENT, description: `${id} test`, status, rfqType: 'AN', currency: 'INR', deadlineDate,
+      items: { create: [{ clientId: CLIENT, line: 10, materialCode: 'MAT-1', description: 'Item', quantity: 1, uom: 'EA' }] },
+      invitedVendors: { create: [{ clientId: CLIENT, vendorExtId: RFQ_VENDOR, name: 'Supplier', status: 'Pending' }] },
+    },
+  }));
+
+  beforeEach(async () => {
+    supplier = await registerVendor(app, { vendorId: RFQ_VENDOR, gstin: '27AAAAA9282A1Z0' }, { onboarded: true });
+    await seedRfq('RFQ-2026-951', { deadlineDate: new Date(Date.now() + 10 * DAY_MS) });
+    await seedRfq('RFQ-2026-952', { deadlineDate: null });
+    await seedRfq('RFQ-2026-953', { deadlineDate: daysAgo(3) });
+    await seedRfq('RFQ-2026-954', { deadlineDate: new Date(Date.now() + 10 * DAY_MS), status: 'Awarded' });
+  });
+
+  it('leaves out a Bidding Open RFQ whose deadline has passed', async () => {
+    const res = await auth(supplier.token)(request(app).get('/api/dashboard/summary'));
+    expect(res.status).toBe(200);
+    expect(res.body.rfqs.invited).toBe(4);
+    expect(res.body.rfqs.openForBids).toBe(2);
+  });
+
+  it('agrees with submitBid: the past-deadline RFQ it left out is refused', async () => {
+    const res = await auth(supplier.token)(request(app).post('/api/rfqs/RFQ-2026-953/bid').send({
+      unitPrices: { 10: 100 }, deliveryLeadTimeDays: 7, gstRate: '18%', validityDate: '2099-01-01',
+    }));
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/deadline has passed/);
+  });
+});

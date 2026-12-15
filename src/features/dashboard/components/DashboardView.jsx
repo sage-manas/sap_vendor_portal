@@ -19,6 +19,7 @@ import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
 import { poNumber, poNumberOf, rfqNumber, grnNumber } from '@/lib/docNumbers';
+import { isOpenForQuote } from '@/features/rfq/openForQuote';
 
 // Amounts arrive as Decimal strings from the API (utils/money.js on the server).
 const money = (value) => Number(value) || 0;
@@ -130,8 +131,7 @@ export default function DashboardView({ state, setActiveTab }) {
   const toShipRows = pos.filter(p => p.status === 'Acknowledged');
   const pendingInvoiceRows = (state.grns || []).filter(g => !g.invoiceSubmitted);
   const matchWarningRows = invoices.filter(inv => inv.status === 'Match Warning');
-  const openRfqRows = (state.rfqs || []).filter(rfq =>
-    rfq.status === 'Bidding Open' && !(rfq.bids || []).some(bid => bid.vendorId === profile.vendorId));
+  const openRfqRows = (state.rfqs || []).filter(rfq => isOpenForQuote(rfq, profile.vendorId));
 
   const hasPerformance = performance.weightedScore != null;
 

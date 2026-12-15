@@ -644,3 +644,127 @@ describe('sweepQuotations discovery — RFQs raised directly in SAP', () => {
     for (const item of items) expect(item.targetPrice).toBeNull();
   });
 });
+
+// A supplier could see an order SAP raised (the PO screen reads SAP live) and
+// not the RFQ raised beside it: an RFQ only reached the portal through this
+// sweep, which (1) never retried a discovery once the ledger fingerprint had
+// moved past it, (2) only discovered documents the ME48 ledger listed, and
+// (3) ran on the worker's adaptive cadence — hourly to daily for a vendor with
+// nothing else open. These pin each fix.
+describe('sweepQuotations — an open SAP RFQ always reaches the supplier', () => {
+  const { sweepOneVendor } = sweepQuotations;
+  const { invalidateSapAdapter } = require('../sap');
+  const { discoverSupplierRfqs, resetDiscoveryThrottle } = require('../services/rfqDiscovery.service');
+
+  // Shaped like the live gateway's answers for vendor 1120250090 (ME43 with
+  // embedded items; ME48 header-only), already mapped by s4odata.driver.js.
+  const me43Doc = (sapRfqNumber) => ({
+    sapRfqNumber, date: '20261215', currency: null, purchasingOrg: 'SSDN',
+    items: [{ line: 10, materialCode: 'ZSRO202500000001', description: 'Testing Material 1', quantity: 10, uom: 'EA', plant: 'SSDN' }],
+  });
+  const me48Doc = (documentNumber) => ({ documentNumber, documentType: 'Quotation', date: '20261215', currency: null, purchasingOrg: 'SSDN' });
+  const stubAdapter = ({ open = [], ledger = [] }) => ({
+    vendorRfqDisplay: async () => ({ documents: open }),
+    vendorQuotationDisplay: async () => ({ documents: ledger }),
+    vendorRfqDetail: async () => null,
+  });
+  const findBySap = (sapDocNumber) => runWithTenant('CLT-0001', () => prisma.rFQ.findFirst({
+    where: { sapDocNumber }, include: { items: true, invitedVendors: true },
+  }));
+
+  it('retries an open RFQ whose creation failed, even though SAP\'s answer has not changed', async () => {
+    const vendor = await seedVendor('CLT-0001', 'vendor_rfq_heal', 'VENRFQHL');
+    const adapter = stubAdapter({ open: [me43Doc('6000000075')], ledger: [me48Doc('6000000075')] });
+
+    const create = jest.spyOn(prisma.rFQ, 'create').mockRejectedValueOnce(new Error('transient'));
+    try {
+      await runWithTenant('CLT-0001', () => sweepOneVendor({ clientId: 'CLT-0001', vendor, adapter }));
+    } finally {
+      create.mockRestore();
+    }
+    expect(await findBySap('6000000075')).toBeNull();
+
+    // Same SAP answer, so the same fingerprint — the RFQ is still created.
+    await runWithTenant('CLT-0001', () => sweepOneVendor({ clientId: 'CLT-0001', vendor, adapter }));
+    const rfq = await findBySap('6000000075');
+    expect(rfq.status).toBe('Bidding Open');
+    expect(rfq.currency).toBe('INR');
+    expect(rfq.items[0].materialCode).toBe('ZSRO202500000001');
+    expect(rfq.invitedVendors.map((v) => v.vendorExtId)).toEqual(['vendor_rfq_heal']);
+  });
+
+  it('discovers an open RFQ ME43 lists even when the ME48 ledger does not', async () => {
+    const vendor = await seedVendor('CLT-0001', 'vendor_rfq_me43', 'VENRFQ43');
+    const adapter = stubAdapter({ open: [me43Doc('6000000076')], ledger: [] });
+
+    await runWithTenant('CLT-0001', () => sweepOneVendor({ clientId: 'CLT-0001', vendor, adapter }));
+
+    expect((await findBySap('6000000076')).status).toBe('Bidding Open');
+  });
+
+  it('does not sweep again on an unchanged answer once every open RFQ is in the portal', async () => {
+    const vendor = await seedVendor('CLT-0001', 'vendor_rfq_quiet', 'VENRFQQT');
+    const adapter = stubAdapter({ open: [me43Doc('6000000077')], ledger: [me48Doc('6000000077')] });
+    await runWithTenant('CLT-0001', () => sweepOneVendor({ clientId: 'CLT-0001', vendor, adapter }));
+
+    const create = jest.spyOn(prisma.rFQ, 'create');
+    try {
+      await runWithTenant('CLT-0001', () => sweepOneVendor({ clientId: 'CLT-0001', vendor, adapter }));
+      expect(create).not.toHaveBeenCalled();
+    } finally {
+      create.mockRestore();
+    }
+  });
+
+  describe('when the supplier opens their RFQs', () => {
+    const app = buildTestApp();
+
+    beforeEach(() => resetDiscoveryThrottle());
+    afterEach(() => invalidateSapAdapter());
+
+    it('shows an RFQ SAP raised since the last sweep, without waiting for the worker', async () => {
+      const supplier = await registerVendor(app, { vendorId: 'vendor_rfq_live', gstin: '27AAAAA9280A1Z2' }, { onboarded: true });
+      await runWithTenant('CLT-0001', () => prisma.vendor.updateMany({
+        where: { vendorId: 'vendor_rfq_live' }, data: { sapVendorCode: 'VENRFQLV' },
+      }));
+      const client = await withoutTenantScope(() => rawPrisma.client.findFirst({ where: { clientId: 'CLT-0001' } }));
+      await withoutTenantScope(() => rawPrisma.sapConnection.create({
+        data: {
+          clientId: 'CLT-0001', environment: client.sapEnvironment, driver: 'mock',
+          config: { discoveries: { rfq: [{
+            sapRfqNumber: '6000000078', date: '20261215', open: true,
+            items: [{ line: 10, materialCode: 'MAT-LIVE', description: 'Live material', quantity: 5, uom: 'EA' }],
+          }] } },
+        },
+      }));
+      invalidateSapAdapter();
+
+      const res = await request(app).get('/api/rfqs?page=1&limit=20').set('Authorization', `Bearer ${supplier.token}`);
+
+      expect(res.status).toBe(200);
+      const listed = res.body.rfqs.find((r) => r.sapDocNumber === '6000000078');
+      expect(listed).toBeTruthy();
+      expect(listed.status).toBe('Bidding Open');
+      expect(listed.items.map((i) => i.materialCode)).toEqual(['MAT-LIVE']);
+    });
+
+    it('still answers from the database when SAP cannot be reached', async () => {
+      const failing = { vendorRfqDisplay: async () => { throw new Error('SAP down'); }, vendorQuotationDisplay: async () => ({ documents: [] }) };
+      const sap = require('../sap');
+      const spy = jest.spyOn(sap, 'getSapAdapterForClient').mockResolvedValue(failing);
+      try {
+        const supplier = await registerVendor(app, { vendorId: 'vendor_rfq_down', gstin: '27AAAAA9281A1Z1' }, { onboarded: true });
+        await runWithTenant('CLT-0001', () => prisma.vendor.updateMany({
+          where: { vendorId: 'vendor_rfq_down' }, data: { sapVendorCode: 'VENRFQDN' },
+        }));
+        await expect(discoverSupplierRfqs({ clientId: 'CLT-0001', vendorId: 'vendor_rfq_down' })).resolves.toBeUndefined();
+
+        resetDiscoveryThrottle();
+        const res = await request(app).get('/api/rfqs?page=1&limit=20').set('Authorization', `Bearer ${supplier.token}`);
+        expect(res.status).toBe(200);
+      } finally {
+        spy.mockRestore();
+      }
+    });
+  });
+});

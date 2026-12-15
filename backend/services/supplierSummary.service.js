@@ -371,6 +371,9 @@ const rfqSummary = async (vendorId) => {
       where: {
         ...invitedWhere,
         status: 'Bidding Open',
+        // submitBid refuses once the deadline has passed; a null deadline
+        // (an RFQ SAP raised directly) has no cutoff.
+        OR: [{ deadlineDate: null }, { deadlineDate: { gt: new Date() } }],
         ...(vendorId ? { bids: { none: { vendorId } } } : {}),
       },
     }),

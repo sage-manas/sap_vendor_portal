@@ -19,6 +19,7 @@ const { gstRateToCode } = require('../config/gstCodes');
 const { settingValue } = require('../config/tenantSettings');
 const { listWhere } = require('../utils/listFilters');
 const logger = require('../utils/logger');
+const { discoverSupplierRfqs } = require('../services/rfqDiscovery.service');
 
 // The full nested shape a controller/frontend expects an RFQ in, matching
 // what the Mongoose document used to serialize as. `items`/`invitedVendors`
@@ -130,6 +131,14 @@ const getRFQs = asyncHandler(async (req, res, next) => {
   // deadline — the date a sourcing reader thinks of an RFQ by (issue #281).
   // The invitation scope is the base, so neither filter can widen it.
   const where = listWhere(invitation, req.query, { dateField: 'deadlineDate' });
+
+  // A supplier's first page asks SAP for RFQs it raised since the last sweep,
+  // so one is here when they look rather than whenever the worker next polls
+  // them (services/rfqDiscovery.service.js). Throttled, time-boxed, and never
+  // an error for the list.
+  if (vendorId && isSupplier(req) && Number(page) === 1) {
+    await discoverSupplierRfqs({ clientId: req.clientId, vendorId });
+  }
 
   const skip = (page - 1) * limit;
   const [rfqs, total] = await Promise.all([

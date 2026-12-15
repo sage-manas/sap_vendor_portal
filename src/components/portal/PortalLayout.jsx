@@ -16,6 +16,7 @@ import { useWhoami } from '@/lib/whoami';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { modulesFor, isOnboarding, isAwaitingApproval } from '@/lib/onboarding';
 import { hasOwnChrome, isAuthPath } from '@/lib/planes';
+import { isOpenForQuote } from '@/features/rfq/openForQuote';
 
 const isDevEnv = process.env.NODE_ENV !== 'production';
 
@@ -72,7 +73,8 @@ export default function PortalLayout({ children }) {
   const modules = modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile });
 
   const openOrders = mounted ? (state.pos || []).filter((p) => p.status === 'Open').length : 0;
-  const openRfqs = mounted ? (state.rfqs || []).filter((r) => r.status === 'Bidding Open').length : 0;
+  // The RFQ screen's "To quote": biddable (status and deadline) and not yet quoted.
+  const openRfqs = mounted ? (state.rfqs || []).filter((r) => isOpenForQuote(r, profile.vendorId)).length : 0;
   const counts = {
     pos: { count: openOrders, countLabel: `${openOrders} ${openOrders === 1 ? 'order needs' : 'orders need'} acknowledgement` },
     rfqs: { count: openRfqs, countLabel: `${openRfqs} ${openRfqs === 1 ? 'RFQ is' : 'RFQs are'} open for quotation` },

@@ -65,6 +65,30 @@ async function sweepOneVendor({ clientId, vendor, adapter }) {
     openDocs.filter((d) => d.sapRfqNumber && d.items?.length).map((d) => [d.sapRfqNumber, d.items]),
   );
   const rfqDocs = ledger.filter((d) => d.documentType === 'Quotation' && d.documentNumber);
+  // ME43 is the authoritative "still open" list, so an open RFQ it names is
+  // discovered even when the ME48 ledger does not carry it (yet) — the two
+  // reads are separate selections on the SAP side, and a supplier must not
+  // miss a request they can still quote because the fuller ledger lagged.
+  const ledgerNumbers = new Set(rfqDocs.map((d) => d.documentNumber));
+  const openOnly = openDocs
+    .filter((d) => d.sapRfqNumber && !ledgerNumbers.has(d.sapRfqNumber))
+    .map((d) => ({
+      documentNumber: d.sapRfqNumber, documentType: 'Quotation',
+      date: d.date, currency: d.currency, purchasingOrg: d.purchasingOrg,
+    }));
+  const candidates = [...rfqDocs, ...openOnly];
+
+  const localBySapNumber = new Map(
+    rfqs.filter((r) => r.sapDocNumber).map((r) => [r.sapDocNumber, r]),
+  );
+  // Open RFQs SAP lists, with the items to create them, that the portal still
+  // has no row for. The fingerprint below moves on before any document is
+  // processed, so a discovery that failed once (a transient DB or SAP error)
+  // used to be skipped on every later tick for as long as SAP's answer stayed
+  // the same — the RFQ never reached the supplier. These keep the sweep going
+  // until it lands.
+  const undiscoveredOpen = candidates.filter((d) => !localBySapNumber.has(d.documentNumber)
+    && openItemsByNumber.has(d.documentNumber));
 
   // Folds the open list into the fingerprint alongside the ledger: a
   // document falling out of ME43 while staying in ME48 (i.e. closing) is a
@@ -78,18 +102,16 @@ async function sweepOneVendor({ clientId, vendor, adapter }) {
     clientId, feed: FEED, vendorCode: vendor.sapVendorCode,
     data: { openNumbers: [...openNumbers].sort(), rfqDocs, openItems: Object.fromEntries(openItemsByNumber) },
   });
-  if (!changed) return;
+  if (!changed && !undiscoveredOpen.length) return;
 
-  logger.info(`[jobs] sweepQuotations: the purchasing-document ledger changed for vendor ${vendor.vendorId}`);
-  notifyVendor(clientId, vendor.vendorId, EVENTS.LOG_NEW, {
-    type: 'SYS', name: 'SAP_DOCUMENT_LEDGER_CHANGED',
-  });
+  if (changed) {
+    logger.info(`[jobs] sweepQuotations: the purchasing-document ledger changed for vendor ${vendor.vendorId}`);
+    notifyVendor(clientId, vendor.vendorId, EVENTS.LOG_NEW, {
+      type: 'SYS', name: 'SAP_DOCUMENT_LEDGER_CHANGED',
+    });
+  }
 
-  const localBySapNumber = new Map(
-    rfqs.filter((r) => r.sapDocNumber).map((r) => [r.sapDocNumber, r]),
-  );
-
-  for (const doc of rfqDocs) {
+  for (const doc of candidates) {
     const isOpen = openNumbers.has(doc.documentNumber);
     const existing = localBySapNumber.get(doc.documentNumber);
 
@@ -103,10 +125,19 @@ async function sweepOneVendor({ clientId, vendor, adapter }) {
       continue;
     }
 
-    // eslint-disable-next-line no-await-in-loop
-    await discoverRfq({ clientId, vendor, doc, isOpen, adapter, knownItems: openItemsByNumber.get(doc.documentNumber) });
+    // One document failing to be created must not cost the vendor every
+    // other document on the ledger; an open one is retried next tick (see
+    // undiscoveredOpen above).
+    try {
+      // eslint-disable-next-line no-await-in-loop
+      await discoverRfq({ clientId, vendor, doc, isOpen, adapter, knownItems: openItemsByNumber.get(doc.documentNumber) });
+    } catch (error) {
+      logger.error(`[jobs] sweepQuotations could not create RFQ for SAP ${doc.documentNumber} (vendor ${vendor.vendorId}): ${error.message}`);
+    }
   }
 }
+
+module.exports.sweepOneVendor = sweepOneVendor;
 
 // "Raised" is the day SAP raised the RFQ (ME48's bedat), not the day this
 // sweep first saw it — RFQ-2026-003 read 20 Nov for an RFQ SAP raised on
