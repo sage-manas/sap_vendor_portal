@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Building2, KeyRound, Mail, ArrowRight, Loader2, AlertCircle, MailCheck } from 'lucide-react';
 import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
+import { AuthSplitLayout } from '@/components/portal/SignInHero';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { currentSlug, withWorkspace } from '@/lib/workspace-slug';
 import PasswordChecklist from '@/components/ui/PasswordChecklist';
@@ -100,7 +101,7 @@ export default function SignUpPage() {
 
   if (submittedTo) {
     return (
-      <div className="w-full max-w-[460px] p-8 card animate-fadeUp my-8">
+      <AuthSplitLayout>
         <WorkspaceBrand
           workspace={workspace}
           caption="Supplier registration"
@@ -118,7 +119,7 @@ export default function SignUpPage() {
             Back to sign in
           </Link>
         </div>
-      </div>
+      </AuthSplitLayout>
     );
   }
 
@@ -129,7 +130,7 @@ export default function SignUpPage() {
   // of posting into a guess.
   if (known && !selfRegistrationOpen) {
     return (
-      <div className="w-full max-w-[460px] p-8 card animate-fadeUp my-8">
+      <AuthSplitLayout>
         <WorkspaceBrand
           workspace={workspace}
           caption={workspaceRequired ? 'No workspace named' : 'Registration by invitation'}
@@ -145,12 +146,12 @@ export default function SignUpPage() {
             Back to sign in
           </Link>
         </div>
-      </div>
+      </AuthSplitLayout>
     );
   }
 
   return (
-    <div className="w-full max-w-[460px] p-8 card animate-fadeUp my-8">
+    <AuthSplitLayout>
       {/* Whose front door this is (workspace-realm.js), named in words as well
           as in branding — the form below binds the account to it. */}
       <WorkspaceBrand workspace={workspace} caption="Supplier registration" naming={joining} />
@@ -179,9 +180,9 @@ export default function SignUpPage() {
                 placeholder="Acme Manufacturing Ltd"
                 value={companyName}
                 onChange={(e) => setCompanyName(e.target.value)}
-                className="pl-8.5"
+                className="h-10 rounded-xl pl-10 disabled:opacity-55"
               />
-              <Building2 className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-fg-subtle" />
+              <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
             </div>
           </div>
 
@@ -198,9 +199,9 @@ export default function SignUpPage() {
                 placeholder="partner@domain.com"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                className="pl-8.5"
+                className="h-10 rounded-xl pl-10 disabled:opacity-55"
               />
-              <Mail className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-fg-subtle" />
+              <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
             </div>
           </div>
 
@@ -218,9 +219,9 @@ export default function SignUpPage() {
                 disabled={loading}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                className="pl-8.5"
+                className="h-10 rounded-xl pl-10 disabled:opacity-55"
               />
-              <KeyRound className="absolute left-2.5 top-1/2 -translate-y-1/2 size-3.5 text-fg-subtle" />
+              <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
             </div>
             <PasswordChecklist value={password} id="signup-password-rules" />
           </div>
@@ -239,7 +240,7 @@ export default function SignUpPage() {
               value={gstin}
               onChange={(e) => setGstin(e.target.value.toUpperCase())}
               aria-describedby="signup-gstin-note"
-              className="mono uppercase"
+              className="mono h-10 rounded-xl uppercase"
             />
             <p id="signup-gstin-note" className="mt-1 text-xs text-fg-muted">
               {pan
@@ -254,7 +255,7 @@ export default function SignUpPage() {
         <button
           type="submit"
           disabled={loading || !known}
-          className="btn btn-v w-full h-9 justify-center disabled:opacity-50 disabled:cursor-not-allowed mt-2"
+          className="btn btn-v w-full h-10 rounded-full justify-center disabled:opacity-50 disabled:cursor-not-allowed mt-2"
         >
           {loading ? (
             <>
@@ -282,6 +283,6 @@ export default function SignUpPage() {
           </Link>
         </p>
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }
