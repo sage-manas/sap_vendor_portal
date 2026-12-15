@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { Building2, KeyRound, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
 import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
+import { AuthSplitLayout } from '@/components/portal/SignInHero';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { rememberWorkspace, forgetStoredWorkspace, withWorkspace } from '@/lib/workspace-slug';
 import { forgetWhoami } from '@/lib/whoami';
@@ -92,7 +93,7 @@ export default function SignInPage() {
   };
 
   return (
-    <div className="w-full max-w-[420px] p-8 card animate-fadeUp">
+    <AuthSplitLayout>
       {/* Whose front door this is (workspace-realm.js) */}
       <WorkspaceBrand workspace={workspace} caption="Supplier portal · VendorConnect" naming={naming} />
 
@@ -115,12 +116,12 @@ export default function SignInPage() {
               type="text"
               required
               disabled={loading}
-              placeholder="VND-40012 or partner@domain.com"
+              placeholder="VND-40012 or you@firm.com"
               value={vendorIdOrEmail}
               onChange={(e) => setVendorIdOrEmail(e.target.value)}
-              className="pl-9 disabled:opacity-55"
+              className="h-10 rounded-xl pl-10 disabled:opacity-55"
             />
-            <Building2 className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
           </div>
         </div>
 
@@ -144,16 +145,16 @@ export default function SignInPage() {
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="pl-9 disabled:opacity-55"
+              className="h-10 rounded-xl pl-10 disabled:opacity-55"
             />
-            <KeyRound className="absolute left-3 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
           </div>
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="btn btn-v w-full h-10 justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+          className="btn btn-v w-full h-10 rounded-full justify-center disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <>
@@ -171,7 +172,7 @@ export default function SignInPage() {
 
       {/* Footer onboarding links. A workspace that admits suppliers by
           invitation only has no register link to offer. */}
-      <div className="mt-8 border-t border-border pt-6 text-center">
+      <div className="mt-6 border-t border-border pt-5 text-center">
         {selfRegistrationOpen ? (
           <p className="text-sm text-fg-muted">
             New supplier?{' '}
@@ -192,6 +193,6 @@ export default function SignInPage() {
           </p>
         )}
       </div>
-    </div>
+    </AuthSplitLayout>
   );
 }

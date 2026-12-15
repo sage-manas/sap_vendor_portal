@@ -789,3 +789,129 @@ textarea:focus-visible {
   body:has(.print-slip) .print-slip { position: absolute; top: 0; left: 0; width: 100%; max-width: none; padding: 0; }
 }
 
+
+/* ── Sign-in: split screen with an illustrated hero ───────────────────────
+   The ground, the two big circles and the illustration are all mixed from
+   the accent, so a tenant's brand colour carries through. The motion is slow
+   and small, and switched off for anyone who asks for reduced motion. */
+@layer components {
+  .signin-ground {
+    position: fixed;
+    inset: 0;
+    z-index: 0;
+    overflow: hidden;
+    pointer-events: none;
+    background: color-mix(in srgb, var(--accent-solid) 6%, var(--surface));
+  }
+  .signin-orb {
+    position: absolute;
+    border-radius: 9999px;
+    background: color-mix(in srgb, var(--accent-solid) 16%, var(--surface));
+  }
+  .signin-orb-tr { width: 34rem; height: 34rem; top: -20rem; right: -12rem; }
+  .signin-orb-bl {
+    width: 28rem; height: 28rem; bottom: -19rem; left: -10rem;
+    background: color-mix(in srgb, var(--accent-solid) 11%, var(--surface));
+  }
+
+  .auth-page-wrapper .signin-card {
+    border-radius: 24px;
+    border-color: color-mix(in srgb, var(--accent-solid) 10%, var(--border));
+    box-shadow: 0 24px 60px -24px color-mix(in srgb, var(--accent-solid) 30%, transparent),
+                0 2px 6px rgb(14 14 17 / 0.04);
+  }
+
+  .signin-feature-tile {
+    background: var(--surface);
+    box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--accent-solid) 35%, transparent);
+    transition: transform var(--duration-base) var(--ease-out);
+  }
+  li:hover > .signin-feature-tile { transform: translateY(-3px); }
+
+  /* The logo's wordmark is navy; on the dark ground it sits on a light plate. */
+  .dark .signin-logo {
+    padding: 8px 12px;
+    border-radius: 12px;
+    background: #fff;
+    color: var(--slate-950);
+  }
+  .signin-logo-tag { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 25%, transparent); }
+  .dark .signin-logo-tag { color: var(--slate-950); border-color: rgb(14 14 17 / 0.25); }
+
+  /* The illustration's palette. */
+  .signin-illo {
+    --i-strong: var(--accent-solid);
+    --i-mid: color-mix(in srgb, var(--accent-solid) 58%, var(--surface));
+    --i-soft: color-mix(in srgb, var(--accent-solid) 24%, var(--surface));
+    --i-faint: color-mix(in srgb, var(--accent-solid) 12%, transparent);
+    overflow: visible;
+  }
+  .signin-illo .f-strong { fill: var(--i-strong); }
+  .signin-illo .f-mid    { fill: var(--i-mid); }
+  .signin-illo .f-soft   { fill: var(--i-soft); }
+  .signin-illo .f-faint  { fill: var(--i-faint); }
+  .signin-illo .f-paper  { fill: var(--surface); }
+  .signin-illo .illo-doc-sheet {
+    stroke: var(--i-soft);
+    stroke-width: 1.5;
+    filter: drop-shadow(0 8px 14px color-mix(in srgb, var(--accent-solid) 22%, transparent));
+  }
+  .signin-illo .illo-doc-title { font: 700 24px/1 var(--font-sans, system-ui); fill: color-mix(in srgb, var(--accent-solid) 45%, var(--fg)); letter-spacing: 0.04em; }
+  .signin-illo .illo-orbit {
+    fill: none;
+    stroke: var(--i-mid);
+    stroke-width: 1.5;
+    stroke-linecap: round;
+    stroke-dasharray: 4 7;
+  }
+  .signin-illo .illo-check {
+    fill: none;
+    stroke: var(--accent-fg);
+    stroke-width: 4.5;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+    stroke-dasharray: 36;
+  }
+
+  .signin-illo :is(.illo-laptop, .illo-boxes, .illo-doc, .illo-badge, .illo-halo, .illo-spark, .illo-bar) {
+    transform-box: fill-box;
+    transform-origin: center;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .signin-illo .illo-laptop { animation: illo-float 7s ease-in-out infinite; }
+    .signin-illo .illo-boxes  { animation: illo-float 8s ease-in-out -2s infinite; }
+    .signin-illo .illo-doc    { animation: illo-doc 6s ease-in-out -1s infinite; }
+    .signin-illo .illo-badge  { animation: illo-badge 6s ease-in-out infinite; }
+    .signin-illo .illo-check  { animation: illo-check 6s ease-in-out infinite; }
+    .signin-illo .illo-halo   { animation: illo-halo 9s ease-in-out infinite; }
+    .signin-illo .illo-orbit  { animation: illo-orbit 2.4s linear infinite; }
+    .signin-illo .illo-bar    { animation: illo-bar 4s ease-in-out infinite; }
+    .signin-illo .illo-bar-2  { animation-delay: 0.5s; }
+    .signin-illo .illo-bar-3  { animation-delay: 1s; }
+    .signin-illo .illo-spark   { animation: illo-spark 3.2s ease-in-out infinite; }
+    .signin-illo .illo-spark-2 { animation-delay: 1.1s; }
+    .signin-illo .illo-spark-3 { animation-delay: 2.2s; }
+  }
+
+  @keyframes illo-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-6px); } }
+  @keyframes illo-doc {
+    0%, 100% { transform: translateY(0) rotate(0deg); }
+    50%      { transform: translateY(-9px) rotate(-1.5deg); }
+  }
+  @keyframes illo-badge {
+    0%, 70%, 100% { transform: scale(1); }
+    78%           { transform: scale(1.1); }
+    86%           { transform: scale(0.97); }
+  }
+  /* The tick redraws itself once a cycle, as the badge pops. */
+  @keyframes illo-check {
+    0%, 62%  { stroke-dashoffset: 0; }
+    66%      { stroke-dashoffset: 36; }
+    80%, 100% { stroke-dashoffset: 0; }
+  }
+  @keyframes illo-halo { 0%, 100% { transform: scale(1); opacity: 1; } 50% { transform: scale(1.04); opacity: 0.75; } }
+  @keyframes illo-orbit { to { stroke-dashoffset: -22; } }
+  @keyframes illo-bar { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
+  @keyframes illo-spark { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.2); } }
+}
