@@ -31,7 +31,7 @@ const inter = localFont({
 });
 
 export const metadata = {
-  title: "Supplier Portal",
+  title: "Vendor Portal",
   description: "Register as a supplier, quote for requests, manage purchase orders and shipments, submit invoices, and track payments — all in one place.",
 };
 

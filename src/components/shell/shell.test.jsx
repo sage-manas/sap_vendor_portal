@@ -15,7 +15,7 @@ const NAV = [
 ];
 
 const renderShell = () => render(
-  <AppShell surface="supplier" identity={{ mark: 'N', title: 'Nucleus Manufacturing', caption: 'Supplier portal' }} nav={NAV}>
+  <AppShell surface="supplier" identity={{ title: 'Nucleus Manufacturing', caption: 'Vendor Portal' }} nav={NAV}>
     <input aria-label="Search orders" />
     <p>page content</p>
   </AppShell>,
@@ -26,7 +26,7 @@ describe('AppShell', () => {
 
   it('labels every navigation item and marks the current one', () => {
     renderShell();
-    const nav = screen.getByRole('navigation', { name: 'Supplier portal navigation' });
+    const nav = screen.getByRole('navigation', { name: 'Vendor Portal navigation' });
     expect(nav).toHaveTextContent('Overview');
     expect(screen.getByRole('button', { name: /^Overview/ })).toHaveAttribute('aria-current', 'page');
   });
@@ -42,7 +42,7 @@ describe('AppShell', () => {
     render(
       <AppShell
         surface="workspace"
-        identity={{ mark: 'N', title: 'Nucleus Manufacturing' }}
+        identity={{ title: 'Nucleus Manufacturing' }}
         nav={[NAV[0], ...many]}
         footerNav={[{ key: 'settings', label: 'Settings', onClick: () => {}, active: true }]}
       >

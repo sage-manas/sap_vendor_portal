@@ -95,7 +95,7 @@ export default function SignInPage() {
   return (
     <AuthSplitLayout>
       {/* Whose front door this is (workspace-realm.js) */}
-      <WorkspaceBrand workspace={workspace} caption="Supplier portal · VendorConnect" naming={naming} />
+      <WorkspaceBrand workspace={workspace} caption="Vendor Portal · VendorConnect" naming={naming} />
 
       {/* Form Error Message */}
       {error && (

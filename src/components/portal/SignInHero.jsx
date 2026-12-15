@@ -21,24 +21,24 @@ const FEATURES = [
 ];
 
 /**
- * The company logo (public/uvira-logo.png) with its tagline set as text: the
- * artwork's own tagline is too small to read at this size, so it was cut from
- * the image and is drawn here instead.
+ * The company logo with its tagline set as text: the artwork's own tagline is
+ * too small to read at this size, so it was cut from the image and is drawn
+ * here instead.
+ *
+ * Two files, one per theme. public/uvira-logo.png has a navy wordmark for the
+ * light theme; public/uvira-logo-dark.png is the same artwork with the wordmark
+ * in the dark theme's --fg (#EAEDF4) and the white it was blended with turned
+ * into transparency. The theme is a class on <html>, not the OS setting, so the
+ * switch is the dark: variant rather than a <picture> media query.
  */
 export function UviraLogo() {
+  // unoptimized: the optimiser re-encodes at quality 75, which fringes the
+  // logo's gradients; the files are already sized for this use.
+  const common = { width: 1000, height: 346, priority: true, unoptimized: true };
   return (
     <div className="signin-logo inline-flex w-max flex-col">
-      {/* unoptimized: the optimiser re-encodes at quality 75, which fringes the
-          logo's gradients; the file is already sized for this use. */}
-      <Image
-        src="/uvira-logo.png"
-        alt="UVIRA.ai"
-        width={1000}
-        height={346}
-        priority
-        unoptimized
-        className="h-[59px] w-auto self-start"
-      />
+      <Image src="/uvira-logo.png" alt="UVIRA.ai" {...common} className="h-[59px] w-auto self-start dark:hidden" />
+      <Image src="/uvira-logo-dark.png" alt="UVIRA.ai" {...common} className="hidden h-[59px] w-auto self-start dark:block" />
       <p className="signin-logo-tag mt-1.5 border-t pt-1 text-[8.5px] font-semibold uppercase tracking-[0.2em]">
         Intelligence with purpose
       </p>

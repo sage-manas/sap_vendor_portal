@@ -24,7 +24,7 @@ export default function PortalLayout({ children }) {
   const pathname = usePathname();
   const { activeTab, setActiveTab, state, handleResetDatabase, logout } = usePortal();
   const { isTenantStaff } = useWhoami();
-  const { companyName: buyerName, branding } = useWorkspaceRealm();
+  const { companyName: buyerName } = useWorkspaceRealm();
 
   const isAuthPage = isAuthPath(pathname);
 
@@ -109,10 +109,8 @@ export default function PortalLayout({ children }) {
         surface="supplier"
         inlineLg={inlineLg}
         identity={{
-          logo: branding?.logo || null,
-          mark: (buyerName || 'VendorConnect').charAt(0).toUpperCase(),
           title: buyerName || 'VendorConnect',
-          caption: 'Supplier portal',
+          caption: 'Vendor Portal',
         }}
         nav={nav}
         footerNav={footerNav}

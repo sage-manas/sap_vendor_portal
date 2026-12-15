@@ -1,26 +1,13 @@
 'use client';
 
 import React from 'react';
-import { Building2 } from 'lucide-react';
 import { brandMark } from '@/lib/branding';
 
-// The square mark: a tenant's logo when it has one, else the product's own.
-function Mark({ logo, name }) {
-  if (logo) {
-    // A tenant's logo is an arbitrary remote URL chosen at runtime, so it
-    // cannot go through next/image's configured-domains optimiser.
-    // eslint-disable-next-line @next/next/no-img-element
-    return <img src={logo} alt={`${name} logo`} className="mb-4 h-10 max-w-[180px] object-contain" />;
-  }
-  return (
-    <div
-      className="mb-4 flex size-10 shrink-0 items-center justify-center rounded-lg"
-      style={{ backgroundColor: 'var(--accent-solid)', color: 'var(--accent-fg)' }}
-      aria-hidden="true"
-    >
-      <Building2 className="size-5" strokeWidth={1.5} />
-    </div>
-  );
+// The square mark: always the product's own (the U from the UVIRA logo), never
+// a tenant's logo; the workspace is named in words below it.
+function Mark() {
+  // eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient
+  return <img src="/uvira-mark.png" alt="" aria-hidden="true" width={128} height={128} className="mb-4 size-10 shrink-0 object-contain" />;
 }
 
 /**
@@ -38,11 +25,11 @@ function Mark({ logo, name }) {
  * resolved.
  */
 export default function WorkspaceBrand({ workspace, caption, naming }) {
-  const { logo, name } = brandMark(workspace);
+  const { name } = brandMark(workspace);
 
   return (
     <div className="mb-8 flex flex-col items-center text-center">
-      <Mark logo={logo} name={name} />
+      <Mark />
       <h1 className="text-xl font-semibold text-fg">{name}</h1>
       {/* Unbranded, the heading is already "VendorConnect"; don't say it twice. */}
       <p className="mt-1 text-sm text-fg-muted">{name === 'VendorConnect' ? caption?.replace(/ · VendorConnect$/, '') : caption}</p>
