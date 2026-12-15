@@ -35,20 +35,26 @@
      navy hue (~225°) drawn from the logo's wordmark, replacing v2's neutral
      graphite. The deep end is the wordmark navy; the light end is a cool white
      — never the logo's cream, which is a logo plate, not an app canvas. */
+  /* v3: the SSDN supplier-portal design (violet-tinted neutrals). The names
+     stay; the values are the design's --page/--panel/--line/--mute/--ink and
+     its dark-theme counterparts, with steps filled in between. */
   --slate-0: #FFFFFF;
-  --slate-25: #F2F4F9;
-  --slate-50: #EAEDF4;
-  --slate-100: #DEE3EE;
-  --slate-200: #C7CEDF;
-  --slate-300: #ADB5CA;
-  --slate-400: #939CB4;
-  --slate-500: #5D6579;
-  --slate-600: #454D61;
-  --slate-700: #343B4D;
-  --slate-800: #252B3A;
-  --slate-850: #1C2130;
-  --slate-900: #141927;
-  --slate-950: #090D18;
+  --slate-25: #F5F5F8;   /* design --panel */
+  --slate-50: #ECECF2;   /* design --line */
+  --slate-100: #E2DFEC;
+  --slate-200: #D2CDE2;
+  --slate-300: #A9A4C9;  /* design dark --mute */
+  --slate-400: #9C97BE;
+  --slate-500: #615D7E;   /* design --mute, nudged to 4.5:1 on tints */
+  --slate-600: #5B5878;  /* design --mute */
+  --slate-700: #3A3560;
+  --slate-800: #2A2644;  /* design dark --line */
+  --slate-850: #221D40;  /* design dark --soft2 */
+  --slate-900: #1B1830;  /* design dark --bg (cards) */
+  --slate-925: #12101D;  /* design dark --panel */
+  --slate-950: #0A0912;  /* design dark --page */
+  --ink: #16122E;        /* design --ink */
+  --ink-dark: #F1EEFC;   /* design dark --ink */
 
   --radius-control: 10px;  /* inputs, nav rows */
   --radius-tile: 14px;     /* tiles and cards nested inside a container */
@@ -60,15 +66,15 @@
   --duration-base: 180ms;
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
-  /* The accent, from tenant branding. Default: the Uvira violet #7A3FD6, the
-     logo's dominant hue. A tenant still overrides it, exactly as before. */
-  --color-emerald-default-rgb: 122, 63, 214;
+  /* The accent, from tenant branding. Default: the design's violet #6C2CF2
+     (was the Uvira #7A3FD6). A tenant still overrides it, exactly as before. */
+  --color-emerald-default-rgb: 108, 44, 242; /* design --accent #6C2CF2 */
 
   /* The logo's second hue, cyan. It is NOT the accent: it never competes with
      an action. It carries information — chart series 2, the ordinal ramp, the
      info state — so the two brand hues read as a pair, as they do in the mark.
      Its own value per theme, each validated against that theme's surface. */
-  --accent-2: #0F7A91;
+  --accent-2: #0B8A96;   /* design --teal #0E9AA7, nudged to 3:1 on the canvas */
 
   /* The logo's cream, and the one place it belongs: the ground behind a
      signed-out screen, where the mark is the subject and no data competes
@@ -78,23 +84,24 @@
   --auth-card-border: #E5DECD;
 
   /* ── 2. Semantic (light) ─────────────────────────────────────────────── */
-  --canvas: var(--slate-25);
+  --canvas: #E9E9ED;                  /* design --page */
   /* White, as the bg-surface utility (legacy --color-surface-rgb) already is:
      cards and the nav pill float on the canvas and on the shell panel. */
   --surface: var(--slate-0);
-  --subtle: var(--slate-50);
-  --hover: var(--slate-25);
-  --border: var(--slate-100);
+  --subtle: var(--slate-25);
+  --hover: #F6F3FE;                   /* design --soft2 */
+  --border: var(--slate-50);
   --border-strong: var(--slate-200);
-  --input-border: #7C8498;            /* ≥3:1 on canvas and surface — WCAG 1.4.11 */
-  --fg: var(--slate-950);
+  --input-border: #807B9C;            /* ≥3:1 on canvas and surface — WCAG 1.4.11 */
+  --fg: var(--ink);
   --fg-muted: var(--slate-600);
   --fg-subtle: var(--slate-500);
 
-  --success: #2B7550;  --success-tint: #E7F3EC;
-  --warning: #8A5A0F;  --warning-tint: #FBF1DF;
-  --danger:  #B02F27;  --danger-tint:  #FBE9E7;
-  --info:    #0F6C80;  --info-tint:    #E2F1F5;
+  /* The design's state colours (--good, --warn, --bad, --info and their -bg). */
+  --success: #15803D;  --success-tint: #E8F7ED;
+  --warning: #B45309;  --warning-tint: #FDF3E1;
+  --danger:  #C42727;  --danger-tint:  #FDEAEA;
+  --info:    #1D4ED8;  --info-tint:    #E3EEFC;
 
   --accent: rgb(var(--color-emerald-default-rgb));
   /* Fallbacks for browsers without relative colour syntax; the @supports
@@ -103,7 +110,7 @@
      properties are never rejected at parse time, so the last one always
      wins.) */
   --accent-text: color-mix(in oklab, var(--accent) 80%, black);
-  --accent-tint: color-mix(in srgb, var(--accent) 9%, var(--surface));
+  --accent-tint: color-mix(in srgb, var(--accent) 11%, var(--surface)); /* ≈ design --soft #EFE9FE */
   --accent-fg: #FFFFFF;
   --accent-solid: var(--accent);
 
@@ -131,16 +138,16 @@
   --chart-axis: var(--fg-subtle);
 
   /* ── 3. Legacy (triplets) → Ledger ───────────────────────────────────── */
-  --color-base-rgb: 242, 244, 249;
+  --color-base-rgb: 233, 233, 237;
   --color-surface-rgb: 255, 255, 255;
-  --color-surface2-rgb: 234, 237, 244;
+  --color-surface2-rgb: 245, 245, 248;
   --color-surface3-rgb: 255, 255, 255;
-  --color-border-rgb: 222, 227, 238;
-  --color-border-subtle-rgb: 234, 237, 244;
-  --color-border-em-rgb: 199, 206, 223;
-  --color-text-primary-rgb: 9, 13, 24;
-  --color-text-secondary-rgb: 69, 77, 97;
-  --color-text-tertiary-rgb: 93, 101, 121;
+  --color-border-rgb: 236, 236, 242;
+  --color-border-subtle-rgb: 245, 245, 248;
+  --color-border-em-rgb: 210, 205, 226;
+  --color-text-primary-rgb: 22, 18, 46;
+  --color-text-secondary-rgb: 91, 88, 120;
+  --color-text-tertiary-rgb: 97, 93, 126;
   --color-emerald-dim: var(--accent-tint);
 }
 
@@ -151,15 +158,15 @@
   --hover: var(--slate-850);
   --border: var(--slate-800);
   --border-strong: var(--slate-700);
-  --input-border: var(--slate-400);   /* 500 falls under 3:1 on the graphite surface */
-  --fg: var(--slate-50);
+  --input-border: var(--slate-400);   /* 500 falls under 3:1 on the dark surface */
+  --fg: var(--ink-dark);
   --fg-muted: var(--slate-300);
   --fg-subtle: var(--slate-400);
 
-  --success: #62C08F;  --success-tint: #14261D;
-  --warning: #D9A54C;  --warning-tint: #2A2112;
-  --danger:  #F07C72;  --danger-tint:  #2E1715;
-  --info:    #4FBDD6;  --info-tint:    #0C2832;
+  --success: #4ADE80;  --success-tint: #12301F;
+  --warning: #F6B85A;  --warning-tint: #3A2A10;
+  --danger:  #FF8080;  --danger-tint:  #401818;
+  --info:    #8AB4FF;  --info-tint:    #172447;
 
   /* Same tenant colour, lifted to read on near-black (fallbacks; see the
      @supports block). */
@@ -169,7 +176,7 @@
   --accent-fg: var(--slate-950);
 
   /* The cyan, lifted to read on the navy surface. */
-  --accent-2: #4FC3DC;
+  --accent-2: #3CCAD6;   /* design dark --teal */
 
   /* No cream in the dark: it is a light-theme surface. The plate is the navy
      canvas, with the same violet glow over it. */
@@ -191,16 +198,16 @@
   --chart-seq-3: #52B5CE;
   --chart-seq-4: #9BE0F0;
 
-  --color-base-rgb: 9, 13, 24;
-  --color-surface-rgb: 20, 25, 39;
-  --color-surface2-rgb: 28, 33, 48;
-  --color-surface3-rgb: 28, 33, 48;
-  --color-border-rgb: 37, 43, 58;
-  --color-border-subtle-rgb: 28, 33, 48;
-  --color-border-em-rgb: 52, 59, 77;
-  --color-text-primary-rgb: 234, 237, 244;
-  --color-text-secondary-rgb: 173, 181, 202;
-  --color-text-tertiary-rgb: 147, 156, 180;
+  --color-base-rgb: 10, 9, 18;
+  --color-surface-rgb: 27, 24, 48;
+  --color-surface2-rgb: 34, 29, 64;
+  --color-surface3-rgb: 34, 29, 64;
+  --color-border-rgb: 42, 38, 68;
+  --color-border-subtle-rgb: 34, 29, 64;
+  --color-border-em-rgb: 58, 53, 96;
+  --color-text-primary-rgb: 241, 238, 252;
+  --color-text-secondary-rgb: 169, 164, 201;
+  --color-text-tertiary-rgb: 156, 151, 190;
 
   color-scheme: dark;
 }

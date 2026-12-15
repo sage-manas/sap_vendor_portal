@@ -104,10 +104,10 @@ for (const [theme, vars] of [['light', root], ['dark', dark]]) {
 }
 
 // Tenant accents, through the CSS derivation:
-//   light: text = L≤0.5, tint = 9% over surface, button = raw accent
+//   light: text = L≤0.5, tint = 11% over surface, button = raw accent
 //   dark:  text = L≥0.76, button = L≥0.70, tint = 14% over surface
 const TENANTS = {
-  default: '#7A3FD6', v2Pink: '#E8457E', ledgerInk: '#1E4FD0', seededGreen: '#2F6F4E', oldCoral: '#CC785C', yellow: '#F5C518',
+  default: '#6C2CF2', uvira: '#7A3FD6', v2Pink: '#E8457E', ledgerInk: '#1E4FD0', seededGreen: '#2F6F4E', oldCoral: '#CC785C', yellow: '#F5C518',
   sky: '#38BDF8', violet: '#7C3AED', rose: '#E11D48', black: '#111111', lime: '#A3E635',
 };
 const lightSurface = hexToRgb(resolve(root, '--surface'));
@@ -119,7 +119,7 @@ for (const [name, h] of Object.entries(TENANTS)) {
   const a = hexToRgb(h);
   const rows = [];
   const lText = withL(a, (L) => Math.min(L, 0.5));
-  const lTint = mix(a, lightSurface, 0.09);
+  const lTint = mix(a, lightSurface, 0.11);
   rows.push(check('light text/surface', lText, lightSurface, 4.5));
   rows.push(check('light text/canvas', lText, lightCanvas, 4.5));
   rows.push(check('light text/tint', lText, lTint, 4.5));
