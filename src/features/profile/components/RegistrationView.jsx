@@ -17,7 +17,8 @@ import {
   Eye,
   EyeOff,
   Search,
-  RefreshCw
+  RefreshCw,
+  Building2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import FileUploadZone from '@/components/shared/FileUploadZone';
@@ -634,6 +635,7 @@ export default function RegistrationView({
 
       <PageHeader
         title="Company profile"
+        icon={Building2}
         description={isApproved
           ? 'The details your buyer holds for your company.'
           : isPending
@@ -1101,8 +1103,8 @@ export default function RegistrationView({
             </div>
           </div>
 
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-fg">Your registered details</h2>
+          <section className="card space-y-3 px-5 py-4">
+            <h2 className="text-[18px] leading-6 font-semibold text-fg">Your registered details</h2>
             <dl className="grid grid-cols-1 gap-x-10 border-t border-border md:grid-cols-2">
               {[
                 { label: 'Registered company name', val: state.profile.companyName },

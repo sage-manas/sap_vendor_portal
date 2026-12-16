@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
 import { Button } from '@/components/ui/button';
+import { PageIconContext } from './pageIcon';
 
 // The one application shell for all three surfaces — supplier portal, tenant
 // workspace and platform console. Each layout supplies its own navigation
@@ -229,6 +230,7 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
     };
   }, [sheetOpen]);
 
+  const activeIcon = [...nav, ...footerNav].find((item) => item.active)?.icon || null;
   const inline = nav.slice(0, Math.max(INLINE_XL, inlineLg));
   const overflow = [
     ...nav.slice(inlineLg).map((item, i) => ({ item, inlineXl: inlineLg + i < INLINE_XL })),
@@ -295,7 +297,7 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
           positioned content (sr-only table captions), which otherwise anchors
           to the page and stretches the document past the shell. */}
       <main id={mainId} className="shell-panel relative mx-2 mb-2 min-h-0 flex-1 overflow-y-auto md:mx-4 md:mb-4">
-        {children}
+        <PageIconContext.Provider value={activeIcon}>{children}</PageIconContext.Provider>
       </main>
     </div>
   );

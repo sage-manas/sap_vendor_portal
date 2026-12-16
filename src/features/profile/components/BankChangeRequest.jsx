@@ -114,10 +114,10 @@ export function BankChangeRequest({ profile, onSubmit }) {
   };
 
   return (
-    <section className="space-y-4">
+    <section className="card space-y-3 px-5 py-4">
       <div className="flex items-center justify-between gap-4">
-        <h2 className="flex items-center gap-2 text-lg font-semibold text-fg">
-          <Landmark className="size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+        <h2 className="flex items-center gap-2.5 text-[18px] leading-6 font-semibold text-fg">
+          <Landmark className="size-5 text-fg-muted" strokeWidth={1.6} aria-hidden="true" />
           Bank account
         </h2>
         {!open && !awaitingSap && (

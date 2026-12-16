@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Box, Download, FileText, Plus, Search, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/Page';
+import { StatCard } from '@/components/ui/dashboard';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { SegmentedControl, Tabs } from '@/components/ui/controls';
@@ -32,28 +33,6 @@ const WIZARD_STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents',
 // One figure of the four across the top: label, number, note, and an icon in
 // a ring at the top right. The first card is the solid accent one, as in the
 // supplier-portal design.
-function StatCard({ icon: Icon, label, value, note, featured = false }) {
-  return (
-    <div
-      className={`relative flex min-h-28 flex-col gap-2 rounded-lg border p-4 ${featured
-        ? 'border-accent-solid bg-accent-solid text-accent-fg'
-        : 'border-border bg-surface text-fg'}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`absolute top-3 right-3 grid size-9 place-items-center rounded-full border ${featured
-          ? 'border-transparent bg-white/90 text-accent-text'
-          : 'border-border bg-surface text-fg'}`}
-      >
-        <Icon className="size-[18px]" strokeWidth={1.75} />
-      </span>
-      <span className="pr-12 text-sm font-medium">{label}</span>
-      <span className="text-[28px] leading-8 font-medium tracking-[-0.02em] tabular-nums">{value}</span>
-      <span className={`text-sm ${featured ? 'text-accent-fg/80' : 'text-fg-muted'}`}>{note}</span>
-    </div>
-  );
-}
-
 // An empty list: a soft ring with an icon, a line saying why, and the way on.
 function EmptyBlock({ icon: Icon, title, text, action }) {
   return (

@@ -161,20 +161,21 @@ function ProgressSteps({ steps }) {
         <li
           key={step.label}
           aria-current={step.active ? 'step' : undefined}
-          className="relative min-w-0 pr-3 xl:px-3 xl:text-center"
+          className="relative min-w-0 pr-3"
         >
-          {/* Circle centre to circle centre, short of each by the same gap. */}
+          {/* From just past this node to just short of the next (the design's
+              left-aligned track). */}
           {i < steps.length - 1 && (
             <span
               aria-hidden="true"
-              className={`absolute top-3.5 left-[calc(50%+1.5rem)] hidden h-0.5 w-[calc(100%-3rem)] rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
+              className={`absolute top-3.5 left-10 right-2 hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
             />
           )}
           {/* The design's palette: green once done, the accent ringed in an
               18% halo for the current step, a quiet outline for what is to come. */}
           <span
             aria-hidden="true"
-            className={`relative z-10 mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold xl:mx-auto ${
+            className={`relative z-10 mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
               step.done
                 ? 'border-success bg-success text-white'
                 : step.active
@@ -549,6 +550,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
       <div className="space-y-6 pb-16">
         <PageHeader
           title="RFQs"
+          icon={ClipboardList}
           description={(
             <>
               Quote on requests you have been invited to, and revise a quotation while bidding is open.{' '}
@@ -576,7 +578,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                 padding, so even scrolled to the end the list is whole. */}
             <div className="relative lg:min-h-[min(32rem,calc(100dvh-16rem))] lg:self-stretch">
             <div className="lg:absolute lg:inset-0">
-            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[min(100%,calc(100dvh-11rem))] lg:overflow-y-auto lg:overscroll-contain">
+            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[min(100%,calc(100dvh-11rem))] lg:overflow-y-auto lg:overscroll-contain no-scrollbar">
               <Tabs
                 aria-label="Which RFQs to show"
                 value={scope}
@@ -665,7 +667,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                   {tagFor(activeRfq)}
                 </header>
 
-                <section aria-labelledby="rfq-progress-h" className="rounded-2xl bg-accent-tint px-5 pt-4 pb-[1.125rem]">
+                <section aria-labelledby="rfq-progress-h" className="rounded-[20px] bg-hover px-5 pt-4 pb-[1.125rem]">
                   <h3 id="rfq-progress-h" className="mb-3 text-sm font-semibold text-fg">Progress</h3>
                   <ProgressSteps steps={progressSteps} />
                 </section>

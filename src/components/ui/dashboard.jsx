@@ -197,3 +197,38 @@ export function DocumentHero({ status, statusVariant, statusTone, id, idAs: IdTa
     </section>
   );
 }
+
+/**
+ * A figure in a card with a round icon — the design's KPI tile. `featured`
+ * fills it with the accent (the first tile in a row). `layout="row"` puts the
+ * icon on the left of the figure (the Reports tiles); the default puts it in
+ * the top-right corner over a label, figure and note (the ASN tiles).
+ */
+export function StatCard({ icon: Icon, label, value, note, featured = false, layout = 'stack', empty = false }) {
+  const shell = featured ? 'border-accent-solid bg-accent-solid text-accent-fg' : 'border-border bg-surface text-fg';
+  const chip = featured ? 'border-transparent bg-white/90 text-[var(--accent-ink)]' : 'border-border bg-surface text-fg';
+  if (layout === 'row') {
+    return (
+      <div className={`flex items-center gap-3 rounded-lg border px-4 py-3.5 ${shell}`}>
+        <span aria-hidden="true" className={`grid size-10 shrink-0 place-items-center rounded-full border ${chip}`}>
+          <Icon className="size-[18px]" strokeWidth={1.75} />
+        </span>
+        <span className="min-w-0">
+          <span className={`block text-[20px] leading-7 font-semibold tabular-nums ${empty && !featured ? 'text-fg-subtle' : ''}`}>{value}</span>
+          <span className={`block text-sm ${featured ? 'text-accent-fg/85' : 'text-fg-muted'}`}>{label}</span>
+          {note && <span className={`block text-[13px] ${featured ? 'text-accent-fg/75' : 'text-fg-subtle'}`}>{note}</span>}
+        </span>
+      </div>
+    );
+  }
+  return (
+    <div className={`relative flex min-h-28 flex-col gap-2 rounded-lg border p-4 ${shell}`}>
+      <span aria-hidden="true" className={`absolute top-3 right-3 grid size-9 place-items-center rounded-full border ${chip}`}>
+        <Icon className="size-[18px]" strokeWidth={1.75} />
+      </span>
+      <span className="pr-12 text-sm font-medium">{label}</span>
+      <span className="text-[28px] leading-8 font-medium tracking-[-0.02em] tabular-nums">{value}</span>
+      <span className={`text-sm ${featured ? 'text-accent-fg/80' : 'text-fg-muted'}`}>{note}</span>
+    </div>
+  );
+}
