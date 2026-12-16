@@ -54,7 +54,7 @@ function Chrome({ children }) {
     <AppShell
       surface="workspace"
       mainId="workspace-content"
-      identity={{ logo: workspace?.branding?.logo || null, mark: name.charAt(0).toUpperCase(), title: name, caption: 'Workspace' }}
+      identity={{ title: name, caption: 'Workspace' }}
       nav={items.filter((item) => item.group !== 'admin')}
       footerNav={items.filter((item) => item.group === 'admin')}
       topbar={{
@@ -66,7 +66,7 @@ function Chrome({ children }) {
               name={user?.name || user?.email}
               caption={[roleLabel(user?.role), user?.name ? user?.email : null].filter(Boolean).join(' · ')}
               items={[
-                { label: 'Supplier portal', icon: Store, href: '/' },
+                { label: 'Vendor Portal', icon: Store, href: '/' },
                 'separator',
                 { label: 'Sign out', icon: LogOut, onClick: signOut },
               ]}

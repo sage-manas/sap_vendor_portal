@@ -41,7 +41,7 @@ function Chrome({ children }) {
     <AppShell
       surface="platform"
       mainId="platform-content"
-      identity={{ mark: 'V', title: 'VendorConnect', caption: 'Platform console' }}
+      identity={{ title: 'VendorConnect', caption: 'Platform console' }}
       nav={items.filter((item) => item.group !== 'admin')}
       footerNav={items.filter((item) => item.group === 'admin')}
       topbar={{

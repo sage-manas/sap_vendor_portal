@@ -835,15 +835,9 @@ textarea:focus-visible {
   }
   li:hover > .signin-feature-tile { transform: translateY(-3px); }
 
-  /* The logo's wordmark is navy; on the dark ground it sits on a light plate. */
-  .dark .signin-logo {
-    padding: 8px 12px;
-    border-radius: 12px;
-    background: #fff;
-    color: var(--slate-950);
-  }
+  /* The dark theme has its own logo file (light wordmark, SignInHero.jsx), so
+     the logo sits straight on the canvas in both themes. */
   .signin-logo-tag { color: var(--fg); border-color: color-mix(in srgb, var(--fg) 25%, transparent); }
-  .dark .signin-logo-tag { color: var(--slate-950); border-color: rgb(14 14 17 / 0.25); }
 
   /* The illustration's palette. */
   .signin-illo {

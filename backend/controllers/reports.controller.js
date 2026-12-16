@@ -351,7 +351,7 @@ const generateInvoicePDF = asyncHandler(async (req, res, next) => {
   doc.font('Helvetica-Bold').fontSize(8.5).fillColor('#1c1c1c').text('Declaration:', 50, y);
   doc.font('Helvetica-Oblique').fontSize(8.0).fillColor('#4b5563');
   y += 12;
-  doc.text('"This is a digital receipt processed and submitted through the VendorConnect Supplier Portal. All material specifications and unit prices are bound by and synchronized with the matching SAP purchase agreement logs."', 50, y, { width: 500 });
+  doc.text('"This is a digital receipt processed and submitted through the VendorConnect Vendor Portal. All material specifications and unit prices are bound by and synchronized with the matching SAP purchase agreement logs."', 50, y, { width: 500 });
 
   doc.end();
 });

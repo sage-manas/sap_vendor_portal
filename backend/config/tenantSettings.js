@@ -98,8 +98,8 @@ const SETTINGS = [
     type: 'url',
     default: '',
     label: 'Logo URL',
-    hint: 'Shown in the supplier portal header. Leave empty for the VendorConnect mark.',
-    readBy: 'supplier portal header, workspace chrome',
+    hint: 'Stored, but not currently displayed: every screen shows the UVIRA mark.',
+    readBy: 'nothing at present (the shell and sign-in show the UVIRA mark for every tenant)',
   },
   {
     key: 'branding.primaryColor',

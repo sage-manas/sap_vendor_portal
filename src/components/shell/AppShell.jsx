@@ -29,12 +29,19 @@ const INLINE_LG = 4;
 const INLINE_XL = 6;
 
 const SURFACE = {
-  supplier: { label: 'Supplier portal', header: '' },
+  supplier: { label: 'Vendor Portal', header: '' },
   workspace: { label: 'Workspace', header: '' },
   // Operators act across every tenant; an inverted header makes the console
   // impossible to mistake for a tenant workspace.
   platform: { label: 'Platform console', header: 'bg-fg text-canvas [&_.identity-caption]:text-canvas/70' },
 };
+
+// Every surface, whichever tenant or role, carries the product's own mark —
+// the U from the UVIRA logo — rather than a tenant's logo or initial.
+function BrandMark({ className }) {
+  // eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient
+  return <img src="/uvira-mark.png" alt="" width={128} height={128} className={`shrink-0 object-contain ${className}`} />;
+}
 
 const sr = (item) => item.count > 0 && <span className="sr-only">, {item.countLabel || `${item.count} pending`}</span>;
 
@@ -110,12 +117,7 @@ function Identity({ surface, identity }) {
   const s = SURFACE[surface];
   return (
     <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-1 pl-1 pr-3 ${s.header}`}>
-      <span className="grid size-9 shrink-0 place-items-center overflow-hidden rounded-full bg-accent-solid text-[13px] font-semibold text-accent-fg">
-        {identity.logo
-          // eslint-disable-next-line @next/next/no-img-element -- a tenant's own logo URL, chosen at runtime
-          ? <img src={identity.logo} alt="" className="size-full bg-surface object-contain" />
-          : identity.mark}
-      </span>
+      <BrandMark className="size-9" />
       <div className="hidden min-w-0 leading-tight sm:block">
         <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
         <p className="identity-caption truncate text-[12px] text-fg-muted">{identity.caption || s.label}</p>
@@ -161,12 +163,7 @@ function SidebarBody({ surface, identity, nav, footerNav, note, collapsed, onNav
   return (
     <>
       <div className={`flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 ${s.header}`}>
-        <span className="grid size-7 shrink-0 place-items-center overflow-hidden rounded-md bg-accent-solid text-[13px] font-semibold text-accent-fg">
-          {identity.logo
-            // eslint-disable-next-line @next/next/no-img-element -- a tenant's own logo URL, chosen at runtime
-            ? <img src={identity.logo} alt="" className="size-full bg-surface object-contain" />
-            : identity.mark}
-        </span>
+        <BrandMark className="size-7" />
         {!collapsed && (
           <div className="min-w-0 leading-tight">
             <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>

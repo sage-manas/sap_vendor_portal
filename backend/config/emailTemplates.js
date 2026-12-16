@@ -172,7 +172,7 @@ const TEMPLATES = {
           ? line`${workspaceName} has approved your supplier registration${sapVendorCode ? line`, and your vendor master code is ${strong(sapVendorCode)}` : ''}.`
           : line`${workspaceName} has not approved your supplier registration.`,
         ...(approved ? [] : [line`Reason given: ${em(reason || 'no reason recorded')}`]),
-        line`${link(portalUrl, 'Open the supplier portal')}`,
+        line`${link(portalUrl, 'Open the Vendor Portal')}`,
       ]
     ),
   }),
