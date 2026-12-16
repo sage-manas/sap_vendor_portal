@@ -276,7 +276,7 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
           <Identity surface={surface} identity={identity} />
         </div>
         <nav aria-label={`${s.label} navigation`} className="hidden min-w-0 flex-1 justify-center lg:flex">
-          <div className="flex items-center gap-0.5 rounded-pill border border-border bg-surface p-1 shadow-card">
+          <div className="flex items-center gap-0.5 rounded-pill bg-surface p-1 shadow-float">
             {inline.map((item, i) => (
               <PillItem key={item.key} item={item} display={i >= inlineLg ? 'hidden min-[1800px]:inline-flex' : 'inline-flex'} />
             ))}

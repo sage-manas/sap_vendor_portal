@@ -58,7 +58,7 @@
 
   --radius-control: 10px;  /* inputs, nav rows */
   --radius-tile: 14px;     /* tiles and cards nested inside a container */
-  --radius-container: 20px; /* cards, tables, panels */
+  --radius-container: 26px; /* cards, tables, panels (design: 26px cards) */
   --radius-overlay: 24px;  /* dialogs, drawers, popovers */
   --radius-pill: 999px;    /* buttons, chips, badges, segmented controls */
 
@@ -85,6 +85,7 @@
 
   /* ── 2. Semantic (light) ─────────────────────────────────────────────── */
   --canvas: #E9E9ED;                  /* design --page */
+  --panel: var(--slate-25);           /* the design panel: the page body under the top bar */
   /* White, as the bg-surface utility (legacy --color-surface-rgb) already is:
      cards and the nav pill float on the canvas and on the shell panel. */
   --surface: var(--slate-0);
@@ -115,6 +116,8 @@
   --accent-solid: var(--accent);
 
   --shadow-card: 0 1px 2px rgb(14 14 17 / 0.04);
+  /* Floating top-bar controls (nav pill, round buttons). */
+  --shadow-float: 0 1px 2px rgb(30 20 80 / 0.06), 0 4px 14px rgb(30 20 80 / 0.05);
   --shadow-popover: 0 8px 24px rgb(14 14 17 / 0.12), 0 0 0 1px rgb(14 14 17 / 0.04);
   --shadow-modal: 0 16px 48px rgb(14 14 17 / 0.18);
   --scrim: rgb(14 14 17 / 0.4);
@@ -153,6 +156,7 @@
 
 .dark {
   --canvas: var(--slate-950);
+  --panel: var(--slate-925);
   --surface: var(--slate-900);
   --subtle: var(--slate-850);
   --hover: var(--slate-850);
@@ -184,6 +188,7 @@
   --auth-card-border: var(--border);
 
   --shadow-card: inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --shadow-float: 0 1px 2px rgb(0 0 0 / 0.4), inset 0 1px 0 rgb(255 255 255 / 0.04);
   --shadow-popover: 0 8px 24px rgb(0 0 0 / 0.5), 0 0 0 1px rgb(255 255 255 / 0.04);
   --shadow-modal: 0 16px 48px rgb(0 0 0 / 0.6);
   --scrim: rgb(0 0 0 / 0.6);
@@ -290,6 +295,7 @@
   --text-3xl: 34px;  --text-3xl--line-height: 42px;
 
   --shadow-card: var(--shadow-card);
+  --shadow-float: var(--shadow-float);
   --shadow-popover: var(--shadow-popover);
   --shadow-modal: var(--shadow-modal);
 
@@ -546,7 +552,7 @@
     background-color: var(--surface);
     border: 1px solid var(--border);
     border-radius: var(--radius-container);
-    box-shadow: var(--shadow-card);
+    box-shadow: none; /* design: flat cards — a hairline, no shadow */
   }
   /* The one saturated card a page may have (v2 plan §1): the tenant accent. */
   .card-accent {
@@ -561,11 +567,11 @@
   .topbar-btn {
     @apply relative grid size-9 shrink-0 place-items-center rounded-full cursor-pointer transition-colors;
     background-color: var(--color-surface);
-    border: 1px solid var(--border);
-    box-shadow: var(--shadow-card);
+    border: 0;
+    box-shadow: var(--shadow-float);
     color: var(--fg-muted);
   }
-  .topbar-btn:hover, .topbar-btn[data-popup-open] { color: var(--fg); border-color: var(--border-strong); }
+  .topbar-btn:hover, .topbar-btn[data-popup-open] { color: var(--fg); background-color: var(--hover); }
 
   /* A meter's fill grows in from the left on first paint. */
   .meter-fill { animation: meter-grow 900ms var(--ease-out) both; }
@@ -577,9 +583,8 @@
   /* The page body under the top bar: one large rounded panel, a shade lighter
      than the canvas, that the page's own cards sit on. */
   .shell-panel {
-    background-color: color-mix(in srgb, var(--color-surface) 55%, var(--canvas));
-    border: 1px solid var(--border);
-    border-radius: 28px;
+    background-color: var(--panel);
+    border-radius: 32px;
   }
   .metric-panel {
     @apply flex flex-col gap-1;
@@ -679,10 +684,10 @@
   /* One page-title style for every surface. */
   .page-title {
     font-family: var(--font-sans);
-    font-size: 30px;
-    line-height: 36px;
-    font-weight: 500;
-    letter-spacing: -0.02em;
+    font-size: 20px;
+    line-height: 28px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
     color: var(--fg);
   }
 
@@ -916,3 +921,9 @@ textarea:focus-visible {
   @keyframes illo-bar { 0%, 100% { opacity: 1; } 50% { opacity: 0.55; } }
   @keyframes illo-spark { 0%, 100% { opacity: 0.2; transform: scale(0.7); } 50% { opacity: 1; transform: scale(1.2); } }
 }
+
+/* Theme switch: the new theme opens as a circle from the control that was
+   clicked (ThemeToggle drives it through the View Transitions API). */
+::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+::view-transition-old(root) { z-index: 1; }
+::view-transition-new(root) { z-index: 2; }

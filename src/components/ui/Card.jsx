@@ -18,7 +18,7 @@ export function CardHeader({ title, description, actions, className = '' }) {
   return (
     <div className={`flex items-start gap-3 px-5 pt-5 pb-3 ${className}`}>
       <div className="min-w-0 flex-1">
-        <h2 className="text-lg font-medium">{title}</h2>
+        <h2 className="text-[18px] leading-6 font-semibold">{title}</h2>
         {description && <p className="text-sm opacity-80 mt-0.5">{description}</p>}
       </div>
       {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
@@ -36,7 +36,7 @@ export function Section({ title, description, actions, children, className = '' 
       {(title || actions) && (
         <div className="mb-3 flex items-end gap-3">
           <div className="min-w-0 flex-1">
-            {title && <h2 className="text-lg font-semibold text-fg">{title}</h2>}
+            {title && <h2 className="text-[18px] leading-6 font-semibold text-fg">{title}</h2>}
             {description && <p className="text-sm text-fg-muted mt-0.5">{description}</p>}
           </div>
           {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
