@@ -30,11 +30,16 @@ export function CardHeader({ title, description, actions, className = '' }) {
  * An unboxed page section: heading + content. What most "cards" on a page
  * should have been.
  */
-export function Section({ title, description, actions, children, className = '' }) {
+export function Section({ title, description, actions, children, icon: Icon, className = '' }) {
   return (
     <section className={className}>
       {(title || actions) && (
-        <div className="mb-3 flex items-end gap-3">
+        <div className={`mb-3 flex gap-3 ${Icon ? 'items-center' : 'items-end'}`}>
+          {Icon && (
+            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-accent-text" aria-hidden="true">
+              <Icon className="size-5" strokeWidth={1.6} />
+            </span>
+          )}
           <div className="min-w-0 flex-1">
             {title && <h2 className="text-[18px] leading-6 font-semibold text-fg">{title}</h2>}
             {description && <p className="text-sm text-fg-muted mt-0.5">{description}</p>}

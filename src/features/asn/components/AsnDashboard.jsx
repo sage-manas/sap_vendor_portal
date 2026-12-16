@@ -138,6 +138,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
     <div>
       <PageHeader
         title="ASN"
+        icon={Truck}
         description="Shipment notices you have sent your buyer, and drafts you have not sent yet."
         primary={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
       />

@@ -1,10 +1,11 @@
-import React from 'react';
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import React, { useState } from 'react';
+import { AlertCircle, Bookmark, Box, CheckCircle2, CircleCheck, Coins, CreditCard, FileText, Activity, Search } from 'lucide-react';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Spinner from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/button';
 import DataTable from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/Page';
+import { Pagination, Tabs } from '@/components/ui/controls';
 import { invoiceStatusVariant } from '@/lib/statusColors';
 import { displayDate } from '@/lib/displayDate';
 import { poNumberOf as orderNumberOf } from '@/lib/docNumbers';
@@ -20,6 +21,8 @@ const inr = (value) => Number(value || 0).toLocaleString('en-IN', { minimumFract
 // document: taxAmount / subTotal, blended across however many rates its
 // lines actually carried. subTotal is the pre-tax value, so a 0 or missing
 // one means there is nothing honest to divide by — shown as nothing, not 0%.
+const PAGE_SIZE = 10;
+
 const effectiveGstRate = (invoice) => {
   const subTotal = Number(invoice?.subTotal);
   const taxAmount = Number(invoice?.taxAmount);
@@ -28,6 +31,9 @@ const effectiveGstRate = (invoice) => {
 };
 
 export default function InvoiceProcessingView({ state }) {
+  const [tab, setTab] = useState('all');
+  const [query, setQuery] = useState('');
+  const [page, setPage] = useState(1);
   const submittedInvoices = state.invoices;
   const sapMiroDocuments = state.sapMiroDocuments;
   // Filtered, and guarded below: an invoice carries no MIRO number until AP has
@@ -84,10 +90,25 @@ export default function InvoiceProcessingView({ state }) {
 
   const allInvoices = [...(submittedInvoices || []), ...sapOnlyInvoices];
 
+  // Paid: cleared here, or SAP reports a payment against it. Everything else
+  // is open — what the "Open" tab and its count mean.
+  const isPaid = (inv) => inv.status === 'Cleared' || Boolean(sapPaymentDetails[inv.sapMiroDoc]);
+  const counts = { all: allInvoices.length, paid: allInvoices.filter(isPaid).length };
+  counts.open = counts.all - counts.paid;
+  const q = query.trim().toLowerCase();
+  const shown = allInvoices
+    .filter((inv) => tab === 'all' || (tab === 'paid') === isPaid(inv))
+    .filter((inv) => !q || [inv.invoiceNumber, inv.supplierReference, inv.sapMiroDoc, inv.id, orderNumberOf(inv, state.pos)]
+      .some((v) => v != null && String(v).toLowerCase().includes(q)));
+  const pageCount = Math.max(1, Math.ceil(shown.length / PAGE_SIZE));
+  const current = Math.min(page, pageCount);
+  const pageRows = shown.slice((current - 1) * PAGE_SIZE, current * PAGE_SIZE);
+
   const columns = [
     {
       key: 'invoice',
       header: 'Your invoice',
+      icon: FileText,
       primary: true,
       // A sapOnly row has no portal record of the supplier's own — the
       // document is the buyer's, and its MIRO number appears under their
@@ -95,7 +116,9 @@ export default function InvoiceProcessingView({ state }) {
       // reference (XBLNR) is the supplier's own number, so that one is shown
       // here when AP gave one (issue #349); the MIRO number never is.
       render: (inv) => (
-        <div className="leading-tight">
+        <div className="flex items-start gap-2.5 leading-tight">
+          <FileText className="mt-0.5 size-4 shrink-0 text-accent-text" strokeWidth={1.5} aria-hidden="true" />
+          <div>
           {inv.sapOnly ? (
             <>
               {inv.supplierReference && <span className="mono block text-fg">{inv.supplierReference}</span>}
@@ -110,12 +133,14 @@ export default function InvoiceProcessingView({ state }) {
             <span className="mono text-fg">{inv.invoiceNumber}</span>
           )}
           <span className="block text-xs text-fg-subtle">{displayDate(inv.invoiceDate)}</span>
+          </div>
         </div>
       ),
     },
     {
       key: 'buyerRef',
       header: 'Buyer’s reference',
+      icon: Bookmark,
       render: (inv) => (
         // The portal posts nothing to SAP: this number exists only once AP has
         // posted the invoice and the reconciliation has recognised it.
@@ -131,10 +156,11 @@ export default function InvoiceProcessingView({ state }) {
       ),
     },
     // SAP's number for the order; a sapOnly row's poId already is one.
-    { key: 'poId', header: 'Order', render: (inv) => <span className="mono">{orderNumberOf(inv, state.pos)}</span> },
+    { key: 'poId', header: 'Order', icon: Box, render: (inv) => <span className="mono">{orderNumberOf(inv, state.pos)}</span> },
     {
       key: 'value',
       header: 'Value (₹)',
+      icon: Coins,
       align: 'right',
       render: (inv) => {
         const rate = effectiveGstRate(inv);
@@ -153,6 +179,7 @@ export default function InvoiceProcessingView({ state }) {
     {
       key: 'status',
       header: 'Status',
+      icon: Activity,
       // A sapOnly row has no portal status to report — the supplier submitted
       // nothing and there is no local record to carry one. Saying "Submitted"
       // would assert a step that never happened.
@@ -163,6 +190,7 @@ export default function InvoiceProcessingView({ state }) {
     {
       key: 'confirmed',
       header: 'Confirmed',
+      icon: CircleCheck,
       render: (inv) => (sapMiroStatus === 'error' ? (
         <span className="text-fg-muted" title="Could not reach your buyer's system to check this invoice. Nothing about the invoice has changed.">
           Could not check
@@ -186,13 +214,17 @@ export default function InvoiceProcessingView({ state }) {
     {
       key: 'payment',
       header: 'Payment',
+      icon: CreditCard,
+      // Wraps: a cleared invoice's UTR line would otherwise push the table
+      // wider than the panel.
+      wrap: true,
       render: (inv) => {
         const paymentDetail = sapPaymentDetails[inv.sapMiroDoc];
         if (!paymentDetail) {
           return <span className="text-fg-subtle">{isConfirmedInSap(inv) ? 'Not yet cleared' : '—'}</span>;
         }
         return (
-          <div className="leading-tight">
+          <div className="min-w-48 leading-tight">
             <span className="text-fg">{paymentDetail.status} · net <span className="mono">₹{inr(paymentDetail.netDisbursed)}</span></span>
             <span className="block text-xs text-fg-subtle">
               TDS <span className="mono">₹{inr(paymentDetail.tdsDeducted)}</span> · paid {displayDate(paymentDetail.clearingDate)}
@@ -208,6 +240,7 @@ export default function InvoiceProcessingView({ state }) {
     <div className="pb-12">
       <PageHeader
         title="Invoices"
+        icon={FileText}
         description="Invoices your buyer’s finance team has posted, and whether they’ve been confirmed and paid."
       />
       {/* The MIRO read supplies both the not-yet-recorded rows merged into the
@@ -227,13 +260,42 @@ export default function InvoiceProcessingView({ state }) {
           )}
         </div>
       )}
+      <Tabs
+        aria-label="Show invoices"
+        value={tab}
+        onValueChange={(v) => { setTab(v); setPage(1); }}
+        items={[
+          { value: 'all', label: 'All invoices', count: counts.all },
+          { value: 'open', label: 'Open', count: counts.open },
+          { value: 'paid', label: 'Paid', count: counts.paid },
+        ]}
+      />
+      <div className="toolbar mt-4 mb-4 flex">
+        <div className="relative w-full max-w-xl">
+          <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Search invoices"
+            placeholder="Search by invoice, order or reference"
+            value={query}
+            onChange={(e) => { setQuery(e.target.value); setPage(1); }}
+          />
+        </div>
+      </div>
       <DataTable
         caption="Invoices"
         columns={columns}
-        rows={allInvoices}
+        rows={pageRows}
         rowLabel={(inv) => inv.invoiceNumber}
-        empty="No invoices yet — once your buyer’s finance team posts an invoice against your delivery, it appears here."
+        empty={allInvoices.length
+          ? 'No invoices match this view.'
+          : 'No invoices yet — once your buyer’s finance team posts an invoice against your delivery, it appears here.'}
       />
+      {shown.length > PAGE_SIZE && (
+        <div className="mt-2">
+          <Pagination page={current} pageCount={pageCount} total={shown.length} pageSize={PAGE_SIZE} onPageChange={setPage} />
+        </div>
+      )}
     </div>
   );
 }

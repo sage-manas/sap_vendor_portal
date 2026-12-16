@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Copy, Download, FileText, Search } from 'lucide-react';
+import { Activity, Bookmark, Building2, Calendar, CheckCircle2, CircleCheck, Coins, Copy, CreditCard, Download, FileText, MinusCircle, Repeat, Search, Wallet } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import TableSkeleton from '@/components/ui/TableSkeleton';
@@ -298,23 +298,24 @@ export default function PaymentTrackingView({ state }) {
   ));
 
   const paymentColumns = [
-    { key: 'invoice', header: 'Invoice', primary: true, render: (p) => <span className="mono">{invoiceLabelFor(p) || '—'}</span> },
-    { key: 'buyerRef', header: 'Buyer’s reference', render: (p) => <span className="mono">{miroDocLabelFor(p) || '—'}</span> },
-    { key: 'date', header: 'Paid on', render: (p) => displayDate(p.paymentDate) },
-    { key: 'gross', header: 'Gross (₹)', align: 'right', render: (p) => <span className="mono">{formatAmount(grossOf(p))}</span> },
-    { key: 'tds', header: 'TDS (₹)', align: 'right', render: (p) => <span className="mono text-fg-muted">{formatAmount(tdsOf(p))}</span> },
-    { key: 'net', header: 'Net paid (₹)', align: 'right', render: (p) => <span className="mono font-medium">{formatAmount(netOf(p))}</span> },
-    { key: 'utr', header: 'UTR', render: (p) => <span className="mono">{p.utrCode || '—'}</span> },
+    { key: 'invoice', header: 'Invoice', icon: FileText, primary: true, render: (p) => <span className="mono">{invoiceLabelFor(p) || '—'}</span> },
+    { key: 'buyerRef', header: 'Buyer’s reference', icon: Bookmark, render: (p) => <span className="mono">{miroDocLabelFor(p) || '—'}</span> },
+    { key: 'date', header: 'Paid on', icon: Calendar, render: (p) => displayDate(p.paymentDate) },
+    { key: 'gross', header: 'Gross (₹)', icon: Coins, align: 'right', render: (p) => <span className="mono">{formatAmount(grossOf(p))}</span> },
+    { key: 'tds', header: 'TDS (₹)', icon: MinusCircle, align: 'right', render: (p) => <span className="mono text-fg-muted">{formatAmount(tdsOf(p))}</span> },
+    { key: 'net', header: 'Net paid (₹)', icon: Wallet, align: 'right', render: (p) => <span className="mono font-medium">{formatAmount(netOf(p))}</span> },
+    { key: 'utr', header: 'UTR', icon: Repeat, render: (p) => <span className="mono">{p.utrCode || '—'}</span> },
     // As SAP reported it ("Cheque"), or "—" — never a guessed NEFT (issue #351).
-    { key: 'method', header: 'Method', render: (p) => p.paymentMethod || '—' },
-    { key: 'status', header: 'Status', render: () => <StatusBadge label="Cleared" variant={paymentStatusVariant('Cleared')} /> },
-    { key: 'confirmed', header: 'Confirmed', render: confirmedCell },
+    { key: 'method', header: 'Method', icon: CreditCard, render: (p) => p.paymentMethod || '—' },
+    { key: 'status', header: 'Status', icon: Activity, render: () => <StatusBadge label="Cleared" variant={paymentStatusVariant('Cleared')} /> },
+    { key: 'confirmed', header: 'Confirmed', icon: CircleCheck, render: confirmedCell },
   ];
 
   const sapColumns = [
     {
       key: 'miroDoc',
       header: 'Invoice reference',
+      icon: FileText,
       primary: true,
       render: (row) => (
         <span className="mono">
@@ -323,14 +324,14 @@ export default function PaymentTrackingView({ state }) {
         </span>
       ),
     },
-    { key: 'clearingDocument', header: 'Payment reference', render: (row) => <span className="mono">{row.clearingDocument || '—'}</span> },
-    { key: 'clearingDate', header: 'Paid on', render: (row) => displayDate(row.clearingDate) },
-    { key: 'gross', header: 'Gross (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(row.grossAmount)}</span> },
-    { key: 'tds', header: 'TDS (₹)', align: 'right', render: (row) => <span className="mono text-fg-muted">{formatAmount(row.tdsDeducted)}</span> },
-    { key: 'net', header: 'Net paid (₹)', align: 'right', render: (row) => <span className="mono font-medium">{formatAmount(row.netDisbursed)}</span> },
-    { key: 'utr', header: 'UTR', render: (row) => <span className="mono">{row.utrReference || '—'}</span> },
-    { key: 'method', header: 'Method', render: (row) => row.paymentMethod || '—' },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status || 'CLEARED'} variant={paymentStatusVariant('Cleared')} /> },
+    { key: 'clearingDocument', header: 'Payment reference', icon: Bookmark, render: (row) => <span className="mono">{row.clearingDocument || '—'}</span> },
+    { key: 'clearingDate', header: 'Paid on', icon: Calendar, render: (row) => displayDate(row.clearingDate) },
+    { key: 'gross', header: 'Gross (₹)', icon: Coins, align: 'right', render: (row) => <span className="mono">{formatAmount(row.grossAmount)}</span> },
+    { key: 'tds', header: 'TDS (₹)', icon: MinusCircle, align: 'right', render: (row) => <span className="mono text-fg-muted">{formatAmount(row.tdsDeducted)}</span> },
+    { key: 'net', header: 'Net paid (₹)', icon: Wallet, align: 'right', render: (row) => <span className="mono font-medium">{formatAmount(row.netDisbursed)}</span> },
+    { key: 'utr', header: 'UTR', icon: Repeat, render: (row) => <span className="mono">{row.utrReference || '—'}</span> },
+    { key: 'method', header: 'Method', icon: CreditCard, render: (row) => row.paymentMethod || '—' },
+    { key: 'status', header: 'Status', icon: Activity, render: (row) => <StatusBadge label={row.status || 'CLEARED'} variant={paymentStatusVariant('Cleared')} /> },
   ];
 
   const tdsColumns = [
@@ -360,6 +361,7 @@ export default function PaymentTrackingView({ state }) {
       <div className="pb-16">
         <PageHeader
           title="Payments"
+          icon={Coins}
           description="Which invoices have been paid, when the money was sent, and how much TDS was deducted."
           primary={detailTab === 'status' ? (
             <Button variant="secondary" onClick={handleExportLedger}>
@@ -380,25 +382,25 @@ export default function PaymentTrackingView({ state }) {
 
         {detailTab === 'status' && (
           <div className="pt-4">
-            <div className="mb-3 flex flex-wrap items-end gap-2">
-              <div className="relative min-w-60 flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <div className="toolbar mb-3 flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-60 flex-[3_1_280px]">
+                <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search payments"
                   placeholder="Invoice, reference, UTR or date"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8!"
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-fg-muted">
-                From
-                <input type="date" value={fromDateFilter} onChange={(e) => setFromDateFilter(e.target.value)} className="w-40!" />
+              {/* The label sits inside the pill, as the design has it. */}
+              <label className="relative flex-[1_1_170px]">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-fg-muted">From</span>
+                <input type="date" value={fromDateFilter} onChange={(e) => setFromDateFilter(e.target.value)} className="w-full pl-14!" />
               </label>
-              <label className="flex items-center gap-2 text-sm text-fg-muted">
-                To
-                <input type="date" value={toDateFilter} onChange={(e) => setToDateFilter(e.target.value)} className="w-40!" />
+              <label className="relative flex-[1_1_170px]">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-fg-muted">To</span>
+                <input type="date" value={toDateFilter} onChange={(e) => setToDateFilter(e.target.value)} className="w-full pl-11!" />
               </label>
               {(fromDateFilter || toDateFilter) && (
                 <Button variant="ghost" size="sm" onClick={() => { setFromDateFilter(''); setToDateFilter(''); }}>Clear dates</Button>
@@ -407,7 +409,7 @@ export default function PaymentTrackingView({ state }) {
                 aria-label="Payment method"
                 value={paymentMethodFilter}
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
-                className="w-36!"
+                className="w-44!"
               >
                 <option value="all">All methods</option>
                 {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
@@ -443,6 +445,7 @@ export default function PaymentTrackingView({ state }) {
                 no record of. */}
             <Section
               className="mt-10"
+              icon={Building2}
               title="Payments recorded by your buyer"
               description={`Read straight from your buyer’s records for your company, exactly as reported${sapPayments == null ? '' : ` · ${sapPayments.length} payment${sapPayments.length === 1 ? '' : 's'}`}.`}
             >
