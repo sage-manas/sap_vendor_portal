@@ -24,15 +24,34 @@ function Mark() {
  * are agreeing to join (#255); this line is not optional when a workspace
  * resolved.
  */
-export default function WorkspaceBrand({ workspace, caption, naming }) {
+export default function WorkspaceBrand({ workspace, caption, naming, layout = 'stack' }) {
   const { name } = brandMark(workspace);
+  const shownCaption = name === 'VendorConnect' ? caption?.replace(/ · VendorConnect$/, '') : caption;
+
+  // `row`: the mark beside the name, centred above a screen that sets its own
+  // heading (sign-in's "Welcome back"), so the name is not a heading here.
+  if (layout === 'row') {
+    return (
+      <div className="mb-12 flex flex-col items-center text-center">
+        <div className="flex items-center gap-3.5 text-left">
+          {/* eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient */}
+          <img src="/uvira-mark.png" alt="" aria-hidden="true" width={128} height={128} className="size-11 shrink-0 object-contain" />
+          <div className="min-w-0 leading-tight">
+            <p className="text-[19px] font-bold text-fg">{name}</p>
+            <p className="text-[15px] text-fg-muted">{shownCaption}</p>
+          </div>
+        </div>
+        {naming ? <p className="mt-3 max-w-[40ch] text-sm text-balance text-fg-muted">{naming}</p> : null}
+      </div>
+    );
+  }
 
   return (
     <div className="mb-8 flex flex-col items-center text-center">
       <Mark />
       <h1 className="text-xl font-semibold text-fg">{name}</h1>
       {/* Unbranded, the heading is already "VendorConnect"; don't say it twice. */}
-      <p className="mt-1 text-sm text-fg-muted">{name === 'VendorConnect' ? caption?.replace(/ · VendorConnect$/, '') : caption}</p>
+      <p className="mt-1 text-sm text-fg-muted">{shownCaption}</p>
       {naming ? <p className="mt-3 text-sm text-balance text-fg-muted">{naming}</p> : null}
     </div>
   );

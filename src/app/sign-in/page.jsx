@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Building2, KeyRound, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { Building2, KeyRound, ArrowRight, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
 import { AuthSplitLayout } from '@/components/portal/SignInHero';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
@@ -26,6 +26,7 @@ export default function SignInPage() {
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -95,7 +96,10 @@ export default function SignInPage() {
   return (
     <AuthSplitLayout>
       {/* Whose front door this is (workspace-realm.js) */}
-      <WorkspaceBrand workspace={workspace} caption="Vendor Portal · VendorConnect" naming={naming} />
+      <WorkspaceBrand workspace={workspace} caption="Vendor Portal · VendorConnect" naming={naming} layout="row" />
+
+      <h1 className="text-[34px] leading-[1.1] font-extrabold tracking-[-0.015em] text-fg sm:text-[40px]">Welcome back</h1>
+      <p className="mt-1 mb-8 text-[17px] text-fg-muted">Log in to your vendor account</p>
 
       {/* Form Error Message */}
       {error && (
@@ -106,9 +110,9 @@ export default function SignInPage() {
       )}
 
       {/* Login Form */}
-      <form onSubmit={handleLogin} className="space-y-4">
+      <form onSubmit={handleLogin} className="space-y-6">
         <div>
-          <label className="label" htmlFor="signin-identifier">
+          <label className="label text-[15px]! font-semibold! text-fg!" htmlFor="signin-identifier">
             Supplier ID or registered email
           </label>
           <div className="relative">
@@ -119,42 +123,51 @@ export default function SignInPage() {
               placeholder="VND-40012 or you@firm.com"
               value={vendorIdOrEmail}
               onChange={(e) => setVendorIdOrEmail(e.target.value)}
-              className="h-10 rounded-xl pl-10 disabled:opacity-55"
+              className="auth-field disabled:opacity-55"
             />
-            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <Building2 className="absolute left-5 top-1/2 -translate-y-1/2 size-5 text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
           </div>
         </div>
 
         <div>
           <div className="flex justify-between items-center mb-1.5">
-            <label className="label mb-0" htmlFor="signin-password">
+            <label className="label mb-0 text-[15px]! font-semibold! text-fg!" htmlFor="signin-password">
               Password
             </label>
             <Link
               href={withWorkspace('/forgot-password', slug)}
-              className="text-xs font-semibold text-accent-text hover:opacity-80 transition-opacity duration-150"
+              className="text-sm font-bold text-accent-text hover:opacity-80 transition-opacity duration-150"
             >
               Forgot password?
             </Link>
           </div>
           <div className="relative">
             <input id="signin-password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               disabled={loading}
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-10 rounded-xl pl-10 disabled:opacity-55"
+              className="auth-field pr-14! disabled:opacity-55"
             />
-            <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <KeyRound className="absolute left-5 top-1/2 -translate-y-1/2 size-5 text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              className="absolute right-3 top-1/2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-hover hover:text-fg"
+            >
+              {showPassword ? <EyeOff className="size-5" strokeWidth={1.5} aria-hidden="true" /> : <Eye className="size-5" strokeWidth={1.5} aria-hidden="true" />}
+            </button>
           </div>
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="btn btn-v w-full h-10 rounded-full justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+          className="btn auth-go w-full justify-center disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {loading ? (
             <>
@@ -172,9 +185,9 @@ export default function SignInPage() {
 
       {/* Footer onboarding links. A workspace that admits suppliers by
           invitation only has no register link to offer. */}
-      <div className="mt-6 border-t border-border pt-5 text-center">
+      <div className="mt-8 border-t border-border pt-6 text-center">
         {selfRegistrationOpen ? (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[15px] leading-relaxed text-fg-muted">
             New supplier?{' '}
             <Link
               href={withWorkspace('/sign-up', slug)}
@@ -184,11 +197,11 @@ export default function SignInPage() {
             </Link>
           </p>
         ) : workspaceRequired ? (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[15px] leading-relaxed text-fg-muted">
             New supplier? Use the registration link your buyer sent you.
           </p>
         ) : (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[15px] leading-relaxed text-fg-muted">
             This workspace admits suppliers by invitation. Contact your buyer for an invite.
           </p>
         )}
