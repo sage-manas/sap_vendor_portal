@@ -115,6 +115,9 @@
   --accent-tint: color-mix(in srgb, var(--accent) 11%, var(--surface)); /* ≈ design --soft #EFE9FE */
   --accent-fg: #FFFFFF;
   --accent-solid: var(--accent);
+  /* The accent darkened to read on white, in either theme (text on a white
+     button sitting on the accent card). */
+  --accent-ink: color-mix(in oklab, var(--accent) 80%, black);
 
   --shadow-card: 0 1px 2px rgb(14 14 17 / 0.04);
   /* Floating top-bar controls (nav pill, round buttons). */
@@ -225,6 +228,7 @@
   :root {
     /* Link/label text: the accent, darkened as far as needed to read on white. */
     --accent-text: oklch(from var(--accent) min(l, 0.5) c h);
+    --accent-ink: oklch(from var(--accent) min(l, 0.5) c h);
     /* White on a dark accent, ink on a light one (a tenant may pick yellow). */
     --accent-fg: oklch(from var(--accent-solid) clamp(0, (0.6 - l) * 1000, 1) 0 0);
   }
@@ -396,7 +400,7 @@
   /* Tables: sentence-case header, hairline rows, no decoration on hover. */
   th {
     text-align: left;
-    padding: 12px 16px;
+    padding: 12px 14px; /* design: 14px sides */
     font-size: 13px;
     line-height: 16px;
     font-weight: 500;
@@ -406,7 +410,7 @@
     white-space: nowrap;
   }
   td {
-    padding: 10px 16px;
+    padding: 10px 14px;
     font-size: 14px;
     line-height: 20px;
     color: var(--fg);
@@ -546,6 +550,30 @@
   .btn-r:hover:not(:disabled) { background-color: var(--danger-tint); }
   .btn-amber { background-color: var(--warning-tint); color: var(--warning); }
   .btn-amber:hover:not(:disabled) { background-color: color-mix(in srgb, var(--warning-tint) 80%, var(--warning)); }
+
+  /* A filter toolbar (search and selects above a list): the design's pill
+     fields. A leading icon sits in .toolbar-icon; the field leaves room. */
+  .toolbar input, .toolbar select { border-radius: var(--radius-pill); height: 40px; padding-left: 16px; }
+  .toolbar .toolbar-icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--fg-subtle); pointer-events: none; }
+  .toolbar .toolbar-icon ~ input, .toolbar .toolbar-icon ~ select { padding-left: 38px; }
+
+  /* A count beside a tab or filter chip's label. */
+  .count-pill {
+    display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px;
+    border-radius: var(--radius-pill); background: var(--subtle); color: var(--fg-muted);
+    font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
+  }
+  [aria-checked="true"] .count-pill { background: var(--surface); }
+
+  /* Pagination: 34px number buttons; the current page in the accent. */
+  .pager-btn {
+    display: inline-grid; place-items: center; min-width: 34px; height: 34px; padding: 0 6px;
+    border-radius: 10px; border: 1px solid var(--border); background: var(--surface); color: var(--fg);
+    font-size: 14px; cursor: pointer; transition: background-color var(--duration-fast) var(--ease-out);
+  }
+  .pager-btn:hover:not(:disabled) { background: var(--hover); }
+  .pager-btn:disabled { opacity: 0.4; cursor: default; }
+  .pager-btn-on, .pager-btn-on:hover:not(:disabled) { background: var(--accent-solid); border-color: var(--accent-solid); color: var(--accent-fg); }
 
   /* ── Containers ─────────────────────────────────────────────────────────
      Hairline plus --shadow-card (a top-edge highlight in dark). Drop

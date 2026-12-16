@@ -225,17 +225,43 @@ export function Switch({ checked, onCheckedChange, disabled, 'aria-label': ariaL
 }
 
 /* ── Pagination ─────────────────────────────────────────────────────────── */
+// The page numbers to show: all of them up to seven, otherwise the first,
+// the last and the current page's neighbours, with gaps marked.
+function pageWindow(page, count) {
+  if (count <= 7) return Array.from({ length: count }, (_, i) => i + 1);
+  const keep = new Set([1, count, page - 1, page, page + 1].filter((n) => n >= 1 && n <= count));
+  const out = [];
+  [...keep].sort((a, b) => a - b).forEach((n, i, arr) => {
+    if (i > 0 && n - arr[i - 1] > 1) out.push('…');
+    out.push(n);
+  });
+  return out;
+}
+
 export function Pagination({ page, pageCount, total, pageSize, onPageChange }) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
   return (
     <nav aria-label="Pagination" className="flex items-center gap-3 px-3 py-2 text-sm text-fg-muted">
-      <span className="flex-1"><span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
-      <button type="button" className="btn btn-g h-7! w-7! p-0!" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label="Previous page">
+      <span className="flex-1">Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+      <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label="Previous page">
         <ChevronLeft className="size-4" strokeWidth={1.5} />
       </button>
-      <span className="num text-fg">{page} / {pageCount}</span>
-      <button type="button" className="btn btn-g h-7! w-7! p-0!" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} aria-label="Next page">
+      {pageWindow(page, pageCount).map((n, i) => (n === '…' ? (
+        <span key={`gap${i}`} className="w-5 text-center text-fg-subtle" aria-hidden="true">…</span>
+      ) : (
+        <button
+          key={n}
+          type="button"
+          className={cx('pager-btn num', n === page && 'pager-btn-on')}
+          aria-current={n === page ? 'page' : undefined}
+          aria-label={`Page ${n}`}
+          onClick={() => n !== page && onPageChange(n)}
+        >
+          {n}
+        </button>
+      )))}
+      <button type="button" className="pager-btn" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)} aria-label="Next page">
         <ChevronRight className="size-4" strokeWidth={1.5} />
       </button>
     </nav>

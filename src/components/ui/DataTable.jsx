@@ -70,14 +70,24 @@ export default function DataTable({
   const sortHeader = (col) => {
     const active = sort?.key === col.key;
     const dir = active ? sort.dir : undefined;
-    if (!col.sortable) return col.header;
+    // `icon`: a small glyph before the header text (the design's table
+    // headers). Decorative — the header's name is its text.
+    // Every header is the same inline-flex box, so a header with an icon and
+    // one without sit on the same line.
+    const label = (
+      <span className="inline-flex items-center gap-1 align-middle">
+        {col.icon && <col.icon className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />}
+        {col.header}
+      </span>
+    );
+    if (!col.sortable) return label;
     return (
       <button
         type="button"
         onClick={() => onSortChange?.({ key: col.key, dir: active && dir === 'asc' ? 'desc' : 'asc' })}
-        className={`inline-flex items-center gap-1 hover:text-fg cursor-pointer ${col.align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-fg' : ''}`}
+        className={`inline-flex items-center gap-1 align-middle hover:text-fg cursor-pointer ${col.align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-fg' : ''}`}
       >
-        {col.header}
+        {label}
         {active && (dir === 'asc' ? <ArrowUp className="size-3.5" strokeWidth={1.5} aria-hidden="true" /> : <ArrowDown className="size-3.5" strokeWidth={1.5} aria-hidden="true" />)}
       </button>
     );
