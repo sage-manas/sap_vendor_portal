@@ -161,21 +161,21 @@ function ProgressSteps({ steps }) {
         <li
           key={step.label}
           aria-current={step.active ? 'step' : undefined}
-          className="relative min-w-0 pr-3"
+          className="relative min-w-0 px-3 text-center"
         >
-          {/* From just past this node to just short of the next (the design's
-              left-aligned track). */}
+          {/* From just past this node to just short of the next (centred
+              under each node). */}
           {i < steps.length - 1 && (
             <span
               aria-hidden="true"
-              className={`absolute top-3.5 left-10 right-2 hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
+              className={`absolute top-3.5 left-[calc(50%+24px)] w-[calc(100%-48px)] hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
             />
           )}
           {/* The design's palette: green once done, the accent ringed in an
               18% halo for the current step, a quiet outline for what is to come. */}
           <span
             aria-hidden="true"
-            className={`relative z-10 mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
+            className={`relative z-10 mx-auto mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
               step.done
                 ? 'border-success bg-success text-white'
                 : step.active
@@ -305,6 +305,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
     // past it — otherwise the newly chosen RFQ opens mid-way down.
     const detail = detailRef.current;
     if (detail && typeof window !== 'undefined') {
+      detail.scrollTop = 0;
       const scroller = detail.closest('main');
       const scrolledPast = scroller && detail.getBoundingClientRect().top < scroller.getBoundingClientRect().top;
       if (window.innerWidth < 1024 || scrolledPast) {
@@ -476,8 +477,8 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
         wrap: true,
         render: (item) => (
           <span className="block min-w-0">
-            <span className="block font-medium text-fg">{item.description}</span>
-            <span className="mono block text-xs text-fg-subtle">Line {item.line}{item.materialCode ? ` · ${item.materialCode}` : ''}</span>
+            <span className="block font-semibold text-fg">{item.description}</span>
+            <span className="mono block text-[11px] text-fg-subtle">Line {item.line}{item.materialCode ? ` · ${item.materialCode}` : ''}</span>
           </span>
         ),
       },
@@ -547,14 +548,13 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
 
   return (
     <ErrorBoundary>
-      <div className="space-y-6 pb-16">
+      <div className="fill-page space-y-6 pb-16 lg:flex lg:h-full lg:flex-col lg:pb-0">
         <PageHeader
           title="RFQs"
           icon={ClipboardList}
           description={(
             <>
-              Quote on requests you have been invited to, and revise a quotation while bidding is open.{' '}
-              <span className="whitespace-nowrap text-fg-subtle">{toQuote.length} to quote &middot; {quoted.length} quoted</span>
+              <span className="whitespace-nowrap text-fg-subtle">{toQuote.length} waiting for your quotation &middot; {quoted.length} quoted</span>
             </>
           )}
         />
@@ -566,19 +566,12 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
             description="Requests your buyer invites you to quote for appear here."
           />
         ) : (
-          <div className="grid items-start gap-6 lg:grid-cols-[19rem_minmax(0,1fr)]">
-            {/* LIST. On wide screens the detail sets the row's height, not the
-                list: the list is lifted out of flow (absolute) inside a column
-                stretched to that row, then pinned (sticky) and capped at both
-                the row and the visible scroller, scrolling within itself. A
-                list taller than its row could not stay pinned — it scrolled
-                up under the header with the page and left two scrollbars.
-                The min-height keeps a short detail from squeezing the list.
-                11rem = the shell's header and margins plus this page's bottom
-                padding, so even scrolled to the end the list is whole. */}
-            <div className="relative lg:min-h-[min(32rem,calc(100dvh-16rem))] lg:self-stretch">
+          <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+            {/* On wide screens the page fills the shell (.fill-page) and does not
+                scroll: the tile list and the detail each scroll within themselves. */}
+            <div className="relative lg:min-h-0">
             <div className="lg:absolute lg:inset-0">
-            <div className="space-y-3 rounded-lg border border-border bg-surface p-3 lg:sticky lg:top-6 lg:max-h-[min(100%,calc(100dvh-11rem))] lg:overflow-y-auto lg:overscroll-contain no-scrollbar">
+            <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 lg:max-h-full lg:overflow-hidden">
               <Tabs
                 aria-label="Which RFQs to show"
                 value={scope}
@@ -598,10 +591,10 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                   placeholder="Search by number or description"
                   value={listSearch}
                   onChange={(e) => setListSearch(e.target.value)}
-                  className="w-full pl-8!"
+                  className="field-borderless w-full bg-subtle! pl-8!"
                 />
               </div>
-              <ul className="space-y-2" aria-label={scope === 'open' ? 'RFQs to quote' : scope === 'quoted' ? 'Quoted RFQs' : 'All RFQs'}>
+              <ul className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain no-scrollbar" aria-label={scope === 'open' ? 'RFQs to quote' : scope === 'quoted' ? 'Quoted RFQs' : 'All RFQs'}>
                 {listed.map((rfq) => {
                   const on = activeRfq?.id === rfq.id;
                   return (
@@ -610,12 +603,12 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                         type="button"
                         aria-current={on ? 'true' : undefined}
                         onClick={() => selectRfq(rfq.id)}
-                        className={`block w-full cursor-pointer rounded-lg border px-3 py-2.5 text-left transition-colors ${on
+                        className={`block w-full cursor-pointer rounded-lg border px-4 py-3.5 text-left transition-colors ${on
                           ? 'border-accent-solid bg-accent-solid text-accent-fg'
                           : 'border-border bg-surface hover:border-accent-solid'}`}
                       >
                         <span className="flex items-center justify-between gap-2">
-                          <span className={`mono text-sm font-semibold ${on ? '' : 'text-fg'}`}>{rfqNumber(rfq)}</span>
+                          <span className={`mono text-[15px] font-semibold ${on ? '' : 'text-fg'}`}>{rfqNumber(rfq)}</span>
                           {tagFor(rfq, on ? 'bg-white/20! text-accent-fg!' : '')}
                         </span>
                         <span className={`mt-1 block truncate text-sm ${on ? 'opacity-90' : 'text-fg-muted'}`} title={rfq.description}>
@@ -651,7 +644,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                   : 'Requests you have quoted appear here, with your quotation and its outcome.'}
               />
             ) : (
-              <article ref={detailRef} className="min-w-0 space-y-6 scroll-mt-6 rounded-lg border border-border bg-surface p-5 md:p-6">
+              <article ref={detailRef} className="min-w-0 space-y-6 scroll-mt-6 rounded-lg border border-border bg-surface p-5 md:p-6 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain no-scrollbar">
                 <header className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h2 className="text-lg font-semibold text-fg">{activeRfq.description}</h2>

@@ -46,12 +46,14 @@ function Rings({ measures }) {
         {measures.map((m, k) => {
           const r = RADII[k];
           const v = m.value != null ? clamp(m.value) : null;
+          // Flat (butt) caps end exactly on the dash, so the arc is the value.
+          const end = v == null ? 0 : Math.min(v, m.target);
           return (
             <g key={m.key} className={`ring ring-${k}`}>
               <circle className="track" cx="110" cy="110" r={r} />
-              {v != null && (
+              {end > 0 && (
                 <>
-                  <circle className="value" cx="110" cy="110" r={r} pathLength="100" strokeDasharray={`${Math.min(v, m.target)} 100`} transform="rotate(-90 110 110)" />
+                  <circle className="value" cx="110" cy="110" r={r} pathLength="100" strokeDasharray={`${end} 100`} transform="rotate(-90 110 110)" />
                   {v > m.target && (
                     <circle className="above" cx="110" cy="110" r={r} pathLength="100" strokeDasharray={`${v - m.target} 100`} strokeDashoffset={-m.target} transform="rotate(-90 110 110)" />
                   )}
@@ -114,7 +116,7 @@ export default function PerformanceView({ state }) {
       </Section>
 
       <Section
-        className="mt-8"
+        className="mt-6"
         icon={ChartColumn}
         title="Measures"
         description="Each ring shows your result; the mark across it is the target."
@@ -140,12 +142,12 @@ export default function PerformanceView({ state }) {
         </div>
       </Section>
 
-      <details className="perf-acc card mt-8 overflow-hidden" open>
+      <details className="perf-acc card mt-6 overflow-hidden" open>
         <summary className="flex cursor-pointer list-none items-center gap-3 bg-accent-tint px-5 py-3.5 text-sm font-semibold text-fg [&::-webkit-details-marker]:hidden">
           <ChevronDown className="size-5 transition-transform [details:not([open])_&]:-rotate-90" strokeWidth={2} aria-hidden="true" />
           How your score is calculated
         </summary>
-        <div className="grid gap-6 px-5 py-4 lg:grid-cols-[1fr_1.6fr]">
+        <div className="grid gap-6 px-5 lg:grid-cols-[1fr_1.6fr]" style={{ paddingTop: 4, paddingBottom: 4 }}>
           <p className="self-center text-[15px] text-fg-muted">
             Your supplier score is a combined view of three measures, each scored against a target your buyer has set.
           </p>
@@ -153,11 +155,11 @@ export default function PerformanceView({ state }) {
             {MEASURES.map((m) => {
               const Icon = ICONS[m.key];
               return (
-                <div key={m.key} className="grid grid-cols-[2.25rem_1fr] items-center gap-x-4 gap-y-1 border-t border-border py-2.5 first:border-t-0 md:grid-cols-[2.25rem_13rem_1fr]">
+                <div key={m.key} className="grid grid-cols-[2.25rem_1fr] items-center gap-x-4 gap-y-1 border-t border-border first:border-t-0 md:grid-cols-[2.25rem_13rem_1fr]" style={{ paddingTop: 6, paddingBottom: 6 }}>
                   <span className="grid size-9 place-items-center rounded-full bg-accent-tint text-accent-text" aria-hidden="true">
                     <Icon className="size-[18px]" strokeWidth={1.75} />
                   </span>
-                  <dt className="text-sm font-semibold text-fg">{m.name}</dt>
+                  <dt className="text-sm text-fg" style={{ fontWeight: 700 }}>{m.name}</dt>
                   <dd className="col-span-2 text-sm text-fg-muted md:col-span-1">{DEFINITIONS[m.key]}</dd>
                 </div>
               );

@@ -32,16 +32,16 @@ export default function WorkspaceBrand({ workspace, caption, naming, layout = 's
   // heading (sign-in's "Welcome back"), so the name is not a heading here.
   if (layout === 'row') {
     return (
-      <div className="mb-12 flex flex-col items-center text-center">
+      <div className="mb-10 flex flex-col items-center text-center">
         <div className="flex items-center gap-3.5 text-left">
           {/* eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient */}
-          <img src="/uvira-mark.png" alt="" aria-hidden="true" width={128} height={128} className="size-11 shrink-0 object-contain" />
+          <img src="/uvira-mark.png" alt="" aria-hidden="true" width={128} height={128} className="size-9 shrink-0 object-contain" />
           <div className="min-w-0 leading-tight">
-            <p className="text-[19px] font-bold text-fg">{name}</p>
-            <p className="text-[15px] text-fg-muted">{shownCaption}</p>
+            <p className="text-[17px] font-bold text-fg">{name}</p>
+            <p className="text-[13px] text-fg-muted">{shownCaption}</p>
           </div>
         </div>
-        {naming ? <p className="mt-3 max-w-[40ch] text-sm text-balance text-fg-muted">{naming}</p> : null}
+        {naming ? <p className="mt-2 max-w-[40ch] text-[13px] text-balance text-fg-muted">{naming}</p> : null}
       </div>
     );
   }

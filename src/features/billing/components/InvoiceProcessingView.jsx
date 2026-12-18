@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { AlertCircle, Bookmark, Box, CheckCircle2, CircleCheck, Coins, CreditCard, FileText, Activity, Search } from 'lucide-react';
+import { Popover } from '@base-ui/react/popover';
+import { AlertCircle, Bookmark, Box, CheckCircle2, CircleCheck, Coins, CreditCard, FileText, Activity, Info, Search } from 'lucide-react';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Spinner from '@/components/ui/Spinner';
 import { Button } from '@/components/ui/button';
@@ -107,7 +108,7 @@ export default function InvoiceProcessingView({ state }) {
   const columns = [
     {
       key: 'invoice',
-      header: 'Your invoice',
+      header: 'Your invoice', width: '16%',
       icon: FileText,
       primary: true,
       // A sapOnly row has no portal record of the supplier's own — the
@@ -121,7 +122,7 @@ export default function InvoiceProcessingView({ state }) {
           <div>
           {inv.sapOnly ? (
             <>
-              {inv.supplierReference && <span className="mono block text-fg">{inv.supplierReference}</span>}
+              {inv.supplierReference && <span className="mono block font-semibold text-fg">{inv.supplierReference}</span>}
               <span
                 className="text-fg-muted"
                 title="Your buyer's finance team has posted this invoice. It is not recorded in this portal yet, so there is nothing here to act on."
@@ -130,16 +131,16 @@ export default function InvoiceProcessingView({ state }) {
               </span>
             </>
           ) : (
-            <span className="mono text-fg">{inv.invoiceNumber}</span>
+            <span className="mono font-semibold text-fg">{inv.invoiceNumber}</span>
           )}
-          <span className="block text-xs text-fg-subtle">{displayDate(inv.invoiceDate)}</span>
+          <span className="block text-[11px] text-fg-subtle">{displayDate(inv.invoiceDate)}</span>
           </div>
         </div>
       ),
     },
     {
       key: 'buyerRef',
-      header: 'Buyer’s reference',
+      header: 'Buyer’s reference', width: '19%',
       icon: Bookmark,
       render: (inv) => (
         // The portal posts nothing to SAP: this number exists only once AP has
@@ -151,15 +152,15 @@ export default function InvoiceProcessingView({ state }) {
           {/* `Ref` is this portal's own record number; a sapOnly row has none
               — its id is the MIRO number, and printing it here would read as
               a second, portal-side reference that does not exist. */}
-          {!inv.sapOnly && <span className="mono block text-xs text-fg-subtle">Ref {inv.id}</span>}
+          {!inv.sapOnly && <span className="mono block text-[11px] text-fg-subtle">Ref {inv.id}</span>}
         </div>
       ),
     },
     // SAP's number for the order; a sapOnly row's poId already is one.
-    { key: 'poId', header: 'Order', icon: Box, render: (inv) => <span className="mono">{orderNumberOf(inv, state.pos)}</span> },
+    { key: 'poId', header: 'Order', width: '12%', icon: Box, render: (inv) => <span className="mono">{orderNumberOf(inv, state.pos)}</span> },
     {
       key: 'value',
-      header: 'Value (₹)',
+      header: 'Value (₹)', width: '11%',
       icon: Coins,
       align: 'right',
       render: (inv) => {
@@ -168,7 +169,7 @@ export default function InvoiceProcessingView({ state }) {
           <div className="leading-tight">
             <span className="mono text-fg">{inr(inv.totalAmount)}</span>
             {rate !== null && (
-              <span className="block text-xs text-fg-subtle">
+              <span className="block text-[11px] text-fg-subtle">
                 GST {rate.toLocaleString('en-IN', { maximumFractionDigits: 1 })}%
               </span>
             )}
@@ -178,7 +179,7 @@ export default function InvoiceProcessingView({ state }) {
     },
     {
       key: 'status',
-      header: 'Status',
+      header: 'Status', width: '13%',
       icon: Activity,
       // A sapOnly row has no portal status to report — the supplier submitted
       // nothing and there is no local record to carry one. Saying "Submitted"
@@ -189,7 +190,7 @@ export default function InvoiceProcessingView({ state }) {
     },
     {
       key: 'confirmed',
-      header: 'Confirmed',
+      header: 'Confirmed', width: '14%',
       icon: CircleCheck,
       render: (inv) => (sapMiroStatus === 'error' ? (
         <span className="text-fg-muted" title="Could not reach your buyer's system to check this invoice. Nothing about the invoice has changed.">
@@ -200,11 +201,11 @@ export default function InvoiceProcessingView({ state }) {
       ) : inv.sapOnly ? (
         // This row came from that system — the question it answers is already
         // answered, and spinning or "not confirmed" would both be false.
-        <span className="inline-flex items-center gap-1.5 text-success" title="This invoice is in the buyer's finance system">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-success" title="This invoice is in the buyer's finance system">
           <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" /> Confirmed
         </span>
       ) : isConfirmedInSap(inv) ? (
-        <span className="inline-flex items-center gap-1.5 text-success" title="The buyer’s finance system confirms this invoice">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-success" title="The buyer’s finance system confirms this invoice">
           <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" /> Confirmed
         </span>
       ) : (
@@ -213,24 +214,46 @@ export default function InvoiceProcessingView({ state }) {
     },
     {
       key: 'payment',
-      header: 'Payment',
+      header: 'Payment', width: '15%',
       icon: CreditCard,
-      // Wraps: a cleared invoice's UTR line would otherwise push the table
-      // wider than the panel.
-      wrap: true,
       render: (inv) => {
         const paymentDetail = sapPaymentDetails[inv.sapMiroDoc];
         if (!paymentDetail) {
           return <span className="text-fg-subtle">{isConfirmedInSap(inv) ? 'Not yet cleared' : '—'}</span>;
         }
         return (
-          <div className="min-w-48 leading-tight">
-            <span className="text-fg">{paymentDetail.status} · net <span className="mono">₹{inr(paymentDetail.netDisbursed)}</span></span>
-            <span className="block text-xs text-fg-subtle">
-              TDS <span className="mono">₹{inr(paymentDetail.tdsDeducted)}</span> · paid {displayDate(paymentDetail.clearingDate)}
-              {paymentDetail.utrReference && <> · UTR <span className="mono">{paymentDetail.utrReference}</span></>}
-            </span>
-          </div>
+          <span className="inline-flex items-center gap-1.5">
+            <span className="mono text-fg">₹{inr(paymentDetail.netDisbursed)}</span>
+            <Popover.Root>
+              <Popover.Trigger
+                className="grid size-6 cursor-pointer place-items-center rounded-full text-fg-subtle hover:bg-hover hover:text-fg"
+                aria-label={`Payment details for ${inv.invoiceNumber || inv.supplierReference || inv.sapMiroDoc}`}
+              >
+                <Info className="size-4" strokeWidth={1.75} aria-hidden="true" />
+              </Popover.Trigger>
+              <Popover.Portal>
+                <Popover.Positioner align="end" sideOffset={6} className="z-50">
+                  <Popover.Popup className="rounded-lg border border-border bg-surface p-3 text-xs text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+                    <Popover.Title className="text-[13px] font-semibold">Payment details</Popover.Title>
+                    <dl className="mt-2 grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+                      <dt className="text-fg-muted">Status</dt>
+                      <dd className="text-right">{paymentDetail.status}</dd>
+                      <dt className="text-fg-muted">TDS</dt>
+                      <dd className="mono text-right">₹{inr(paymentDetail.tdsDeducted)}</dd>
+                      <dt className="text-fg-muted">Paid on</dt>
+                      <dd className="text-right">{displayDate(paymentDetail.clearingDate)}</dd>
+                      {paymentDetail.utrReference && (
+                        <>
+                          <dt className="text-fg-muted">UTR</dt>
+                          <dd className="mono text-right">{paymentDetail.utrReference}</dd>
+                        </>
+                      )}
+                    </dl>
+                  </Popover.Popup>
+                </Popover.Positioner>
+              </Popover.Portal>
+            </Popover.Root>
+          </span>
         );
       },
     },
@@ -284,6 +307,7 @@ export default function InvoiceProcessingView({ state }) {
       </div>
       <DataTable
         caption="Invoices"
+        className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_tbody_td]:py-1.5 [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5"
         columns={columns}
         rows={pageRows}
         rowLabel={(inv) => inv.invoiceNumber}

@@ -280,7 +280,7 @@ export default function NewAssetPoPage() {
             )}
           </section>
 
-          <section className="mt-8 space-y-4 border-t border-border pt-5">
+          <section className="mt-6 space-y-4 border-t border-border pt-5">
             <div className="flex items-center justify-between">
               <h2 className="text-base font-semibold text-fg">Lines</h2>
               <button type="button" className="btn btn-o h-8"
@@ -327,7 +327,7 @@ export default function NewAssetPoPage() {
           </section>
 
           {/* Sticky action bar: the order total beside the one primary action. */}
-          <div className="sticky bottom-0 z-10 -mx-4 mt-8 flex items-center justify-between gap-3 border-t border-border bg-canvas px-4 py-3 md:-mx-6 md:px-6">
+          <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex items-center justify-between gap-3 border-t border-border bg-canvas px-4 py-3 md:-mx-6 md:px-6">
             <span className="text-sm text-fg-muted">
               Order total <span className="mono font-semibold text-fg">{formatMoney(total, header.currency)}</span>
             </span>

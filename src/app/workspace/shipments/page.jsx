@@ -52,7 +52,7 @@ const baseColumns = [
 
 function Section({ title, caption, rows, columns, empty }) {
   return (
-    <section aria-label={title} className="mb-8">
+    <section aria-label={title} className="mb-6">
       <h2 className="text-lg font-semibold text-fg">{title} <span className="text-sm font-normal text-fg-subtle">({rows.length})</span></h2>
       {caption && <p className="mb-3 text-sm text-fg-muted">{caption}</p>}
       <Table columns={columns} rows={rows.map((row) => ({ ...row, key: row.id }))} rowLabel={(row) => row.id} empty={empty} />

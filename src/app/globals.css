@@ -410,13 +410,15 @@
     white-space: nowrap;
   }
   td {
-    padding: 10px 14px;
-    font-size: 14px;
+    padding: 6px 14px;
+    font-size: 13px;
     line-height: 20px;
     color: var(--fg);
     border-bottom: 1px solid var(--border);
     vertical-align: middle;
   }
+  /* Tables that keep the full 14px body size (the payments tables). */
+  .keep-table-size td { font-size: 14px; }
   tbody tr {
     transition: background-color var(--duration-fast) var(--ease-out);
   }
@@ -456,7 +458,7 @@
     line-height: 20px;
     color: var(--fg);
     background-color: var(--surface);
-    border: 1px solid var(--input-border);
+    border: 1px solid var(--border);
     border-radius: var(--radius-control);
     outline: none;
     transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
@@ -557,6 +559,27 @@
   .toolbar .toolbar-icon { position: absolute; left: 14px; top: 50%; translate: 0 -50%; width: 16px; height: 16px; color: var(--fg-subtle); pointer-events: none; }
   .toolbar .toolbar-icon ~ input, .toolbar .toolbar-icon ~ select { padding-left: 38px; }
 
+  /* Search and filter fields carry no border; focus brings back the accent
+     border and ring. .field-borderless is for the ones outside a .toolbar. */
+  .toolbar input:not(:focus), .toolbar select:not(:focus), .field-borderless:not(:focus) { border-color: transparent; }
+
+  /* A text link that goes to another page ends in an arrow. */
+  .link-arrow::after {
+    content: '';
+    display: inline-block;
+    width: 1em;
+    height: 1em;
+    margin-left: 0.1em;
+    vertical-align: -0.15em;
+    background-color: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+            mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 5 7 7-7 7'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: translate var(--duration-fast) var(--ease-out);
+  }
+  .link-arrow:hover::after { translate: 2px 0; }
+  .btn.link-arrow { gap: 0; }
+  .btn.link-arrow::after { margin-left: 0; vertical-align: baseline; }
+
   /* A count beside a tab or filter chip's label. */
   .count-pill {
     display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px;
@@ -616,6 +639,10 @@
     background-color: var(--panel);
     border-radius: 32px;
   }
+  /* A page that fills the shell and scrolls inside its own panes on wide screens. */
+  @media (min-width: 1024px) {
+    main > div:has(> .fill-page) { height: 100%; }
+  }
   .metric-panel {
     @apply flex flex-col gap-1;
     padding: 20px;
@@ -643,35 +670,34 @@
   }
 
   /* ── Status ─────────────────────────────────────────────────────────────
-     v2: a pill — dot and label on a quiet fill. Tinted fill only for states
-     that need someone to act (warn, suspended, action). components/ui/StatusBadge.jsx holds the
-     domain → tone map; these classes are its vocabulary. */
+     A tinted pill: the label and a dot in the tone's own colour, on that
+     tone's tint. components/ui/StatusBadge.jsx holds the domain → tone map;
+     these classes are its vocabulary. */
   .status-badge {
     @apply inline-flex items-center gap-1.5 whitespace-nowrap;
-    padding: 2px 10px 2px 8px;
+    padding: 4px 12px;
     font-size: 13px;
-    line-height: 20px;
+    line-height: 18px;
     font-weight: 500;
-    color: var(--fg);
+    color: var(--fg-muted);
     background: var(--subtle);
     border-radius: var(--radius-pill);
   }
   .status-badge::before {
     content: '';
-    width: 8px;
-    height: 8px;
+    width: 7px;
+    height: 7px;
     border-radius: 999px;
     flex: none;
-    background: var(--sb-color, var(--fg-subtle));
+    background: currentColor;
   }
-  .status-badge-active   { --sb-color: var(--success); }
-  .status-badge-info     { --sb-color: var(--info); }
-  .status-badge-pending  { --sb-color: var(--fg-subtle); }
-  .status-badge-revoked  { color: var(--fg-muted); background: transparent; box-shadow: inset 0 0 0 1px var(--border-strong); }
-  .status-badge-revoked::before { background: transparent; box-shadow: inset 0 0 0 1.5px var(--fg-subtle); }
-  .status-badge-warn      { --sb-color: var(--warning); background: var(--warning-tint); color: var(--warning); }
-  .status-badge-suspended { --sb-color: var(--danger);  background: var(--danger-tint);  color: var(--danger); }
-  .status-badge-action    { --sb-color: var(--accent-solid); background: var(--accent-tint); color: var(--accent-text); }
+  .status-badge-active    { color: var(--success);     background: var(--success-tint); }
+  .status-badge-info      { color: var(--info);        background: var(--info-tint); }
+  .status-badge-pending,
+  .status-badge-revoked   { color: var(--fg-muted);    background: var(--subtle); }
+  .status-badge-warn      { color: var(--warning);     background: var(--warning-tint); }
+  .status-badge-suspended { color: var(--danger);      background: var(--danger-tint); }
+  .status-badge-action    { color: var(--accent-text); background: var(--accent-tint); }
 
   .status-dot { @apply inline-block shrink-0; width: 8px; height: 8px; border-radius: 999px; }
   .status-dot-active { background: var(--success); }
@@ -691,7 +717,7 @@
     font-size: 15px;
     color: var(--fg);
     background-color: var(--surface);
-    border: 1px solid var(--input-border);
+    border: 1px solid var(--border);
     border-radius: var(--radius-control);
     outline: none;
     transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out);
@@ -714,9 +740,9 @@
   /* One page-title style for every surface. */
   .page-title {
     font-family: var(--font-sans);
-    font-size: 20px;
-    line-height: 28px;
-    font-weight: 600;
+    font-size: 22px;
+    line-height: 30px;
+    font-weight: 700;
     letter-spacing: -0.01em;
     color: var(--fg);
   }
@@ -899,33 +925,34 @@ textarea:focus-visible {
   .auth-art-feats {
     display: flex;
     flex-wrap: wrap;
-    gap: clamp(10px, 1.4vw, 28px);
+    gap: clamp(8px, 1.1vw, 22px);
     margin: clamp(28px, 4.7vh, 44px) 0 0 -12px;
   }
   .auth-art-feats li {
-    padding: clamp(12px, 1.15vw, 20px) clamp(12px, 1.15vw, 20px) clamp(10px, 0.95vw, 16px);
-    border-radius: clamp(14px, 1.2vw, 20px);
+    padding: clamp(9px, 0.9vw, 15px) clamp(9px, 0.9vw, 15px) clamp(8px, 0.75vw, 12px);
+    border-radius: clamp(12px, 1vw, 16px);
     background: rgb(255 255 255 / 0.07);
     border: 1px solid rgb(255 255 255 / 0.1);
     -webkit-backdrop-filter: blur(4px);
     backdrop-filter: blur(4px);
-    font-size: clamp(12px, 0.95vw, 16px);
+    font-size: clamp(11px, 0.8vw, 13.5px);
     font-weight: 500;
     line-height: 1.15;
     white-space: nowrap;
     transition: transform var(--duration-base) var(--ease-out), background-color var(--duration-base) var(--ease-out);
   }
   .auth-art-feats li:hover { transform: translateY(-3px); background: rgb(255 255 255 / 0.11); }
-  .auth-art-feats svg { display: block; width: clamp(24px, 2.2vw, 38px); height: clamp(24px, 2.2vw, 38px); margin-bottom: clamp(8px, 0.85vw, 14px); color: color-mix(in oklab, var(--accent) 40%, white); }
+  .auth-art-feats svg { display: block; width: clamp(20px, 1.8vw, 30px); height: clamp(20px, 1.8vw, 30px); margin-bottom: clamp(6px, 0.65vw, 11px); color: color-mix(in oklab, var(--accent) 40%, white); }
 
   .auth-main {
     position: relative;
     display: flex;
     justify-content: center;
+    align-items: center;
     overflow: hidden;
     padding: 40px 20px 28px;
   }
-  @media (min-width: 1024px) { .auth-main { padding: clamp(48px, 10vh, 112px) 40px 30px; } }
+  @media (min-width: 1024px) { .auth-main { padding: clamp(24px, 6vh, 72px) 40px 20px; } }
   /* Two soft rounded squares in the corners, from the design. */
   .auth-main::before, .auth-main::after {
     content: "";
@@ -977,11 +1004,11 @@ textarea:focus-visible {
   .perf-rings .ring-2 { --c: var(--ring-2); }
   .perf-rings circle { fill: none; stroke-width: 16; stroke: var(--c); transition: opacity var(--duration-base) var(--ease-out); }
   .perf-rings circle.track { opacity: 0.14; }
-  .perf-rings circle.value { stroke-linecap: round; animation: ring-draw 1.2s cubic-bezier(.2,.7,.2,1) both; }
+  .perf-rings circle.value { stroke-linecap: butt; animation: ring-draw 1.2s cubic-bezier(.2,.7,.2,1) both; }
   .perf-rings .ring-1 circle.value { animation-delay: .15s; }
   .perf-rings .ring-2 circle.value { animation-delay: .3s; }
   .perf-rings circle.above { stroke: var(--ring-above); animation: ring-fade .4s ease 1.2s both; }
-  .perf-rings line.mark { stroke: var(--fg); stroke-width: 3.5; stroke-linecap: round; }
+  .perf-rings line.mark { stroke: var(--fg); stroke-width: 3.5; stroke-linecap: butt; }
   .perf-rings g { transition: opacity var(--duration-base) var(--ease-out); }
   @keyframes ring-draw { from { stroke-dasharray: 0 100; } }
   @keyframes ring-fade { from { opacity: 0; } }

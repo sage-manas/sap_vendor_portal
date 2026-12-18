@@ -19,7 +19,7 @@ export function PageHeader({ breadcrumb, title, description, caption, primary, s
   const desc = description ?? caption;
   const right = primary || secondary || action || children;
   return (
-    <header className={`mb-6 flex flex-col gap-3 sm:flex-row sm:items-start ${className}`}>
+    <header className={`mb-4 flex flex-col gap-3 sm:flex-row sm:gap-2 sm:items-start ${className}`}>
       {iconType && (
         <span className="hidden size-11 shrink-0 place-items-center rounded-full bg-surface text-accent-text sm:grid" aria-hidden="true">
           {createElement(iconType, { className: 'size-[22px]', strokeWidth: 1.6 })}

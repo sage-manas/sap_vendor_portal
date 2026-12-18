@@ -54,7 +54,7 @@ export default function WorkspacePurchaseOrderPage({ params }) {
 
       <Notice tone="error">{error}</Notice>
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         <Section title="Line items">
           <Table
             columns={[

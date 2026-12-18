@@ -59,7 +59,7 @@ export default function WorkspaceOverviewPage() {
       <Notice tone="error">{error}</Notice>
 
       {data && (
-        <div className="space-y-8">
+        <div className="space-y-6">
           {/* What is waiting on you, as the page's one accent card (white
               tiles on the tenant colour). It leads alone: the headline figures
               that used to sit beside it repeated three cards from the strips

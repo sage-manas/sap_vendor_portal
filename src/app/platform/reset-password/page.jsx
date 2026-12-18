@@ -45,7 +45,7 @@ function ResetForm() {
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-success" />
           <span>
             Your password has been reset.{' '}
-            <Link href="/platform" className="text-accent-text hover:underline">Sign in</Link> — you will still need your authenticator.
+            <Link href="/platform" className="link-arrow text-accent-text">Sign in</Link> — you will still need your authenticator.
           </span>
         </div>
       ) : !token ? (

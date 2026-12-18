@@ -17,7 +17,7 @@ import { poNumberOf, poNumberById } from '@/lib/docNumbers';
 // ASN design screen V1: the supplier's shipment notices and drafts.
 
 export const ASN_STATUS_TONE = {
-  'Pending Approval': 'action', Rejected: 'danger', Submitted: 'progress', 'In Transit': 'progress', 'Partially Received': 'progress', Received: 'done', Cancelled: 'neutral',
+  'Pending Approval': 'warn', Rejected: 'danger', Submitted: 'progress', 'In Transit': 'progress', 'Partially Received': 'progress', Received: 'done', Cancelled: 'neutral',
 };
 const IN_TRANSIT = ['Pending Approval', 'Submitted', 'In Transit', 'Partially Received'];
 const STATUS_FILTERS = [
@@ -74,9 +74,9 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
     .map((asn) => ({ ...asn, key: asn.id }));
 
   const columns = [
-    { key: 'id', header: 'ASN', mono: true, primary: true },
+    { key: 'id', header: 'ASN', primary: true, render: (asn) => <span className="mono font-semibold">{asn.id}</span> },
     { key: 'submittedAt', header: 'Created', render: (asn) => displayDate(asn.submittedAt || asn.createdAt) },
-    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono">{ordersOf(asn, pos).join(', ')}</span> },
+    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono font-semibold">{ordersOf(asn, pos).join(', ')}</span> },
     { key: 'plant', header: 'Plant', render: (asn) => asn.plant || '—' },
     { key: 'lines', header: 'Lines', align: 'right', render: (asn) => <span className="mono">{(asn.items || []).length}</span> },
     { key: 'qty', header: 'Total qty', align: 'right', render: (asn) => <span className="mono">{totalQty(asn)}</span> },
@@ -105,7 +105,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
       render: (draft) => {
         const ids = [...new Set([draft.poId, ...((draft.payload?.items) || []).map((item) => item.poId)].filter(Boolean))]
           .map((poId) => poNumberById(poId, pos));
-        return <span className="mono">{ids.join(', ') || '—'}</span>;
+        return <span className="mono font-semibold">{ids.join(', ') || '—'}</span>;
       },
     },
     { key: 'lines', header: 'Lines', align: 'right', render: (draft) => <span className="mono">{(draft.payload?.items || []).length}</span> },
@@ -152,7 +152,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="ASN, order, invoice or vehicle"
-                  className="h-11! w-full rounded-pill! pl-10! shadow-card"
+                  className="field-borderless h-11! w-full rounded-pill! pl-10! shadow-card"
                 />
               </label>
             </div>

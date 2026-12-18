@@ -40,7 +40,7 @@ const COLUMNS = [
 ];
 
 const SAMPLE_STATUSES = [
-  ['action', ['Open', 'Bidding Open', 'Under Review']],
+  ['action', ['Bidding Open', 'Under Review']],
   ['warn', ['Match Warning', 'needs_manual_match', 'Degraded']],
   ['danger', ['Failed', 'Rejected', 'QC Discrepancy', 'Overdue']],
   ['progress', ['Acknowledged', 'Dispatched', 'Submitted', 'Trial']],

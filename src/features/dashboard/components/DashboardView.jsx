@@ -14,7 +14,7 @@ import { SplineChart } from '@/components/ui/charts';
 import { MEASURES } from './PerformanceView';
 import { poStatusVariant, invoiceStatusVariant } from '@/lib/statusColors';
 import { downloadFromApi } from '@/lib/download';
-import { Award, ChartColumn, CheckCircle2, ChevronRight, Clock, Download, FileText, Layers, RefreshCw, Wallet, X } from 'lucide-react';
+import { Award, ChartColumn, CheckCircle2, ChevronRight, Clock, Coins, Download, FileText, Layers, RefreshCw, TriangleAlert, Wallet, X } from 'lucide-react';
 import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
@@ -279,11 +279,11 @@ export default function DashboardView({ state, setActiveTab }) {
     setSelectedItemIds((prev) => [...prev.filter((id) => !keys.has(id)), ...next]);
 
   const orderColumns = [
-    { key: 'id', header: 'Order', primary: true, render: (row) => <span className="mono">{poNumber(row)}</span> },
+    { key: 'id', header: 'Order', primary: true, render: (row) => <span className="mono font-semibold">{poNumber(row)}</span> },
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status} variant={poStatusVariant(row.status)} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={row.status} variant={poStatusVariant(row.status)} /> },
   ];
 
   const invoiceColumns = [
@@ -291,7 +291,7 @@ export default function DashboardView({ state, setActiveTab }) {
     { key: 'poId', header: 'Order', render: (row) => <span className="mono">{poNumberOf(row, pos)}</span> },
     { key: 'date', header: 'Date', render: (row) => displayDate(row.invoiceDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(row.totalAmount)}</span> },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status} variant={invoiceStatusVariant(row.status)} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={row.status} variant={invoiceStatusVariant(row.status)} /> },
   ];
 
   const downloadStatement = () => downloadFromApi('/reports/statement', 'account-statement.pdf')
@@ -304,14 +304,16 @@ export default function DashboardView({ state, setActiveTab }) {
           title="Overview"
           icon={Layers}
           description={(
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1" suppressHydrationWarning>
-              <span className="text-fg">{profile.companyName || '—'}</span>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1" style={{ fontSize: 13 }} suppressHydrationWarning>
+              <span className="text-fg-subtle">{profile.companyName || '—'}</span>
               <span aria-hidden="true">·</span>
-              <span>Supplier ID <span className="mono text-fg">{profile.sapVendorCode || profile.vendorId || '—'}</span></span>
+              <span className="text-fg-subtle">Supplier ID <span className="mono text-fg-subtle">{profile.sapVendorCode || profile.vendorId || '—'}</span></span>
               <span aria-hidden="true">·</span>
-              <span>GSTIN <span className="mono text-fg">{profile.gstin || '—'}</span></span>
-              {profile.status && <StatusBadge label={profile.status} />}
-              <span className="basis-full text-fg-subtle">{displayDate(today)} · {fiscalLabel(today)}</span>
+              <span className="text-fg-subtle">GSTIN <span className="mono text-fg-subtle">{profile.gstin || '—'}</span></span>
+              <span className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1">
+                {profile.status && <StatusBadge label={profile.status} />}
+                <span className="text-fg-subtle">{displayDate(today)} · {fiscalLabel(today)}</span>
+              </span>
             </span>
           )}
           secondary={(
@@ -327,7 +329,7 @@ export default function DashboardView({ state, setActiveTab }) {
             {!hasPerformance ? (
               <div className="flex h-full flex-col justify-center gap-2">
                 <p className="text-sm text-fg-muted">Scores appear once you have delivered and invoiced against a purchase order.</p>
-                <Button variant="link" className="self-start" onClick={() => setActiveTab('performance')}>Performance details</Button>
+                <Button variant="link" className="link-arrow self-start" onClick={() => setActiveTab('performance')}>Performance details</Button>
               </div>
             ) : (
               // Same measures and targets as the Performance page; one the
@@ -376,8 +378,8 @@ export default function DashboardView({ state, setActiveTab }) {
         </div>
 
         {/* Bento: pipeline · money over time · what is owed to you. */}
-        <div className="mb-8 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
-          <Card className="rounded-[20px] p-4">
+        <div className="mb-6 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+          <Card className="flex flex-col rounded-[20px] p-4">
             <h2 className="mb-3 flex items-center gap-2 text-[16px] font-semibold text-fg">
               <Layers className="size-4 text-fg" strokeWidth={1.75} aria-hidden="true" />
               Order pipeline
@@ -385,16 +387,16 @@ export default function DashboardView({ state, setActiveTab }) {
             {!figures ? (
               <TableSkeleton rows={4} cols={2} />
             ) : (
-              <div className="space-y-2">
-                <StatTile label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
-                <StatTile label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
-                <StatTile label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
-                <StatTile label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
+              <div className="flex flex-1 flex-col gap-2">
+                <StatTile className="h-auto! min-h-10 flex-1" label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
               </div>
             )}
           </Card>
 
-          <Card className="min-w-0 rounded-[20px] p-4 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
+          <Card className="flex min-w-0 flex-col rounded-[20px] p-4 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <h2 className="flex items-center gap-2 text-[16px] font-semibold text-fg">
                 <ChartColumn className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -404,27 +406,30 @@ export default function DashboardView({ state, setActiveTab }) {
                 <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series)]" aria-hidden="true" />Invoiced</span>
                 <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series-2)]" aria-hidden="true" />Paid</span>
               </span>
-            </div>
-            <div className="mb-2">
-              <SegmentedControl
-                aria-label="Period"
-                size="sm"
-                tone="soft"
-                value={flowMonths}
-                onChange={setFlowMonths}
-                options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
-              />
+              <div className="ml-auto">
+                <SegmentedControl
+                  aria-label="Period"
+                  size="sm"
+                  tone="soft"
+                  value={flowMonths}
+                  onChange={setFlowMonths}
+                  options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
+                />
+              </div>
             </div>
             {!summary ? (
               <TableSkeleton rows={4} cols={3} />
             ) : summary.invoices.total === 0 && summary.payments.total === 0 ? (
               <p className="py-12 text-center text-sm text-fg-muted">Your invoices and payments will chart here once you have some.</p>
             ) : (
-              <SplineChart
-                ariaLabel={`Invoiced and paid by month, last ${flowMonths} months`}
-                data={flowRows(summary.flow, Number(flowMonths))}
-                series={[{ key: 'invoiced', name: 'Invoiced' }, { key: 'paid', name: 'Paid' }]}
-              />
+              <div className="relative min-h-[200px] flex-1">
+                <SplineChart
+                  className="absolute inset-0"
+                  ariaLabel={`Invoiced and paid by month, last ${flowMonths} months`}
+                  data={flowRows(summary.flow, Number(flowMonths))}
+                  series={[{ key: 'invoiced', name: 'Invoiced' }, { key: 'paid', name: 'Paid' }]}
+                />
+              </div>
             )}
           </Card>
 
@@ -469,26 +474,26 @@ export default function DashboardView({ state, setActiveTab }) {
         </div>
 
         {/* What needs doing · what has been paid. */}
-        <div className="mb-8 grid gap-x-6 gap-y-10 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+        <div className="mb-6 grid gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
           <div className="min-w-0">
-              <Section title="Needs your attention">
+              <Section title="Needs your attention" icon={TriangleAlert} className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-5">
                 {/* `!summary`, and nothing else: "Nothing needs your attention"
                     is a claim, and before the counts arrive there is nothing to
                     base it on. */}
                 {!summary ? (
-                  <div className="card"><TableSkeleton rows={3} cols={2} /></div>
+                  <div className="p-4"><TableSkeleton rows={3} cols={2} /></div>
                 ) : alerts.length === 0 ? (
-                  <p className="flex items-center gap-2 text-sm text-fg-muted">
+                  <p className="flex items-center gap-2 px-5 py-4 text-sm text-fg-muted">
                     <CheckCircle2 className="size-4 text-success" strokeWidth={1.5} aria-hidden="true" />
                     Nothing needs your attention right now.
                   </p>
                 ) : (
-                  <ul className="card divide-y divide-border">
+                  <ul className="divide-y divide-border">
                     {alerts.map((alert) => (
-                      <li key={alert.type} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
+                      <li key={alert.type} className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center">
                         <span className={`mt-1.5 hidden size-2 shrink-0 self-start rounded-full sm:block ${TASK_TONE[alert.type]}`} aria-hidden="true" />
                         <div className="min-w-0 flex-1">
-                          <p className="text-sm font-medium text-fg">{alert.title}</p>
+                          <p className="text-sm font-semibold text-fg">{alert.title}</p>
                           <p className="text-sm text-fg-muted">{alert.desc}</p>
                         </div>
                         <Button variant="secondary" size="sm" onClick={() => setActiveTab(alert.tab)} className="self-start sm:self-center">
@@ -503,8 +508,9 @@ export default function DashboardView({ state, setActiveTab }) {
           </div>
           <aside className="min-w-0">
               <Section
-                title="Recent payments"
-                actions={<Button variant="link" onClick={() => setActiveTab('payments')}>All payments</Button>}
+                title="Recent payments" icon={Coins}
+                className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-6"
+                actions={<Button variant="link" className="link-arrow" onClick={() => setActiveTab('payments')}>All payments</Button>}
               >
                 {/* state.payments is null until usePayments' first fetch answers
                     (issue #111) — distinct from [], a vendor confirmed to have
@@ -512,7 +518,7 @@ export default function DashboardView({ state, setActiveTab }) {
                     supplier who simply hadn't loaded yet that they had never
                     been paid. */}
                 {state.payments === null ? (
-                  <div className="card"><TableSkeleton rows={2} cols={2} /></div>
+                  <div className="p-4"><TableSkeleton rows={2} cols={2} /></div>
                 ) : state.payments.length === 0 ? (
                   /* No "released 45 days after approval" here any more: that
                      number came from no setting, no payment terms and no
@@ -520,33 +526,33 @@ export default function DashboardView({ state, setActiveTab }) {
                      buyer's behalf (issue #289). Payment terms are agreed per
                      order (PurchaseOrder.paymentTerms) and vary, so the one
                      place to read them is the order. */
-                  <p className="text-sm text-fg-muted">
+                  <p className="px-6 py-4 text-sm text-fg-muted">
                     No payments yet. A payment appears here once your buyer releases one against an approved invoice; when it is due is set by the payment terms on the order.
                   </p>
                 ) : (
-                  <div className="card">
+                  <div>
                     <ul className="divide-y divide-border">
-                      {state.payments.slice(0, 3).map((row, idx) => (
+                      {[...state.payments].sort((a, b) => (Date.parse(b.paymentDate) || 0) - (Date.parse(a.paymentDate) || 0)).slice(0, 5).map((row, idx) => (
                         // No invented UTR. This used to fall back to `UTR${Date.now()}`,
                         // which both read the clock during render (impure) and put a
                         // string indistinguishable from a real bank reference on screen
                         // for a payment that has none yet.
-                        <li key={row.id || idx} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
+                        <li key={row.id || idx} className="flex items-start justify-between gap-3 px-6 py-3 text-sm">
                           <div className="min-w-0">
-                            <p className="mono truncate text-fg" title="UTR">{row.utrCode || row.utr || '—'}</p>
+                            <p className="mono truncate font-semibold text-fg" title="UTR">{row.utrCode || row.utr || '—'}</p>
                             <p className="text-xs text-fg-subtle">
                               {paymentInvoiceLabel(row) && <><span className="mono">{paymentInvoiceLabel(row)}</span> · </>}
                               {displayDate(row.paymentDate)} · {row.paymentMethod || '—'}
                             </p>
                           </div>
                           <div className="text-right">
-                            <p className="mono text-fg">{formatMoney(row.netAmount)}</p>
+                            <p className="mono font-semibold text-fg">{formatMoney(row.netAmount)}</p>
                             {money(row.tdsDeducted) > 0 && <p className="text-xs text-fg-subtle">TDS <span className="mono">{formatMoney(row.tdsDeducted)}</span></p>}
                           </div>
                         </li>
                       ))}
                     </ul>
-                    <div className="border-t border-border px-4 py-2">
+                    <div className="border-t border-border px-6 py-1">
                       <Button variant="link" onClick={downloadStatement}>Download statement (PDF)</Button>
                     </div>
                   </div>
@@ -581,12 +587,12 @@ export default function DashboardView({ state, setActiveTab }) {
             className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 pt-3 [&>[role=tablist]]:justify-self-start [&>[role=tablist]]:border-0 [&>[role=tablist]]:bg-subtle [&>[role=tablist]]:shadow-none"
           >
             {recentTab === 'orders'
-              ? <Button variant="link" onClick={() => setActiveTab('pos')}>All orders</Button>
-              : <Button variant="link" onClick={() => setActiveTab('invoices')}>All invoices</Button>}
-            <TabPanel value="orders" className="col-span-2 -mx-3 pt-2">
+              ? <Button variant="link" className="link-arrow mr-4" onClick={() => setActiveTab('pos')}>All orders</Button>
+              : <Button variant="link" className="link-arrow mr-4" onClick={() => setActiveTab('invoices')}>All invoices</Button>}
+            <TabPanel value="orders" className="col-span-2 -mx-3 pt-0">
                 <DataTable
                   caption="Recent orders"
-                  className="border-0! shadow-none! rounded-none!"
+                  className="border-0! shadow-none! rounded-none! [&_th]:pt-1"
                   columns={orderColumns}
                   rows={pos.slice(0, 5)}
                   loading={ordersLoading}
@@ -603,10 +609,10 @@ export default function DashboardView({ state, setActiveTab }) {
                   )}
                 />
             </TabPanel>
-            <TabPanel value="invoices" className="col-span-2 -mx-3 pt-2">
+            <TabPanel value="invoices" className="col-span-2 -mx-3 pt-0">
                 <DataTable
                   caption="Recent invoices"
-                  className="border-0! shadow-none! rounded-none!"
+                  className="border-0! shadow-none! rounded-none! [&_th]:pt-1"
                   columns={invoiceColumns}
                   rows={invoices.slice(0, 5)}
                   getRowId={invoiceKey}

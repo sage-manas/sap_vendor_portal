@@ -37,11 +37,21 @@ const SURFACE = {
   platform: { label: 'Platform console', header: 'bg-fg text-canvas [&_.identity-caption]:text-canvas/70' },
 };
 
-// Every surface, whichever tenant or role, carries the product's own mark —
-// the U from the UVIRA logo — rather than a tenant's logo or initial.
-function BrandMark({ className }) {
-  // eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient
-  return <img src="/uvira-mark.png" alt="" width={128} height={128} className={`shrink-0 object-contain ${className}`} />;
+// Every surface, whichever tenant or role, carries the product's own logo —
+// the full UVIRA lockup — rather than a tenant's logo or initial. The platform
+// console's header is inverted, so it takes the opposite variant.
+function BrandLogo({ surface, className }) {
+  const inverted = surface === 'platform';
+  const img = (src, visibility) => (
+    // eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient
+    <img src={src} alt="" width={1000} height={346} className={`w-auto shrink-0 object-contain ${visibility} ${className}`} />
+  );
+  return (
+    <>
+      {img(inverted ? '/uvira-logo-dark.png' : '/uvira-logo.png', 'dark:hidden')}
+      {img(inverted ? '/uvira-logo.png' : '/uvira-logo-dark.png', 'hidden dark:block')}
+    </>
+  );
 }
 
 const sr = (item) => item.count > 0 && <span className="sr-only">, {item.countLabel || `${item.count} pending`}</span>;
@@ -116,12 +126,43 @@ function MoreMenu({ items }) {
 
 function Identity({ surface, identity }) {
   const s = SURFACE[surface];
+  const caption = identity.caption || s.label;
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-1 pl-1 pr-3 ${s.header}`}>
-      <BrandMark className="size-9" />
-      <div className="hidden min-w-0 leading-tight sm:block">
-        <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
-        <p className="identity-caption truncate text-[12px] text-fg-muted">{identity.caption || s.label}</p>
+    <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-0.5 pl-1 pr-3 sm:shrink-0 ${s.header}`}>
+      {/* The full lockup with its own tagline, for the light header. The file has
+          a white ground, so multiply lets the header colour show through. The
+          dark and platform headers have no light-on-dark version of it, so they
+          keep the separate logo and the drawn tagline below. */}
+      {surface !== 'platform' && (
+        // eslint-disable-next-line @next/next/no-img-element -- a static PNG; the optimiser would re-encode its gradient
+        <img src="/uvira-logo-full.png" alt="" width={2029} height={775} className="h-11 w-auto shrink-0 object-contain dark:hidden" style={{ mixBlendMode: 'multiply' }} />
+      )}
+      <div className={`flex w-max shrink-0 flex-col ${surface !== 'platform' ? 'hidden dark:flex' : ''}`}>
+        <BrandLogo surface={surface} className="h-10 self-start" />
+        {/* Starts under the ".ai" pill (32.8% in) and ends at the logo's right
+            edge; justified so the line fills that width exactly. */}
+        <p
+          className="font-semibold uppercase opacity-80"
+          style={{
+            width: '67.2%',
+            marginLeft: '32.8%',
+            marginTop: 2,
+            paddingTop: 2,
+            fontSize: 4.4,
+            lineHeight: '5px',
+            letterSpacing: '0.02em',
+            whiteSpace: 'nowrap',
+            textAlign: 'justify',
+            textAlignLast: 'justify',
+            borderTop: '1px solid color-mix(in srgb, currentColor 25%, transparent)',
+          }}
+        >
+          Intelligence with purpose
+        </p>
+      </div>
+      <div className="hidden min-w-0 border-l border-border pl-2.5 leading-tight sm:block">
+        <p className="text-[13px] font-semibold whitespace-nowrap" title={identity.title}>{identity.title}</p>
+        <p className="identity-caption truncate text-[12px] text-fg-muted">{caption}</p>
       </div>
     </div>
   );
@@ -164,10 +205,10 @@ function SidebarBody({ surface, identity, nav, footerNav, note, collapsed, onNav
   return (
     <>
       <div className={`flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 ${s.header}`}>
-        <BrandMark className="size-7" />
+        <BrandLogo surface={surface} className="h-7" />
         {!collapsed && (
-          <div className="min-w-0 leading-tight">
-            <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
+          <div className="min-w-0 border-l border-border pl-2.5 leading-tight">
+            <p className="text-[13px] font-semibold whitespace-nowrap" title={identity.title}>{identity.title}</p>
             <p className="identity-caption truncate text-[12px] text-fg-subtle">{identity.caption || s.label}</p>
           </div>
         )}

@@ -436,7 +436,7 @@ export default function PurchaseOrdersView({
               type="button"
               onClick={() => setDetailTab('invoice_plan')}
               title="This line is billed on an invoicing plan, not against a goods receipt"
-              className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline cursor-pointer"
+              className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:opacity-80 cursor-pointer"
             >
               <CalendarClock className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
               {/* The portal's own plan knows its type; a plan read from SAP is
@@ -593,7 +593,7 @@ export default function PurchaseOrdersView({
       : (isConfirmedInSap(po)
         ? { label: 'Confirmed', tone: 'active' }
         : { label: 'Not confirmed yet', tone: 'pending' });
-    const toneClass = tone === 'active' ? 'text-success' : tone === 'suspended' ? 'text-danger' : 'text-fg-muted';
+    const toneClass = tone === 'active' ? 'font-semibold text-success' : tone === 'suspended' ? 'text-danger' : 'text-fg-muted';
     return (
       <span className={`inline-flex items-center gap-1.5 ${toneClass}`} title={label}>
         {tone === 'active' && <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" />}
@@ -610,11 +610,11 @@ export default function PurchaseOrdersView({
       sortable: true,
       primary: true,
       render: (po) => (
-        <span className="mono text-fg">
+        <span className="mono font-semibold text-fg">
           {poNumber(po)}
           {po.sapOnly && (
             <span
-              className="ml-2 font-sans text-xs text-fg-subtle"
+              className="ml-2 font-sans text-xs font-normal text-fg-subtle"
               title="Your buyer has raised this in SAP. It is not recorded in this portal yet, so there is nothing here to acknowledge or ship against."
             >
               not recorded here yet
@@ -632,8 +632,8 @@ export default function PurchaseOrdersView({
         const kind = poKind(po);
         const planLabel = invoicePlanLabel(po);
         return (
-          <span className="inline-flex items-center gap-1.5 text-fg-muted" title={kind.hint}>
-            {kind.label}
+          <span className="inline-flex items-center gap-1.5" title={kind.hint}>
+            <StatusBadge label={kind.label} tone="action" />
             {planLabel && (
               <span className="inline-flex items-center gap-1 text-fg-subtle" title="Invoiced against an invoicing plan, not on goods receipt">
                 · <CalendarClock className="size-4" strokeWidth={1.5} aria-hidden="true" />{planLabel}
@@ -837,6 +837,7 @@ export default function PurchaseOrdersView({
 
             <DataTable
               caption="Purchase orders"
+              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={poColumns}
               rows={paginatedPOs.filter(Boolean)}
               sort={{ key: sortField, dir: sortOrder }}
@@ -877,6 +878,7 @@ export default function PurchaseOrdersView({
             <p className="mb-3 text-sm text-fg-muted">Every delivery your buyer has checked in and confirmed.</p>
             <DataTable
               caption="Delivery receipts"
+              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={grnColumns}
               rows={cleanGrns.filter(Boolean)}
               onRowClick={handleOpenGrnDetails}
@@ -1022,7 +1024,7 @@ export default function PurchaseOrdersView({
             <div className="pt-6">
               {/* TAB 1: PO Detail View */}
               {activeDetailTab === 'po_detail' && (
-                <div className="space-y-8">
+                <div className="space-y-6">
                   {sapDetailStatus === 'loading' && (
                     <p className="flex items-center gap-2 text-sm text-fg-muted" role="status">
                       <Loader2 className="size-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
@@ -1141,7 +1143,7 @@ export default function PurchaseOrdersView({
 
               {/* TAB 3: Delivery status */}
               {activeDetailTab === 'grn_status' && (
-                <div className="space-y-8">
+                <div className="space-y-6">
                   {(() => {
                     // Every shipment sent against this order, newest first —
                     // an order can ship in parts, and a cancelled shipment
@@ -1248,7 +1250,7 @@ export default function PurchaseOrdersView({
                     // accepted (issue #351).
                     const inspectedLines = (grn.items || []).filter(isInspected);
                     return (
-                      <section className="space-y-8">
+                      <section className="space-y-6">
                         <div className="flex flex-wrap items-start gap-3">
                           <div className="flex-1">
                             <h2 className="text-lg font-semibold text-fg">Delivery receipt</h2>

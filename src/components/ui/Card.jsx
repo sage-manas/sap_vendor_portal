@@ -34,11 +34,9 @@ export function Section({ title, description, actions, children, icon: Icon, cla
   return (
     <section className={className}>
       {(title || actions) && (
-        <div className={`mb-3 flex gap-3 ${Icon ? 'items-center' : 'items-end'}`}>
+        <div className={`mb-3 flex ${Icon ? 'items-center gap-2.5' : 'items-end gap-3'}`}>
           {Icon && (
-            <span className="grid size-10 shrink-0 place-items-center rounded-full bg-surface text-accent-text" aria-hidden="true">
-              <Icon className="size-5" strokeWidth={1.6} />
-            </span>
+            <Icon className="size-6 shrink-0 text-accent-text" strokeWidth={1.7} aria-hidden="true" />
           )}
           <div className="min-w-0 flex-1">
             {title && <h2 className="text-[18px] leading-6 font-semibold text-fg">{title}</h2>}

@@ -74,8 +74,8 @@ export default function KPICard({
           Link, so it navigates in place rather than reloading the app. */}
       {(href || onClick) && linkLabel && (
         href
-          ? <Link href={href} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium text-accent-text hover:underline w-fit">{linkLabel}</Link>
-          : <button type="button" onClick={onClick} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium text-accent-text hover:underline w-fit text-left cursor-pointer">{linkLabel}</button>
+          ? <Link href={href} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium link-arrow text-accent-text w-fit">{linkLabel}</Link>
+          : <button type="button" onClick={onClick} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium link-arrow text-accent-text w-fit text-left cursor-pointer">{linkLabel}</button>
       )}
     </div>
   );

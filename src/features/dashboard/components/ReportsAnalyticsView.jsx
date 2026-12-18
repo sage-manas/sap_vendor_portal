@@ -368,7 +368,7 @@ export default function ReportsAnalyticsView({ state }) {
 
             {/* "No purchase orders yet" is a claim about the account, so the
                 table's empty text waits for the server to have answered. */}
-            <Section className="mt-8" icon={Layers} title="Order value by material">
+            <Section className="mt-6" icon={Layers} title="Order value by material">
               <DataTable
                 caption="Order value by material"
                 columns={materialColumns}
@@ -383,7 +383,7 @@ export default function ReportsAnalyticsView({ state }) {
               />
             </Section>
 
-            <Section className="mt-8" icon={Truck} title="Delivery">
+            <Section className="mt-6" icon={Truck} title="Delivery">
               <KPIStrip>
                 <KPICard label="On-time in full" value={performance.deliveryOTIF == null ? '—' : `${performance.deliveryOTIF}%`} empty={performance.deliveryOTIF == null} />
                 <KPICard label="Average time to acknowledge" value={avgAckDays == null ? '—' : `${avgAckDays.toFixed(1)} days`} empty={avgAckDays == null} />
@@ -413,7 +413,7 @@ export default function ReportsAnalyticsView({ state }) {
               </div>
             </Section>
 
-            <Section className="mt-8" title="Invoice ageing">
+            <Section className="mt-6" title="Invoice ageing">
               <DataTable
                 caption="Invoice ageing"
                 columns={ageingColumns}
@@ -424,7 +424,7 @@ export default function ReportsAnalyticsView({ state }) {
               />
             </Section>
 
-            <Section className="mt-8" title="Tax and processing">
+            <Section className="mt-6" title="Tax and processing">
               <KPIStrip>
                 <KPICard label="TDS deducted" value={<span className="mono">{formatMoney(pmt?.tdsTotal)}</span>} empty={!pmt?.tdsTotal} hint="Across all payments" />
                 <KPICard label="GST charged" value={<span className="mono">{formatMoney(inv?.taxTotal)}</span>} empty={!inv?.taxTotal} hint="On your invoices" />
@@ -457,7 +457,7 @@ export default function ReportsAnalyticsView({ state }) {
               <KPICard label="Supplier score" value={performance.weightedScore == null ? '—' : `${performance.weightedScore} / 100`} empty={performance.weightedScore == null} />
             </KPIStrip>
 
-            <Section className="mt-8" title="Balance over time" description="Invoices raise the balance; payments (net plus TDS) bring it down.">
+            <Section className="mt-6" title="Balance over time" description="Invoices raise the balance; payments (net plus TDS) bring it down.">
               <div className="card p-4">
                 {chronological.length > 1
                   ? <StepLineChart ariaLabel="Ledger balance over time" data={chronological.map((r) => ({ label: displayDate(r.date), value: r.balance }))} />
@@ -465,7 +465,7 @@ export default function ReportsAnalyticsView({ state }) {
               </div>
             </Section>
 
-            <Section className="mt-8" title="Account ledger">
+            <Section className="mt-6" title="Account ledger">
               <DataTable
                 caption="Account ledger"
                 columns={ledgerColumns}

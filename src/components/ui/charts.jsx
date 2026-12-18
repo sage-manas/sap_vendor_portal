@@ -166,7 +166,7 @@ function usePrefersReducedMotion() {
   );
 }
 
-export function SplineChart({ data, series, ariaLabel, height = 200, format = formatMoney }) {
+export function SplineChart({ data, series, ariaLabel, height = 200, className, format = formatMoney }) {
   const colors = ['var(--chart-series)', 'var(--chart-series-2)'];
   const fillId = `spline-fill-${useId().replace(/:/g, '')}`;
   const animate = !usePrefersReducedMotion();
@@ -177,7 +177,7 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
   const showDots = !animate || drawnFor === replay;
   const [first, second] = series;
   return (
-    <div role="img" aria-label={ariaLabel} style={{ height }}>
+    <div role="img" aria-label={ariaLabel} className={className} style={className ? undefined : { height }}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart key={replay} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
           <defs>
@@ -187,8 +187,8 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
             </linearGradient>
           </defs>
           <CartesianGrid stroke="var(--chart-grid)" />
-          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} padding={{ left: 8, right: 8 }} />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={56} tickFormatter={formatMoneyCompact} />
+          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} height={22} tickMargin={4} padding={{ left: 0, right: 0 }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={40} tickFormatter={formatMoneyCompact} />
           <Tooltip
             cursor={{ stroke: 'var(--chart-axis)', strokeDasharray: '3 3' }}
             content={({ active, payload, label }) => (active && payload?.length ? (
@@ -210,7 +210,7 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
               dataKey={first.key}
               name={first.name}
               stroke={colors[0]}
-              strokeWidth={2}
+              strokeWidth={3}
               fill={`url(#${fillId})`}
               dot={showDots ? { r: 3.5, fill: 'var(--color-surface)', stroke: colors[0], strokeWidth: 2, className: 'chart-dot-in' } : false}
               activeDot={{ r: 6, fill: colors[0], stroke: 'var(--color-surface)', strokeWidth: 3 }}
