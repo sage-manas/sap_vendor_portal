@@ -190,7 +190,7 @@ export default function UsersPage() {
         empty="No staff accounts yet."
       />
 
-      <h2 className="mb-3 mt-10 text-base font-semibold text-fg">
+      <h2 className="mb-3 mt-6 text-base font-semibold text-fg">
         Invitations outstanding
       </h2>
       <Table

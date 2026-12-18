@@ -145,7 +145,7 @@ export default function SuppliersPage() {
         >
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-3.5 text-fg-subtle" />
           <input
-            className="h-9 w-64 pl-8"
+            className="field-borderless h-9 w-64 pl-8"
             placeholder="Name, supplier ID, email or GSTIN"
             value={search}
             onChange={(event) => setSearch(event.target.value)}

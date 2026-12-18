@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { CheckCircle2, Copy, Download, FileText, Search } from 'lucide-react';
+import { Activity, Bookmark, Building2, Calendar, CheckCircle2, CircleCheck, Coins, Copy, Download, FileText, Info, MinusCircle, Search, Wallet } from 'lucide-react';
+import { Popover } from '@base-ui/react/popover';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import TableSkeleton from '@/components/ui/TableSkeleton';
@@ -33,6 +34,59 @@ const formatDate = (dateStr) => {
 
 
 const sum = (rows, pick) => rows.reduce((total, row) => total + (Number(pick(row)) || 0), 0);
+
+// The "i" button on a payment row: the details that are not columns (UTR and
+// payment method, as SAP reported them — "—" rather than a guessed NEFT, issue
+// #351), plus the row's optional actions.
+function PaymentInfo({ label, utr, method, onCopy, onDownload }) {
+  return (
+    <Popover.Root>
+      <Popover.Trigger
+        className="grid size-8 cursor-pointer place-items-center rounded-full text-fg-subtle hover:bg-hover hover:text-fg"
+        aria-label={`Payment details for ${label}`}
+      >
+        <Info className="size-4" strokeWidth={1.75} aria-hidden="true" />
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner align="end" sideOffset={6} className="z-50">
+          <Popover.Popup className="rounded-lg border border-border bg-surface p-3 text-xs text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+            <div className="flex items-center justify-between gap-6">
+              <Popover.Title className="text-[13px] font-semibold">Payment details</Popover.Title>
+              {onCopy && (
+                <button
+                  type="button"
+                  onClick={onCopy}
+                  title="Copy query for your buyer"
+                  aria-label="Copy query for your buyer"
+                  style={{ color: '#6C2CF2', backgroundColor: '#E3EEFC' }}
+                  className="grid size-7 cursor-pointer place-items-center rounded-full"
+                >
+                  <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                </button>
+              )}
+            </div>
+            <dl className="mt-2 grid grid-cols-[auto_auto] gap-x-4 gap-y-1.5">
+              <dt className="text-fg-muted">UTR</dt>
+              <dd className="mono text-right">{utr || '—'}</dd>
+              <dt className="text-fg-muted">Method</dt>
+              <dd className="text-right">{method || '—'}</dd>
+            </dl>
+            {onDownload && (
+              <button
+                type="button"
+                onClick={onDownload}
+                style={{ color: '#6C2CF2', backgroundColor: '#E3EEFC' }}
+                className="mt-3 flex h-8 w-full cursor-pointer items-center justify-center gap-2 rounded-md px-3 font-semibold"
+              >
+                <FileText className="size-4" strokeWidth={1.5} aria-hidden="true" /> Download statement (PDF)
+              </button>
+            )}
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
+  );
+}
 
 export default function PaymentTrackingView({ state }) {
   const portal = usePortal();
@@ -290,7 +344,7 @@ export default function PaymentTrackingView({ state }) {
   const confirmedCell = (payment) => (sapPayments == null ? (
     <Spinner size={14} label="Checking your buyer's records" />
   ) : isConfirmedBySap(payment) ? (
-    <span className="inline-flex items-center gap-1.5 text-success" title="Your buyer’s payment records confirm this payment">
+    <span className="inline-flex items-center gap-1.5 font-semibold text-success" title="Your buyer’s payment records confirm this payment">
       <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" /> Confirmed
     </span>
   ) : (
@@ -298,39 +352,35 @@ export default function PaymentTrackingView({ state }) {
   ));
 
   const paymentColumns = [
-    { key: 'invoice', header: 'Invoice', primary: true, render: (p) => <span className="mono">{invoiceLabelFor(p) || '—'}</span> },
-    { key: 'buyerRef', header: 'Buyer’s reference', render: (p) => <span className="mono">{miroDocLabelFor(p) || '—'}</span> },
-    { key: 'date', header: 'Paid on', render: (p) => displayDate(p.paymentDate) },
-    { key: 'gross', header: 'Gross (₹)', align: 'right', render: (p) => <span className="mono">{formatAmount(grossOf(p))}</span> },
-    { key: 'tds', header: 'TDS (₹)', align: 'right', render: (p) => <span className="mono text-fg-muted">{formatAmount(tdsOf(p))}</span> },
-    { key: 'net', header: 'Net paid (₹)', align: 'right', render: (p) => <span className="mono font-medium">{formatAmount(netOf(p))}</span> },
-    { key: 'utr', header: 'UTR', render: (p) => <span className="mono">{p.utrCode || '—'}</span> },
-    // As SAP reported it ("Cheque"), or "—" — never a guessed NEFT (issue #351).
-    { key: 'method', header: 'Method', render: (p) => p.paymentMethod || '—' },
-    { key: 'status', header: 'Status', render: () => <StatusBadge label="Cleared" variant={paymentStatusVariant('Cleared')} /> },
-    { key: 'confirmed', header: 'Confirmed', render: confirmedCell },
+    { key: 'invoice', header: 'Invoice', icon: FileText, primary: true, render: (p) => <span className="mono text-fg" style={{ fontWeight: 700 }}>{invoiceLabelFor(p) || '—'}</span> },
+    { key: 'buyerRef', header: 'Buyer’s reference', icon: Bookmark, render: (p) => <span className="mono text-fg" style={{ fontWeight: 700 }}>{miroDocLabelFor(p) || '—'}</span> },
+    { key: 'date', header: 'Paid on', icon: Calendar, render: (p) => displayDate(p.paymentDate) },
+    { key: 'gross', header: 'Gross (₹)', icon: Coins, render: (p) => <span className="mono">{formatAmount(grossOf(p))}</span> },
+    { key: 'tds', header: 'TDS (₹)', icon: MinusCircle, render: (p) => <span className="mono text-fg-muted">{formatAmount(tdsOf(p))}</span> },
+    { key: 'net', header: 'Net paid (₹)', icon: Wallet, render: (p) => <span className="mono font-bold text-fg">{formatAmount(netOf(p))}</span> },
+    { key: 'status', header: 'Status', icon: Activity, render: () => <StatusBadge label="Cleared" variant={paymentStatusVariant('Cleared')} /> },
+    { key: 'confirmed', header: 'Confirmed', icon: CircleCheck, render: confirmedCell },
   ];
 
   const sapColumns = [
     {
       key: 'miroDoc',
       header: 'Invoice reference',
+      icon: FileText,
       primary: true,
       render: (row) => (
-        <span className="mono">
+        <span className="mono text-fg" style={{ fontWeight: 700 }}>
           {row.miroDoc || '—'}
-          {row.fiscalYear && <span className="text-fg-subtle"> / {row.fiscalYear}</span>}
+          {row.fiscalYear && <span className="font-normal text-fg-subtle"> / {row.fiscalYear}</span>}
         </span>
       ),
     },
-    { key: 'clearingDocument', header: 'Payment reference', render: (row) => <span className="mono">{row.clearingDocument || '—'}</span> },
-    { key: 'clearingDate', header: 'Paid on', render: (row) => displayDate(row.clearingDate) },
-    { key: 'gross', header: 'Gross (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(row.grossAmount)}</span> },
-    { key: 'tds', header: 'TDS (₹)', align: 'right', render: (row) => <span className="mono text-fg-muted">{formatAmount(row.tdsDeducted)}</span> },
-    { key: 'net', header: 'Net paid (₹)', align: 'right', render: (row) => <span className="mono font-medium">{formatAmount(row.netDisbursed)}</span> },
-    { key: 'utr', header: 'UTR', render: (row) => <span className="mono">{row.utrReference || '—'}</span> },
-    { key: 'method', header: 'Method', render: (row) => row.paymentMethod || '—' },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status || 'CLEARED'} variant={paymentStatusVariant('Cleared')} /> },
+    { key: 'clearingDocument', header: 'Payment reference', icon: Bookmark, render: (row) => <span className="mono" style={{ fontWeight: 700 }}>{row.clearingDocument || '—'}</span> },
+    { key: 'clearingDate', header: 'Paid on', icon: Calendar, render: (row) => displayDate(row.clearingDate) },
+    { key: 'gross', header: 'Gross (₹)', icon: Coins, render: (row) => <span className="mono">{formatAmount(row.grossAmount)}</span> },
+    { key: 'tds', header: 'TDS (₹)', icon: MinusCircle, render: (row) => <span className="mono text-fg-muted">{formatAmount(row.tdsDeducted)}</span> },
+    { key: 'net', header: 'Net paid (₹)', icon: Wallet, render: (row) => <span className="mono font-bold text-fg">{formatAmount(row.netDisbursed)}</span> },
+    { key: 'status', header: 'Status', icon: Activity, render: (row) => <StatusBadge label={row.status || 'CLEARED'} variant={paymentStatusVariant('Cleared')} /> },
   ];
 
   const tdsColumns = [
@@ -360,6 +410,7 @@ export default function PaymentTrackingView({ state }) {
       <div className="pb-16">
         <PageHeader
           title="Payments"
+          icon={Coins}
           description="Which invoices have been paid, when the money was sent, and how much TDS was deducted."
           primary={detailTab === 'status' ? (
             <Button variant="secondary" onClick={handleExportLedger}>
@@ -380,25 +431,25 @@ export default function PaymentTrackingView({ state }) {
 
         {detailTab === 'status' && (
           <div className="pt-4">
-            <div className="mb-3 flex flex-wrap items-end gap-2">
-              <div className="relative min-w-60 flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <div className="toolbar mb-3 flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-60 flex-[3_1_280px]">
+                <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search payments"
                   placeholder="Invoice, reference, UTR or date"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="pl-8!"
                 />
               </div>
-              <label className="flex items-center gap-2 text-sm text-fg-muted">
-                From
-                <input type="date" value={fromDateFilter} onChange={(e) => setFromDateFilter(e.target.value)} className="w-40!" />
+              {/* The label sits inside the pill, as the design has it. */}
+              <label className="relative flex-[1_1_170px]">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-fg-muted">From</span>
+                <input type="date" value={fromDateFilter} onChange={(e) => setFromDateFilter(e.target.value)} className="w-full pl-14!" />
               </label>
-              <label className="flex items-center gap-2 text-sm text-fg-muted">
-                To
-                <input type="date" value={toDateFilter} onChange={(e) => setToDateFilter(e.target.value)} className="w-40!" />
+              <label className="relative flex-[1_1_170px]">
+                <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-sm text-fg-muted">To</span>
+                <input type="date" value={toDateFilter} onChange={(e) => setToDateFilter(e.target.value)} className="w-full pl-11!" />
               </label>
               {(fromDateFilter || toDateFilter) && (
                 <Button variant="ghost" size="sm" onClick={() => { setFromDateFilter(''); setToDateFilter(''); }}>Clear dates</Button>
@@ -407,7 +458,7 @@ export default function PaymentTrackingView({ state }) {
                 aria-label="Payment method"
                 value={paymentMethodFilter}
                 onChange={(e) => setPaymentMethodFilter(e.target.value)}
-                className="w-36!"
+                className="w-44!"
               >
                 <option value="all">All methods</option>
                 {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
@@ -416,6 +467,7 @@ export default function PaymentTrackingView({ state }) {
 
             <DataTable
               caption="Payments"
+              className="keep-table-size [&_th]:font-semibold [&_th]:text-[12px]! [&_th]:px-2.5 [&_td]:px-1 [&_:is(th,td):first-child]:pl-5"
               columns={paymentColumns}
               rows={filteredPayments}
               getRowId={(p, i) => p.id || i}
@@ -424,11 +476,16 @@ export default function PaymentTrackingView({ state }) {
               empty={cleanPayments.length
                 ? 'No payments match these filters.'
                 : 'No payments yet — they appear here once your buyer clears an invoice.'}
-              rowActions={(p) => [
-                { label: 'Copy query for your buyer', icon: Copy, onClick: () => handleRaiseInquiry(p) },
-                { label: 'Download statement (PDF)', icon: FileText, onClick: handleDownloadStatement },
-              ]}
-              totals={filteredPayments.length > 1 ? {
+              rowInfo={(p) => (
+                <PaymentInfo
+                  label={invoiceLabelFor(p) || p.utrCode || 'payment'}
+                  utr={p.utrCode}
+                  method={p.paymentMethod}
+                  onCopy={() => handleRaiseInquiry(p)}
+                  onDownload={handleDownloadStatement}
+                />
+              )}
+              totalsStyle={{ color: "#6C2CF2", backgroundColor: "#E3EEFC", height: 48, fontWeight: 700, fontSize: "0.9rem" }} totals={filteredPayments.length > 1 ? {
                 label: `${filteredPayments.length} payments`,
                 gross: <span className="mono">{formatAmount(sum(filteredPayments, grossOf))}</span>,
                 tds: <span className="mono">{formatAmount(sum(filteredPayments, tdsOf))}</span>,
@@ -442,18 +499,27 @@ export default function PaymentTrackingView({ state }) {
                 itself the useful signal: SAP paid something the portal has
                 no record of. */}
             <Section
-              className="mt-10"
+              className="mt-6"
+              icon={Building2}
               title="Payments recorded by your buyer"
               description={`Read straight from your buyer’s records for your company, exactly as reported${sapPayments == null ? '' : ` · ${sapPayments.length} payment${sapPayments.length === 1 ? '' : 's'}`}.`}
             >
               <DataTable
                 caption="Payments recorded by your buyer"
+                className="keep-table-size [&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
                 columns={sapColumns}
                 rows={sapPayments || []}
                 loading={sapPayments == null}
                 getRowId={(row, i) => row.clearingDocument || row.miroDoc || i}
                 rowLabel={(row) => row.clearingDocument || row.miroDoc || 'payment'}
                 maxHeight="420px"
+                rowInfo={(row) => (
+                  <PaymentInfo
+                    label={row.clearingDocument || row.miroDoc || 'payment'}
+                    utr={row.utrReference}
+                    method={row.paymentMethod}
+                  />
+                )}
                 empty="Your buyer hasn’t recorded any completed payments to your company yet."
               />
             </Section>
@@ -477,6 +543,7 @@ export default function PaymentTrackingView({ state }) {
             </div>
             <DataTable
               caption="TDS deducted by quarter"
+              className="keep-table-size [&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={tdsColumns}
               rows={filteredTds}
               loading={tdsLoading}

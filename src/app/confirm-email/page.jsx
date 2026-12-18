@@ -115,7 +115,7 @@ function ConfirmEmailForm() {
         <p className="text-sm text-fg-muted">
           <Link
             href="/sign-in"
-            className="text-accent-text hover:underline transition-colors duration-150 font-medium"
+            className="link-arrow text-accent-text transition-colors duration-150 font-medium"
           >
             Go to Sign In
           </Link>

@@ -44,7 +44,10 @@ export default function DataTable({
   rowLabel = (row) => String(getRowId(row, 0)),
   inlineActions,
   rowActions,
+  rowInfo,
   totals,
+  totalsClassName = '',
+  totalsStyle,
   hiddenColumns = [],
   caption,
   maxHeight,
@@ -55,9 +58,9 @@ export default function DataTable({
   const ids = rows.map(getRowId);
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = !allSelected && ids.some((id) => selected.includes(id));
-  const hasActions = Boolean(inlineActions || rowActions || onRowClick);
+  const hasActions = Boolean(inlineActions || rowActions || rowInfo || onRowClick);
   const colCount = visible.length + (selectable ? 1 : 0) + (hasActions ? 1 : 0);
-  const rowH = density === 'compact' ? 'h-10' : 'h-12';
+  const rowH = density === 'compact' ? 'h-9 py-0.5' : 'h-10 py-1';
 
   const toggle = (id) => onSelectedChange?.(selected.includes(id) ? selected.filter((s) => s !== id) : [...selected, id]);
   const toggleAll = () => onSelectedChange?.(allSelected ? [] : ids);
@@ -70,14 +73,24 @@ export default function DataTable({
   const sortHeader = (col) => {
     const active = sort?.key === col.key;
     const dir = active ? sort.dir : undefined;
-    if (!col.sortable) return col.header;
+    // `icon`: a small glyph before the header text (the design's table
+    // headers). Decorative — the header's name is its text.
+    // Every header is the same inline-flex box, so a header with an icon and
+    // one without sit on the same line.
+    const label = (
+      <span className="inline-flex items-center gap-1 align-middle">
+        {col.icon && <col.icon className="size-3.5 shrink-0" strokeWidth={1.6} aria-hidden="true" />}
+        {col.header}
+      </span>
+    );
+    if (!col.sortable) return label;
     return (
       <button
         type="button"
         onClick={() => onSortChange?.({ key: col.key, dir: active && dir === 'asc' ? 'desc' : 'asc' })}
-        className={`inline-flex items-center gap-1 hover:text-fg cursor-pointer ${col.align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-fg' : ''}`}
+        className={`inline-flex items-center gap-1 align-middle hover:text-fg cursor-pointer ${col.align === 'right' ? 'flex-row-reverse' : ''} ${active ? 'text-fg' : ''}`}
       >
-        {col.header}
+        {label}
         {active && (dir === 'asc' ? <ArrowUp className="size-3.5" strokeWidth={1.5} aria-hidden="true" /> : <ArrowDown className="size-3.5" strokeWidth={1.5} aria-hidden="true" />)}
       </button>
     );
@@ -103,7 +116,7 @@ export default function DataTable({
                 <th
                   key={col.key}
                   style={col.width ? { width: col.width } : undefined}
-                  className={col.align === 'right' ? 'text-right' : undefined}
+                  className={`${col.align === 'right' ? 'text-right' : ''} ${col.className || ''}`.trim() || undefined}
                   aria-sort={sort?.key === col.key ? (sort.dir === 'asc' ? 'ascending' : 'descending') : undefined}
                 >
                   {sortHeader(col)}
@@ -128,17 +141,17 @@ export default function DataTable({
                   className={`group ${onRowClick ? 'cursor-pointer' : ''} ${isSel ? '[&>td]:bg-accent-tint' : ''}`}
                 >
                   {selectable && (
-                    <td className={`${rowH} w-10 py-0 pr-0`} onClick={(e) => e.stopPropagation()}>
+                    <td className={`${rowH} w-10 pr-0`} onClick={(e) => e.stopPropagation()}>
                       <Checkbox checked={isSel} onCheckedChange={() => toggle(id)} aria-label={`Select ${rowLabel(row)}`} />
                     </td>
                   )}
                   {visible.map((col) => (
-                    <td key={col.key} className={`${rowH} py-0 ${col.wrap ? '' : 'whitespace-nowrap'} ${col.align === 'right' ? 'text-right' : ''}`}>
+                    <td key={col.key} className={`${rowH} ${col.wrap ? '' : 'whitespace-nowrap'} ${col.align === 'right' ? 'text-right' : ''} ${col.className || ''}`}>
                       {cell(col, row)}
                     </td>
                   ))}
                   {hasActions && (
-                    <td className={`${rowH} py-0 pl-0 text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
+                    <td className={`${rowH} pl-0 text-right whitespace-nowrap`} onClick={(e) => e.stopPropagation()}>
                       <span className="inline-flex items-center gap-1">
                         {inlineActions && (
                           <span className="opacity-0 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100">
@@ -146,7 +159,8 @@ export default function DataTable({
                           </span>
                         )}
                         {rowActions && <DropdownMenu items={rowActions(row)} label={`Actions for ${rowLabel(row)}`} />}
-                        {!rowActions && onRowClick && (
+                        {rowInfo && rowInfo(row)}
+                        {!rowActions && !rowInfo && onRowClick && (
                           <button type="button" onClick={() => onRowClick(row)} aria-label={`Open ${rowLabel(row)}`} className="grid size-8 place-items-center rounded-full text-fg-subtle hover:bg-subtle hover:text-fg cursor-pointer">
                             <ChevronRight className="size-4" strokeWidth={1.5} />
                           </button>
@@ -161,15 +175,15 @@ export default function DataTable({
           {totals && !loading && rows.length > 0 && (
             <tfoot>
               <tr>
-                {selectable && <td className="border-t border-border bg-subtle" />}
+                {selectable && <td className={`border-t border-border bg-subtle ${totalsClassName}`} style={totalsStyle} />}
                 {visible.map((col, i) => (
-                  <td key={col.key} className={`border-t border-border bg-subtle font-semibold whitespace-nowrap ${col.align === 'right' ? 'text-right' : ''}`}>
+                  <td key={col.key} className={`border-t border-border bg-subtle font-semibold whitespace-nowrap ${col.align === 'right' ? 'text-right' : ''} ${totalsClassName}`} style={totalsStyle}>
                     {totals[col.key] != null
                       ? (col.mono ? <span className="mono">{totals[col.key]}</span> : totals[col.key])
                       : i === 0 ? totals.label : null}
                   </td>
                 ))}
-                {hasActions && <td className="border-t border-border bg-subtle" />}
+                {hasActions && <td className={`border-t border-border bg-subtle ${totalsClassName}`} style={totalsStyle} />}
               </tr>
             </tfoot>
           )}
@@ -214,9 +228,10 @@ export default function DataTable({
                 })()}
               </div>
               {rowActions && <DropdownMenu items={rowActions(row)} label={`Actions for ${rowLabel(row)}`} />}
+              {rowInfo && <div onClick={(e) => e.stopPropagation()}>{rowInfo(row)}</div>}
               {/* The card's own click is a pointer shortcut; this is the
                   keyboard and screen-reader way in. */}
-              {!rowActions && onRowClick && (
+              {!rowActions && !rowInfo && onRowClick && (
                 <button type="button" onClick={() => onRowClick(row)} aria-label={`Open ${rowLabel(row)}`} className="-mr-2 grid size-8 shrink-0 place-items-center rounded-md text-fg-subtle hover:bg-subtle hover:text-fg cursor-pointer">
                   <ChevronRight className="size-4" strokeWidth={1.5} />
                 </button>

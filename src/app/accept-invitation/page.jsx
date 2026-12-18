@@ -239,7 +239,7 @@ function AcceptInvitationForm() {
       <div className="mt-8 border-t border-border pt-6 text-center">
         <p className="text-sm text-fg-muted">
           Already have an account?{' '}
-          <Link href="/sign-in" className="text-accent-text hover:underline transition-colors duration-150 font-medium">Sign in</Link>
+          <Link href="/sign-in" className="link-arrow text-accent-text transition-colors duration-150 font-medium">Sign in</Link>
         </p>
       </div>
     </div>

@@ -368,9 +368,13 @@ export default function AsnWizard({
   const attached = DOC_SLOTS.filter(({ slot }) => docs[slot]?.documentId);
 
   return (
-    <div>
+    // At least the visible panel's height (top bar 56px, panel margin 16px,
+    // page padding 48px), so the action bar sits at the bottom of the window
+    // on a short step instead of straight under the content.
+    <div className="flex min-h-[calc(100dvh-7.5rem)] flex-col">
       <PageHeader
         title={editAsn ? `Change ${editAsn.id}` : 'Create ASN'}
+        icon={Truck}
         caption={editAsn
           ? (lockedToDelivery
             ? `SAP holds inbound delivery ${editAsn.sapInboundDelivery} for it: quantities and details can change, but new lines go on a new ASN. If your buyer approves shipments, SAP is changed once they approve.`
@@ -648,7 +652,8 @@ export default function AsnWizard({
         </section>
       )}
 
-      <div className="sticky bottom-0 z-10 -mx-4 mt-6 flex flex-wrap items-center justify-end gap-2.5 border-t border-border bg-canvas/95 px-4 py-3 shadow-[0_-8px_24px_rgba(20,10,60,0.06)] backdrop-blur md:-mx-6 md:px-6">
+      <div className="flex-1" aria-hidden="true" />
+      <div className="sticky bottom-0 z-10 -mx-4 -mb-5 mt-6 flex md:-mb-6 flex-wrap items-center justify-end gap-2.5 border-t border-border bg-canvas/95 px-4 py-3 shadow-[0_-8px_24px_rgba(20,10,60,0.06)] backdrop-blur md:-mx-6 md:px-6">
         <p className={`mr-auto flex items-center gap-2 text-sm ${step === 4 || !left ? 'text-fg' : 'text-fg-muted'}`}>
           {step === 4 ? (
             <><Info className="size-4 shrink-0 text-accent-text" aria-hidden="true" />Check the summary. Submit sends it to your buyer and SAP.</>

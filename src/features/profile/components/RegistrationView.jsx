@@ -17,7 +17,8 @@ import {
   Eye,
   EyeOff,
   Search,
-  RefreshCw
+  RefreshCw,
+  Building2
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import FileUploadZone from '@/components/shared/FileUploadZone';
@@ -624,7 +625,7 @@ export default function RegistrationView({
   }, [companyForm, isDraft, referenceSettled, stepConfigs.length]);
 
   return (
-    <div className="relative space-y-8 pb-8">
+    <div className="relative space-y-6 pb-8">
       {showSaveToast && (
         <div role="status" className="fixed right-4 top-4 z-50 flex items-center gap-2 rounded-lg border border-border bg-surface px-4 py-2.5 text-sm text-fg shadow-popover">
           <CheckCircle2 className="size-4 shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" />
@@ -634,6 +635,7 @@ export default function RegistrationView({
 
       <PageHeader
         title="Company profile"
+        icon={Building2}
         description={isApproved
           ? 'The details your buyer holds for your company.'
           : isPending
@@ -659,7 +661,7 @@ export default function RegistrationView({
 
       {/* 5. DRAFT STATE: 4-STEP WIZARD BODY */}
       {isDraft && (
-        <form onSubmit={handleFinalSubmit} className="space-y-8">
+        <form onSubmit={handleFinalSubmit} className="space-y-6">
           {state.profile.status === 'Rejected' && (
             <div className="flex items-start gap-3 rounded-lg border border-danger/30 bg-danger-tint p-4">
               <AlertTriangle className="mt-0.5 size-5 shrink-0 text-danger" strokeWidth={1.5} aria-hidden="true" />
@@ -718,7 +720,7 @@ export default function RegistrationView({
 
           {/* STEP 1: COMPANY INFORMATION */}
           {currentStep === 1 && (
-            <div className="space-y-10">
+            <div className="space-y-6">
               <FormSection number="01" title="Company identity">
                 <FieldCard
                   label="GSTIN"
@@ -838,7 +840,7 @@ export default function RegistrationView({
 
           {/* STEP 2: TAX & REGULATORY */}
           {currentStep === 2 && (
-            <div className="space-y-10">
+            <div className="space-y-6">
               {/* GSTIN and PAN are on step 1 now: the GSTIN fills the PAN and
                   the state there (issue #367). */}
               <FormSection number="01" title="Indian tax IDs">
@@ -902,7 +904,7 @@ export default function RegistrationView({
 
           {/* STEP 3: BANK DETAILS */}
           {currentStep === 3 && (
-            <div className="space-y-10">
+            <div className="space-y-6">
               <FormSection number="01" title="Bank account">
                   <FieldCard
                     label="Account holder name"
@@ -1024,7 +1026,7 @@ export default function RegistrationView({
               { documentId, originalName, url } is what the profile stores —
               the same component the cancelled cheque on step 3 uses. */}
           {currentStep === 4 && (
-            <div className="space-y-10">
+            <div className="space-y-6">
               <FormSection number="01" title="Required for approval">
                 {[
                   { id: 'panCardCopy', label: 'PAN card copy' },
@@ -1086,7 +1088,7 @@ export default function RegistrationView({
 
       {/* Approved: the supplier account summary */}
       {isApproved && (
-        <div className="space-y-8">
+        <div className="space-y-6">
           <div className="flex items-start gap-4 rounded-lg border border-border bg-surface p-5">
             <CheckCircle2 className="mt-0.5 size-5 shrink-0 text-success" strokeWidth={1.5} aria-hidden="true" />
             <div className="space-y-1">
@@ -1101,8 +1103,8 @@ export default function RegistrationView({
             </div>
           </div>
 
-          <section className="space-y-4">
-            <h2 className="text-lg font-semibold text-fg">Your registered details</h2>
+          <section className="card space-y-3 px-5 py-4">
+            <h2 className="text-[18px] leading-6 font-semibold text-fg">Your registered details</h2>
             <dl className="grid grid-cols-1 gap-x-10 border-t border-border md:grid-cols-2">
               {[
                 { label: 'Registered company name', val: state.profile.companyName },

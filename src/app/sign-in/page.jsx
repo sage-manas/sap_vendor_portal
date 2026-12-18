@@ -3,7 +3,7 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { Building2, KeyRound, ArrowRight, Loader2, AlertCircle } from 'lucide-react';
+import { Building2, KeyRound, ArrowRight, Loader2, AlertCircle, Eye, EyeOff } from 'lucide-react';
 import WorkspaceBrand from '@/components/portal/WorkspaceBrand';
 import { AuthSplitLayout } from '@/components/portal/SignInHero';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
@@ -13,19 +13,18 @@ import { clearPortalStorage, enterSession } from '@/lib/session';
 
 export default function SignInPage() {
   const router = useRouter();
-  const { workspace, known, slug, selfRegistrationOpen, workspaceRequired } = useWorkspaceRealm();
+  const { workspace, slug, selfRegistrationOpen, workspaceRequired } = useWorkspaceRealm();
   // Which front door this is, in words. A supplier should know whose portal
   // they are signing in to even when that tenant has set no logo (#255); an
   // address that resolved no workspace says so rather than looking neutral.
   const naming = workspace?.companyName
     ? `Sign in to ${workspace.companyName}'s supplier workspace on VendorConnect.`
-    : known && workspaceRequired
-      ? 'This address names no workspace. Your account decides which workspace you sign in to.'
-      : null;
+    : null;
   const [vendorIdOrEmail, setVendorIdOrEmail] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
 
   useEffect(() => {
     if (typeof window !== 'undefined') {
@@ -94,8 +93,12 @@ export default function SignInPage() {
 
   return (
     <AuthSplitLayout>
+      <div style={{ maxWidth: 400, marginInline: 'auto' }}>
       {/* Whose front door this is (workspace-realm.js) */}
-      <WorkspaceBrand workspace={workspace} caption="Vendor Portal · VendorConnect" naming={naming} />
+      <WorkspaceBrand workspace={workspace} caption="Vendor Portal · VendorConnect" naming={naming} layout="row" />
+
+      <h1 className="text-[28px] leading-[1.1] font-bold tracking-[-0.015em] text-fg sm:text-[32px]">Welcome back</h1>
+      <p className="mt-1 mb-5 text-[15px] text-fg-muted">Log in to your vendor account</p>
 
       {/* Form Error Message */}
       {error && (
@@ -108,7 +111,7 @@ export default function SignInPage() {
       {/* Login Form */}
       <form onSubmit={handleLogin} className="space-y-4">
         <div>
-          <label className="label" htmlFor="signin-identifier">
+          <label className="label mb-1! text-[14px]! font-semibold! text-fg!" htmlFor="signin-identifier">
             Supplier ID or registered email
           </label>
           <div className="relative">
@@ -119,42 +122,51 @@ export default function SignInPage() {
               placeholder="VND-40012 or you@firm.com"
               value={vendorIdOrEmail}
               onChange={(e) => setVendorIdOrEmail(e.target.value)}
-              className="h-10 rounded-xl pl-10 disabled:opacity-55"
+              className="auth-field disabled:opacity-55" style={{ height: 44, fontSize: 15 }}
             />
-            <Building2 className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <Building2 className="absolute left-5 top-1/2 -translate-y-1/2 size-[18px] text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
           </div>
         </div>
 
         <div>
-          <div className="flex justify-between items-center mb-1.5">
-            <label className="label mb-0" htmlFor="signin-password">
+          <div className="flex justify-between items-center mb-1">
+            <label className="label mb-0 text-[14px]! font-semibold! text-fg!" htmlFor="signin-password">
               Password
             </label>
             <Link
               href={withWorkspace('/forgot-password', slug)}
-              className="text-xs font-semibold text-accent-text hover:opacity-80 transition-opacity duration-150"
+              className="text-[13px] font-bold text-accent-text hover:opacity-80 transition-opacity duration-150"
             >
               Forgot password?
             </Link>
           </div>
           <div className="relative">
             <input id="signin-password"
-              type="password"
+              type={showPassword ? 'text' : 'password'}
               required
               disabled={loading}
               placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
-              className="h-10 rounded-xl pl-10 disabled:opacity-55"
+              className="auth-field pr-14! disabled:opacity-55" style={{ height: 44, fontSize: 15 }}
             />
-            <KeyRound className="absolute left-3.5 top-1/2 -translate-y-1/2 size-4 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <KeyRound className="absolute left-5 top-1/2 -translate-y-1/2 size-[18px] text-fg-muted" strokeWidth={1.5} aria-hidden="true" />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? 'Hide password' : 'Show password'}
+              aria-pressed={showPassword}
+              className="absolute right-3 top-1/2 grid size-9 -translate-y-1/2 cursor-pointer place-items-center rounded-full text-fg-muted hover:bg-hover hover:text-fg"
+            >
+              {showPassword ? <EyeOff className="size-5" strokeWidth={1.5} aria-hidden="true" /> : <Eye className="size-5" strokeWidth={1.5} aria-hidden="true" />}
+            </button>
           </div>
         </div>
 
         <button
           type="submit"
           disabled={loading}
-          className="btn btn-v w-full h-10 rounded-full justify-center disabled:opacity-50 disabled:cursor-not-allowed"
+          className="btn auth-go w-full justify-center disabled:opacity-50 disabled:cursor-not-allowed" style={{ height: 46, fontSize: 16 }}
         >
           {loading ? (
             <>
@@ -172,26 +184,27 @@ export default function SignInPage() {
 
       {/* Footer onboarding links. A workspace that admits suppliers by
           invitation only has no register link to offer. */}
-      <div className="mt-6 border-t border-border pt-5 text-center">
+      <div className="mt-5 border-t border-border pt-4 text-center">
         {selfRegistrationOpen ? (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[14px] leading-relaxed text-fg-muted">
             New supplier?{' '}
             <Link
               href={withWorkspace('/sign-up', slug)}
-              className="text-accent-text hover:underline transition-colors duration-150 font-medium ml-1"
+              className="link-arrow text-accent-text transition-colors duration-150 font-medium ml-1"
             >
               Register profile
             </Link>
           </p>
         ) : workspaceRequired ? (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[14px] leading-relaxed text-fg-muted">
             New supplier? Use the registration link your buyer sent you.
           </p>
         ) : (
-          <p className="text-sm text-fg-muted">
+          <p className="text-[14px] leading-relaxed text-fg-muted">
             This workspace admits suppliers by invitation. Contact your buyer for an invite.
           </p>
         )}
+      </div>
       </div>
     </AuthSplitLayout>
   );

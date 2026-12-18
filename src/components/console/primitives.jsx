@@ -175,16 +175,16 @@ const TablePager = ({ page, pageSize, total, onPageChange, noun = 'rows' }) => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            className="btn btn-o h-8 px-2.5"
+            className="pager-btn px-3.5"
             disabled={page <= 1}
             onClick={() => onPageChange(page - 1)}
           >
             Previous
           </button>
-          <span className="mono text-xs text-fg-subtle">{page} / {pages}</span>
+          <span className="pager-btn pager-btn-on mono cursor-default! px-3 text-xs">{page} / {pages}</span>
           <button
             type="button"
-            className="btn btn-o h-8 px-2.5"
+            className="pager-btn px-3.5"
             disabled={page >= pages}
             onClick={() => onPageChange(page + 1)}
           >
@@ -303,13 +303,13 @@ export const ListFilters = ({ query, show, dates = true, dateLabel = 'Dated' }) 
   };
 
   return (
-    <div className="mb-4 flex flex-wrap items-end gap-3">
+    <div className="toolbar mb-4 flex flex-wrap items-end gap-3">
       {show && (
         <label className="flex flex-col gap-1">
           <span className="text-xs text-fg-subtle">Show</span>
           <select
             aria-label="Show"
-            className="h-9 w-auto! min-w-48"
+            className="w-auto! min-w-48"
             value={shown}
             onChange={(event) => pickShown(event.target.value)}
           >
@@ -328,7 +328,7 @@ export const ListFilters = ({ query, show, dates = true, dateLabel = 'Dated' }) 
             <input
               type="date"
               aria-label={`${dateLabel} from`}
-              className="h-9 w-auto! min-w-36"
+              className="w-auto! min-w-36"
               value={filters.from || ''}
               onChange={(event) => setFilter('from', event.target.value)}
             />
@@ -338,7 +338,7 @@ export const ListFilters = ({ query, show, dates = true, dateLabel = 'Dated' }) 
             <input
               type="date"
               aria-label={`${dateLabel} to`}
-              className="h-9 w-auto! min-w-36"
+              className="w-auto! min-w-36"
               value={filters.to || ''}
               onChange={(event) => setFilter('to', event.target.value)}
             />
@@ -349,7 +349,7 @@ export const ListFilters = ({ query, show, dates = true, dateLabel = 'Dated' }) 
       {/* Only once there is something to clear: a dead button beside every
           list is a control that teaches the reader to ignore it. */}
       {active && (
-        <button type="button" className="btn btn-o h-9 px-3" onClick={clearFilters}>
+        <button type="button" className="btn btn-o h-10 rounded-pill px-4" onClick={clearFilters}>
           Clear filters
         </button>
       )}

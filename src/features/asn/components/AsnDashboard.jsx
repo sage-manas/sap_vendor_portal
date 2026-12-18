@@ -4,6 +4,7 @@ import React, { useMemo, useState } from 'react';
 import { Box, Download, FileText, Plus, Search, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/Page';
+import { StatCard } from '@/components/ui/dashboard';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { SegmentedControl, Tabs } from '@/components/ui/controls';
@@ -16,7 +17,7 @@ import { poNumberOf, poNumberById } from '@/lib/docNumbers';
 // ASN design screen V1: the supplier's shipment notices and drafts.
 
 export const ASN_STATUS_TONE = {
-  'Pending Approval': 'action', Rejected: 'danger', Submitted: 'progress', 'In Transit': 'progress', 'Partially Received': 'progress', Received: 'done', Cancelled: 'neutral',
+  'Pending Approval': 'warn', Rejected: 'danger', Submitted: 'progress', 'In Transit': 'progress', 'Partially Received': 'progress', Received: 'done', Cancelled: 'neutral',
 };
 const IN_TRANSIT = ['Pending Approval', 'Submitted', 'In Transit', 'Partially Received'];
 const STATUS_FILTERS = [
@@ -32,28 +33,6 @@ const WIZARD_STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents',
 // One figure of the four across the top: label, number, note, and an icon in
 // a ring at the top right. The first card is the solid accent one, as in the
 // supplier-portal design.
-function StatCard({ icon: Icon, label, value, note, featured = false }) {
-  return (
-    <div
-      className={`relative flex min-h-28 flex-col gap-2 rounded-lg border p-4 ${featured
-        ? 'border-accent-solid bg-accent-solid text-accent-fg'
-        : 'border-border bg-surface text-fg'}`}
-    >
-      <span
-        aria-hidden="true"
-        className={`absolute top-3 right-3 grid size-9 place-items-center rounded-full border ${featured
-          ? 'border-transparent bg-white/90 text-accent-text'
-          : 'border-border bg-surface text-fg'}`}
-      >
-        <Icon className="size-[18px]" strokeWidth={1.75} />
-      </span>
-      <span className="pr-12 text-sm font-medium">{label}</span>
-      <span className="text-[28px] leading-8 font-medium tracking-[-0.02em] tabular-nums">{value}</span>
-      <span className={`text-sm ${featured ? 'text-accent-fg/80' : 'text-fg-muted'}`}>{note}</span>
-    </div>
-  );
-}
-
 // An empty list: a soft ring with an icon, a line saying why, and the way on.
 function EmptyBlock({ icon: Icon, title, text, action }) {
   return (
@@ -95,9 +74,9 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
     .map((asn) => ({ ...asn, key: asn.id }));
 
   const columns = [
-    { key: 'id', header: 'ASN', mono: true, primary: true },
+    { key: 'id', header: 'ASN', primary: true, render: (asn) => <span className="mono font-semibold">{asn.id}</span> },
     { key: 'submittedAt', header: 'Created', render: (asn) => displayDate(asn.submittedAt || asn.createdAt) },
-    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono">{ordersOf(asn, pos).join(', ')}</span> },
+    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono font-semibold">{ordersOf(asn, pos).join(', ')}</span> },
     { key: 'plant', header: 'Plant', render: (asn) => asn.plant || '—' },
     { key: 'lines', header: 'Lines', align: 'right', render: (asn) => <span className="mono">{(asn.items || []).length}</span> },
     { key: 'qty', header: 'Total qty', align: 'right', render: (asn) => <span className="mono">{totalQty(asn)}</span> },
@@ -126,7 +105,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
       render: (draft) => {
         const ids = [...new Set([draft.poId, ...((draft.payload?.items) || []).map((item) => item.poId)].filter(Boolean))]
           .map((poId) => poNumberById(poId, pos));
-        return <span className="mono">{ids.join(', ') || '—'}</span>;
+        return <span className="mono font-semibold">{ids.join(', ') || '—'}</span>;
       },
     },
     { key: 'lines', header: 'Lines', align: 'right', render: (draft) => <span className="mono">{(draft.payload?.items || []).length}</span> },
@@ -138,6 +117,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
     <div>
       <PageHeader
         title="ASN"
+        icon={Truck}
         description="Shipment notices you have sent your buyer, and drafts you have not sent yet."
         primary={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
       />
@@ -172,7 +152,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="ASN, order, invoice or vehicle"
-                  className="h-11! w-full rounded-pill! pl-10! shadow-card"
+                  className="field-borderless h-11! w-full rounded-pill! pl-10! shadow-card"
                 />
               </label>
             </div>

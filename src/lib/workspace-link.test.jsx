@@ -219,7 +219,7 @@ describe('naming the workspace an account joins', () => {
     expect(await screen.findByText(/sign in to Northwind Traders's supplier workspace/i)).toBeInTheDocument();
   });
 
-  it('sign-in says the address names no workspace rather than looking like the product itself', async () => {
+  it('sign-in shows no workspace line when the address names none', async () => {
     renderWithPortal(<SignInPage />, {
       plane: 'bare',
       route: '/sign-in',
@@ -227,7 +227,8 @@ describe('naming the workspace an account joins', () => {
       api: { 'GET /auth/workspace': { workspace: null, tenancy: 'subdomain' } },
     });
 
-    expect(await screen.findByText(/this address names no workspace/i)).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: /sign in/i })).toBeInTheDocument();
+    expect(screen.queryByText(/this address names no workspace/i)).not.toBeInTheDocument();
   });
 
   // Subdomain tenancy, at an address no tenant owns: the realm answer carries

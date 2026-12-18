@@ -56,7 +56,7 @@ export default function WorkspacePaymentsPage() {
       <PageHeader title="Payments" caption="Every settlement made against this workspace's invoices, across every supplier" />
       <Notice tone="error">{payments.error || tdsByQuarter.error || tdsByVendor.error}</Notice>
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         <section className="space-y-2">
           <SectionTitle>Payments</SectionTitle>
           {/* A payment has no status of its own — it happened — so the only

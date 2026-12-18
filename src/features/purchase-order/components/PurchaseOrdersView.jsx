@@ -3,7 +3,8 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Clock, CheckCircle2, Search, Download, FileText, Check, ArrowLeft, Loader2, CalendarClock, AlertCircle
+  Clock, CheckCircle2, Search, Download, FileText, Check, ArrowLeft, Loader2, CalendarClock, AlertCircle,
+  ShoppingCart, Calendar, User, Building, Layers, Coins, Activity, ShieldCheck, Truck, XCircle, Factory
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -435,7 +436,7 @@ export default function PurchaseOrdersView({
               type="button"
               onClick={() => setDetailTab('invoice_plan')}
               title="This line is billed on an invoicing plan, not against a goods receipt"
-              className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:underline cursor-pointer"
+              className="ml-2 inline-flex items-center gap-1 text-xs font-medium text-accent-text hover:opacity-80 cursor-pointer"
             >
               <CalendarClock className="size-3.5" strokeWidth={1.5} aria-hidden="true" />
               {/* The portal's own plan knows its type; a plan read from SAP is
@@ -592,7 +593,7 @@ export default function PurchaseOrdersView({
       : (isConfirmedInSap(po)
         ? { label: 'Confirmed', tone: 'active' }
         : { label: 'Not confirmed yet', tone: 'pending' });
-    const toneClass = tone === 'active' ? 'text-success' : tone === 'suspended' ? 'text-danger' : 'text-fg-muted';
+    const toneClass = tone === 'active' ? 'font-semibold text-success' : tone === 'suspended' ? 'text-danger' : 'text-fg-muted';
     return (
       <span className={`inline-flex items-center gap-1.5 ${toneClass}`} title={label}>
         {tone === 'active' && <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" />}
@@ -609,11 +610,11 @@ export default function PurchaseOrdersView({
       sortable: true,
       primary: true,
       render: (po) => (
-        <span className="mono text-fg">
+        <span className="mono font-semibold text-fg">
           {poNumber(po)}
           {po.sapOnly && (
             <span
-              className="ml-2 font-sans text-xs text-fg-subtle"
+              className="ml-2 font-sans text-xs font-normal text-fg-subtle"
               title="Your buyer has raised this in SAP. It is not recorded in this portal yet, so there is nothing here to acknowledge or ship against."
             >
               not recorded here yet
@@ -622,7 +623,7 @@ export default function PurchaseOrdersView({
         </span>
       ),
     },
-    { key: 'createdDate', header: 'Raised', sortable: true, render: (po) => displayDate(po.createdDate) },
+    { key: 'createdDate', header: 'Raised', icon: Calendar, sortable: true, render: (po) => displayDate(po.createdDate) },
     {
       key: 'type',
       header: 'Type',
@@ -631,8 +632,8 @@ export default function PurchaseOrdersView({
         const kind = poKind(po);
         const planLabel = invoicePlanLabel(po);
         return (
-          <span className="inline-flex items-center gap-1.5 text-fg-muted" title={kind.hint}>
-            {kind.label}
+          <span className="inline-flex items-center gap-1.5" title={kind.hint}>
+            <StatusBadge label={kind.label} tone="action" />
             {planLabel && (
               <span className="inline-flex items-center gap-1 text-fg-subtle" title="Invoiced against an invoicing plan, not on goods receipt">
                 · <CalendarClock className="size-4" strokeWidth={1.5} aria-hidden="true" />{planLabel}
@@ -650,27 +651,28 @@ export default function PurchaseOrdersView({
     },
     // One line per row on every page: a long buyer name is cut, not wrapped,
     // so an order's row height does not depend on what else is on the page.
-    { key: 'buyerName', header: 'Buyer', render: (po) => <span className="block max-w-56 truncate" title={po.buyerName || undefined}>{po.buyerName || '—'}</span> },
-    { key: 'plant', header: 'Plant', sortable: true, render: (po) => <span className="mono">{poPlants(po).join(', ') || '—'}</span> },
-    { key: 'itemsCount', header: 'Lines', align: 'right', sortable: true, render: (po) => <span className="mono">{(po.items || []).length}</span> },
-    { key: 'value', header: 'Value (₹)', align: 'right', sortable: true, render: (po) => <span className="mono">{poAmount(po)}</span> },
-    { key: 'status', header: 'Status', sortable: true, render: (po) => renderStatusChip(po.status) },
-    { key: 'confirmed', header: 'In buyer’s system', render: confirmedCell },
+    { key: 'buyerName', header: 'Buyer', icon: User, render: (po) => <span className="block max-w-56 truncate" title={po.buyerName || undefined}>{po.buyerName || '—'}</span> },
+    { key: 'plant', header: 'Plant', icon: Building, sortable: true, render: (po) => <span className="mono">{poPlants(po).join(', ') || '—'}</span> },
+    { key: 'itemsCount', header: 'Lines', icon: Layers, align: 'right', sortable: true, render: (po) => <span className="mono">{(po.items || []).length}</span> },
+    { key: 'value', header: 'Value (₹)', icon: Coins, align: 'right', sortable: true, render: (po) => <span className="mono">{poAmount(po)}</span> },
+    { key: 'status', header: 'Status', icon: Activity, sortable: true, render: (po) => renderStatusChip(po.status) },
+    { key: 'confirmed', header: 'In buyer’s system', icon: ShieldCheck, render: confirmedCell },
   ];
 
   const grnColumns = [
     // SAP's material document (MIGO) once there is one — the number the
     // buyer's stores and the supplier's books both know the receipt by.
-    { key: 'id', header: 'Receipt', primary: true, render: (grn) => <span className="mono">{grnNumber(grn)}</span> },
-    { key: 'poId', header: 'Order', render: (grn) => <span className="mono">{poNumberOf(grn, cleanPOs)}</span> },
-    { key: 'postingDate', header: 'Posted', render: (grn) => displayDate(grn.postingDate) },
-    { key: 'receivedBy', header: 'Checked by', render: (grn) => grn.receivedBy || '—' },
+    { key: 'id', header: 'Receipt', icon: Truck, primary: true, render: (grn) => <span className="mono">{grnNumber(grn)}</span> },
+    { key: 'poId', header: 'Order', icon: FileText, render: (grn) => <span className="mono">{poNumberOf(grn, cleanPOs)}</span> },
+    { key: 'postingDate', header: 'Posted', icon: Calendar, render: (grn) => displayDate(grn.postingDate) },
+    { key: 'receivedBy', header: 'Checked by', icon: User, render: (grn) => grn.receivedBy || '—' },
     // Totals over inspected lines only. A receipt read from SAP has no
     // inspection result (accepted/rejected null), and must not read as
     // "QC Passed" or as all rejected (issue #351).
     {
       key: 'accepted',
       header: 'Accepted',
+      icon: Layers,
       align: 'right',
       render: (grn) => {
         const inspected = (grn.items || []).filter(isInspected);
@@ -681,6 +683,7 @@ export default function PurchaseOrdersView({
     {
       key: 'rejected',
       header: 'Rejected',
+      icon: XCircle,
       align: 'right',
       render: (grn) => {
         const inspected = (grn.items || []).filter(isInspected);
@@ -692,6 +695,7 @@ export default function PurchaseOrdersView({
     {
       key: 'qc',
       header: 'Inspection',
+      icon: ShieldCheck,
       render: (grn) => inspectionBadge((grn.items || []).filter(isInspected)),
     },
   ];
@@ -715,6 +719,7 @@ export default function PurchaseOrdersView({
         {currentView === 'list' && (
           <PageHeader
             title="Purchase orders"
+            icon={ShoppingCart}
             description="Acknowledge new orders, send shipment notices, and track what your buyer has received."
           />
         )}
@@ -762,49 +767,58 @@ export default function PurchaseOrdersView({
             {/* Saved views: the counts carry what the four KPI cards used to. */}
             <SegmentedControl
               aria-label="Show orders"
+              tone="soft"
               value={savedView}
               onChange={(view) => { setSavedView(view); setCurrentPage(1); }}
               options={SAVED_VIEWS.map((view) => ({
                 value: view.value,
-                label: <>{view.label} <span className="mono text-xs text-fg-subtle">{allPOs.filter((po) => view.match(po.status)).length}</span></>,
+                label: <span className="inline-flex items-center gap-2">{view.label} <span className="count-pill">{allPOs.filter((po) => view.match(po.status)).length}</span></span>,
               }))}
             />
 
             {/* One toolbar row: search and compact filters. */}
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="relative min-w-56 flex-1">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <div className="toolbar flex flex-wrap items-center gap-2.5">
+              <div className="relative min-w-56 flex-[2_1_260px]">
+                <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search orders"
                   placeholder="PO number or material"
                   value={searchQuery}
                   onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
-                  className="pl-8!"
                 />
               </div>
               <label htmlFor="po-filter-status" className="sr-only">Status</label>
-              <select id="po-filter-status" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }} className="w-44!">
+              <div className="relative flex-[1_1_150px]">
+                <Activity className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
+                <select id="po-filter-status" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }} className="w-full">
                 <option value="all">Any status</option>
                 <option value="New">New</option>
                 <option value="Acknowledged">Acknowledged</option>
                 <option value="Shipment Sent">Shipment sent</option>
                 <option value="Delivery Confirmed">Delivery confirmed</option>
               </select>
+              </div>
               <label htmlFor="po-filter-plant" className="sr-only">Plant</label>
-              <select id="po-filter-plant" value={plantFilter} onChange={e => { setPlantFilter(e.target.value); setCurrentPage(1); }} className="w-36!">
+              <div className="relative flex-[1_1_150px]">
+                <Factory className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
+                <select id="po-filter-plant" value={plantFilter} onChange={e => { setPlantFilter(e.target.value); setCurrentPage(1); }} className="w-full">
                 <option value="all">Any plant</option>
                 {uniquePlants.map((plant, idx) => (
                   <option key={idx} value={plant}>{plant}</option>
                 ))}
               </select>
+              </div>
               <label htmlFor="po-filter-buyer" className="sr-only">Buyer</label>
-              <select id="po-filter-buyer" value={buyerFilter} onChange={e => { setBuyerFilter(e.target.value); setCurrentPage(1); }} className="w-44!">
+              <div className="relative flex-[1_1_150px]">
+                <User className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
+                <select id="po-filter-buyer" value={buyerFilter} onChange={e => { setBuyerFilter(e.target.value); setCurrentPage(1); }} className="w-full">
                 <option value="all">Any buyer</option>
                 {uniqueBuyers.map((buyer, idx) => (
                   <option key={idx} value={buyer}>{buyer}</option>
                 ))}
               </select>
+              </div>
               {(searchQuery || statusFilter !== 'all' || plantFilter !== 'all' || buyerFilter !== 'all') && (
                 <Button
                   variant="ghost"
@@ -823,6 +837,7 @@ export default function PurchaseOrdersView({
 
             <DataTable
               caption="Purchase orders"
+              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={poColumns}
               rows={paginatedPOs.filter(Boolean)}
               sort={{ key: sortField, dir: sortOrder }}
@@ -863,6 +878,7 @@ export default function PurchaseOrdersView({
             <p className="mb-3 text-sm text-fg-muted">Every delivery your buyer has checked in and confirmed.</p>
             <DataTable
               caption="Delivery receipts"
+              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={grnColumns}
               rows={cleanGrns.filter(Boolean)}
               onRowClick={handleOpenGrnDetails}
@@ -1008,7 +1024,7 @@ export default function PurchaseOrdersView({
             <div className="pt-6">
               {/* TAB 1: PO Detail View */}
               {activeDetailTab === 'po_detail' && (
-                <div className="space-y-8">
+                <div className="space-y-6">
                   {sapDetailStatus === 'loading' && (
                     <p className="flex items-center gap-2 text-sm text-fg-muted" role="status">
                       <Loader2 className="size-4 animate-spin" strokeWidth={1.5} aria-hidden="true" />
@@ -1127,7 +1143,7 @@ export default function PurchaseOrdersView({
 
               {/* TAB 3: Delivery status */}
               {activeDetailTab === 'grn_status' && (
-                <div className="space-y-8">
+                <div className="space-y-6">
                   {(() => {
                     // Every shipment sent against this order, newest first —
                     // an order can ship in parts, and a cancelled shipment
@@ -1234,7 +1250,7 @@ export default function PurchaseOrdersView({
                     // accepted (issue #351).
                     const inspectedLines = (grn.items || []).filter(isInspected);
                     return (
-                      <section className="space-y-8">
+                      <section className="space-y-6">
                         <div className="flex flex-wrap items-start gap-3">
                           <div className="flex-1">
                             <h2 className="text-lg font-semibold text-fg">Delivery receipt</h2>
