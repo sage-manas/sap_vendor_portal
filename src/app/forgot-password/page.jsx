@@ -100,7 +100,7 @@ export default function ForgotPasswordPage() {
           Remembered your password?{' '}
           <Link
             href="/sign-in"
-            className="text-accent-text hover:underline transition-colors duration-150 font-medium ml-1"
+            className="link-arrow text-accent-text transition-colors duration-150 font-medium ml-1"
           >Sign in</Link>
         </p>
       </div>

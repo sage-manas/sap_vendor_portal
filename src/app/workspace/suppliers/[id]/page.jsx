@@ -108,7 +108,7 @@ function DocumentRow({ label, document: file }) {
       </span>
       {canOpen ? (
         <span className="flex flex-col items-end gap-0.5">
-          <button type="button" onClick={open} className="inline-flex max-w-56 cursor-pointer items-center gap-1.5 text-accent-text hover:underline">
+          <button type="button" onClick={open} className="inline-flex max-w-56 cursor-pointer items-center gap-1.5 text-accent-text hover:opacity-80">
             <span className="truncate">{name || 'View'}</span> <ExternalLink className="size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           </button>
           {error && <span role="alert" className="text-xs text-danger">{error}</span>}
@@ -290,7 +290,7 @@ export default function SupplierDetailPage({ params }) {
       )}
 
       <div className="grid gap-x-10 gap-y-8 lg:grid-cols-3">
-        <div className="space-y-8 lg:col-span-2">
+        <div className="space-y-6 lg:col-span-2">
           <Section title="Registration">
             <Facts rows={[
               ['Legal name', vendor.companyName, { plain: true }],
@@ -367,7 +367,7 @@ export default function SupplierDetailPage({ params }) {
           </Section>
         </div>
 
-        <div className="space-y-8">
+        <div className="space-y-6">
           <Section title="Compliance">
             <div className="mb-3 flex flex-col gap-1.5">
               <Verification label="GSTIN" verified={vendor.gstinVerified} />

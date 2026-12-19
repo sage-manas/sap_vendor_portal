@@ -105,7 +105,7 @@ export default function SettingsPage() {
       <Notice tone="error" onDismiss={() => setError('')}>{error}</Notice>
       <Notice tone="success" onDismiss={() => setDone('')}>{done}</Notice>
 
-      <div className="space-y-8">
+      <div className="space-y-6">
         {data.groups.map((group) => (
           <section key={group.key}>
             <h2 className="text-base font-semibold text-fg">{group.label}</h2>

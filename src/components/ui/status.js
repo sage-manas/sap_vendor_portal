@@ -3,16 +3,15 @@
 //
 // Tone answers "what does the reader need to do about it", not "is it good":
 //
-//   action   — waiting on *this* reader (accent fill)
-//   warn     — something is off and needs a look (warning fill)
-//   danger   — failed / refused / overdue (danger fill)
-//   progress — moving, nobody needs to act yet (info dot)
-//   done     — finished successfully (success dot)
-//   neutral  — at rest, not started (grey dot)
-//   ended    — closed without completing; no longer relevant (hollow dot)
+//   action   — waiting on *this* reader (accent)
+//   warn     — needs a look, or is waiting to be picked up (amber)
+//   danger   — failed / refused / overdue (red)
+//   progress — moving, nobody needs to act yet (blue)
+//   done     — finished successfully (green)
+//   neutral  — at rest, not started (grey)
+//   ended    — closed without completing; no longer relevant (grey)
 //
-// Only the first three get a filled background — the rest are a dot and a
-// word, so a table full of healthy rows stays quiet.
+// Every tone is the same pill: dot and label in its colour, on its tint.
 
 export const TONE_CLASS = {
   action: 'status-badge-action',
@@ -40,8 +39,8 @@ export const VARIANT_TONE = {
 
 const T = {
   // Purchase orders (PoStatus), and the supplier PO page's own labels for them
-  open: 'action', // a new order is the supplier's to acknowledge
-  new: 'action',
+  open: 'warn', // a new order is waiting to be acknowledged
+  new: 'warn',
   'shipment sent': 'progress',
   'delivery confirmed': 'done',
   'invoice posted': 'done',
@@ -82,7 +81,7 @@ const T = {
   draft: 'neutral',
   published: 'progress',
   'bidding open': 'action',
-  quoted: 'progress',
+  quoted: 'done',
   'under evaluation': 'progress',
   awarded: 'done',
   accepted: 'done',

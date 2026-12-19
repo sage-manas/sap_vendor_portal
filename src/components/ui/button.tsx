@@ -22,7 +22,7 @@ const buttonVariants = cva(
         outline: "btn-o",
         ghost: "btn-g",
         destructive: "btn-r",
-        link: "h-auto! px-0! text-accent-text underline underline-offset-[3px] decoration-[color-mix(in_srgb,currentColor_40%,transparent)] hover:decoration-current",
+        link: "h-auto! px-0! text-accent-text hover:opacity-80",
       },
       size: {
         sm: "h-8! px-3.5! text-xs!",

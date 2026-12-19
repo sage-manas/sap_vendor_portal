@@ -13,7 +13,7 @@
 
 import { useId, useState, useSyncExternalStore } from 'react';
 import {
-  Area, Bar, BarChart, CartesianGrid, ComposedChart, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
+  Area, Bar, BarChart, CartesianGrid, ComposedChart, LabelList, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from 'recharts';
 import { formatMoney, formatMoneyCompact } from '@/lib/money';
 
@@ -33,16 +33,27 @@ function ChartTooltip({ active, payload, label, format = formatMoney, name }) {
 }
 
 /** Columns over a discrete axis (months). data: [{ label, value }] */
+// The design's columns: a top-to-bottom accent gradient, rounded tops, the
+// value over each non-zero column, dashed grid lines.
 export function ColumnChart({ data, ariaLabel, height = 220, format = formatMoney }) {
+  const gradientId = `col-${useId().replace(/:/g, '')}`;
   return (
     <div role="img" aria-label={ariaLabel} style={{ height }}>
       <ResponsiveContainer width="100%" height="100%">
-        <BarChart data={data} margin={{ top: 8, right: 8, bottom: 0, left: 0 }} barCategoryGap={8}>
-          <CartesianGrid vertical={false} stroke="var(--chart-grid)" />
-          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={{ stroke: 'var(--chart-grid)' }} />
+        <BarChart data={data} margin={{ top: 22, right: 8, bottom: 0, left: 0 }} barCategoryGap={8}>
+          <defs>
+            <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stopColor="color-mix(in oklab, var(--chart-series) 70%, white)" />
+              <stop offset="1" stopColor="var(--chart-series)" />
+            </linearGradient>
+          </defs>
+          <CartesianGrid vertical={false} stroke="var(--chart-grid)" strokeDasharray="4 4" />
+          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} />
           <YAxis tick={AXIS} tickLine={false} axisLine={false} width={56} tickFormatter={formatMoneyCompact} />
           <Tooltip cursor={{ fill: 'var(--hover)' }} content={<ChartTooltip format={format} />} />
-          <Bar dataKey="value" fill="var(--chart-series)" radius={[4, 4, 0, 0]} maxBarSize={40} isAnimationActive={false} />
+          <Bar dataKey="value" fill={`url(#${gradientId})`} radius={[10, 10, 2, 2]} maxBarSize={44} isAnimationActive={false}>
+            <LabelList dataKey="value" position="top" offset={6} formatter={(v) => (v ? formatMoneyCompact(v) : '')} style={{ fill: 'var(--fg)', fontSize: 12, fontWeight: 600 }} />
+          </Bar>
         </BarChart>
       </ResponsiveContainer>
     </div>
@@ -91,8 +102,8 @@ export function RankedBars({ data, limit = 6, format = formatMoney, ariaLabel })
       {rows.map((row) => (
         <li key={row.label} className="grid grid-cols-[minmax(0,10rem)_1fr_9rem] items-center gap-3 text-sm">
           <span className={`truncate ${row.other ? 'text-fg-muted' : 'text-fg'}`} title={row.title || row.label}>{row.label}</span>
-          <span className="h-2 rounded-full bg-subtle" aria-hidden="true">
-            <span className="block h-2 rounded-full" style={{ width: `${(row.value / max) * 100}%`, background: row.other ? 'var(--chart-axis)' : 'var(--chart-series)' }} />
+          <span className="h-3 overflow-hidden rounded-full bg-hover" aria-hidden="true">
+            <span className={`meter-fill block h-3 rounded-full ${row.other ? '' : 'perf-hatch'}`} style={{ width: `${(row.value / max) * 100}%`, background: row.other ? 'var(--chart-axis)' : undefined }} />
           </span>
           <span className="mono text-right text-fg">{format(row.value)}</span>
         </li>
@@ -155,7 +166,7 @@ function usePrefersReducedMotion() {
   );
 }
 
-export function SplineChart({ data, series, ariaLabel, height = 200, format = formatMoney }) {
+export function SplineChart({ data, series, ariaLabel, height = 200, className, format = formatMoney }) {
   const colors = ['var(--chart-series)', 'var(--chart-series-2)'];
   const fillId = `spline-fill-${useId().replace(/:/g, '')}`;
   const animate = !usePrefersReducedMotion();
@@ -166,7 +177,7 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
   const showDots = !animate || drawnFor === replay;
   const [first, second] = series;
   return (
-    <div role="img" aria-label={ariaLabel} style={{ height }}>
+    <div role="img" aria-label={ariaLabel} className={className} style={className ? undefined : { height }}>
       <ResponsiveContainer width="100%" height="100%">
         <ComposedChart key={replay} data={data} margin={{ top: 12, right: 16, bottom: 0, left: 0 }}>
           <defs>
@@ -176,8 +187,8 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
             </linearGradient>
           </defs>
           <CartesianGrid stroke="var(--chart-grid)" />
-          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} padding={{ left: 8, right: 8 }} />
-          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={56} tickFormatter={formatMoneyCompact} />
+          <XAxis dataKey="label" tick={AXIS} tickLine={false} axisLine={false} minTickGap={16} height={22} tickMargin={4} padding={{ left: 0, right: 0 }} />
+          <YAxis tick={AXIS} tickLine={false} axisLine={false} width={40} tickFormatter={formatMoneyCompact} />
           <Tooltip
             cursor={{ stroke: 'var(--chart-axis)', strokeDasharray: '3 3' }}
             content={({ active, payload, label }) => (active && payload?.length ? (
@@ -199,7 +210,7 @@ export function SplineChart({ data, series, ariaLabel, height = 200, format = fo
               dataKey={first.key}
               name={first.name}
               stroke={colors[0]}
-              strokeWidth={2}
+              strokeWidth={3}
               fill={`url(#${fillId})`}
               dot={showDots ? { r: 3.5, fill: 'var(--color-surface)', stroke: colors[0], strokeWidth: 2, className: 'chart-dot-in' } : false}
               activeDot={{ r: 6, fill: colors[0], stroke: 'var(--color-surface)', strokeWidth: 3 }}

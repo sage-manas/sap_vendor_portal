@@ -528,7 +528,7 @@ export default function InvoicePlanPanel({ po, canManage = false, canPropose = f
   };
 
   return (
-    <div className="space-y-8">
+    <div className="space-y-6">
       <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-start">
         <div className="max-w-3xl">
           <h2 className="text-lg font-semibold text-fg">Invoicing plan</h2>

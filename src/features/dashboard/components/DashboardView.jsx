@@ -8,13 +8,13 @@ import DataTable from '@/components/ui/DataTable';
 import TableSkeleton from '@/components/ui/TableSkeleton';
 import { PageHeader } from '@/components/ui/Page';
 import Card, { Section } from '@/components/ui/Card';
-import { SegmentedControl } from '@/components/ui/controls';
+import { SegmentedControl, Tabs, TabPanel } from '@/components/ui/controls';
 import { DocumentHero, FigureColumn, MeasureMeter, StatTile } from '@/components/ui/dashboard';
 import { SplineChart } from '@/components/ui/charts';
 import { MEASURES } from './PerformanceView';
 import { poStatusVariant, invoiceStatusVariant } from '@/lib/statusColors';
 import { downloadFromApi } from '@/lib/download';
-import { Award, ChartColumn, CheckCircle2, ChevronRight, Clock, Download, FileText, Layers, RefreshCw, Wallet, X } from 'lucide-react';
+import { Award, ChartColumn, CheckCircle2, ChevronRight, Clock, Coins, Download, FileText, Layers, RefreshCw, TriangleAlert, Wallet, X } from 'lucide-react';
 import { displayDate } from '@/lib/displayDate';
 import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
@@ -58,7 +58,6 @@ const flowRows = (flow, months) => (flow || []).slice(-months).map((row) => ({
   paid: money(row.paid),
 }));
 
-const METER_STYLES = ['solid', 'inverse', 'muted'];
 const MEASURE_ICONS = { deliveryOTIF: Clock, qualityAcceptance: Award, invoiceAccuracy: FileText };
 
 // What a task's dot means: waiting on you, or something to look at.
@@ -70,6 +69,7 @@ export default function DashboardView({ state, setActiveTab }) {
   const [drawerContent, setDrawerContent] = useState(null); // { type: 'PO' | 'Invoice', data: any }
   const [selectedItemIds, setSelectedItemIds] = useState([]);
   const [flowMonths, setFlowMonths] = useState('6');
+  const [recentTab, setRecentTab] = useState('orders');
 
   // "Today" for the header, sampled once per mount so a render stays a
   // function of its inputs (the same rule ReportsAnalyticsView follows).
@@ -122,6 +122,10 @@ export default function DashboardView({ state, setActiveTab }) {
     // What is actually still owed: open invoices only (a rejected one is not
     // a receivable) and net of part payments — see issue #283.
     unpaidTotal: summary.invoices.openValue,
+    // Face value of the open invoices, and how much of it is already paid
+    // (face value less what is still owed). Both from the server.
+    openInvoiced: summary.invoices.openInvoicedValue,
+    overNinety: summary.invoices.ageing?.['90+'],
     matchWarnings: summary.invoices.matchWarningCount,
     openRfqs: summary.rfqs.openForBids,
   };
@@ -275,11 +279,11 @@ export default function DashboardView({ state, setActiveTab }) {
     setSelectedItemIds((prev) => [...prev.filter((id) => !keys.has(id)), ...next]);
 
   const orderColumns = [
-    { key: 'id', header: 'Order', primary: true, render: (row) => <span className="mono">{poNumber(row)}</span> },
+    { key: 'id', header: 'Order', primary: true, render: (row) => <span className="mono font-semibold">{poNumber(row)}</span> },
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status} variant={poStatusVariant(row.status)} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={row.status} variant={poStatusVariant(row.status)} /> },
   ];
 
   const invoiceColumns = [
@@ -287,7 +291,7 @@ export default function DashboardView({ state, setActiveTab }) {
     { key: 'poId', header: 'Order', render: (row) => <span className="mono">{poNumberOf(row, pos)}</span> },
     { key: 'date', header: 'Date', render: (row) => displayDate(row.invoiceDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(row.totalAmount)}</span> },
-    { key: 'status', header: 'Status', render: (row) => <StatusBadge label={row.status} variant={invoiceStatusVariant(row.status)} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={row.status} variant={invoiceStatusVariant(row.status)} /> },
   ];
 
   const downloadStatement = () => downloadFromApi('/reports/statement', 'account-statement.pdf')
@@ -298,15 +302,18 @@ export default function DashboardView({ state, setActiveTab }) {
       <div className="pb-16">
         <PageHeader
           title="Overview"
+          icon={Layers}
           description={(
-            <span className="flex flex-wrap items-center gap-x-2 gap-y-1" suppressHydrationWarning>
-              <span className="text-fg">{profile.companyName || '—'}</span>
+            <span className="flex flex-wrap items-center gap-x-2 gap-y-1" style={{ fontSize: 13 }} suppressHydrationWarning>
+              <span className="text-fg-subtle">{profile.companyName || '—'}</span>
               <span aria-hidden="true">·</span>
-              <span>Supplier ID <span className="mono text-fg">{profile.sapVendorCode || profile.vendorId || '—'}</span></span>
+              <span className="text-fg-subtle">Supplier ID <span className="mono text-fg-subtle">{profile.sapVendorCode || profile.vendorId || '—'}</span></span>
               <span aria-hidden="true">·</span>
-              <span>GSTIN <span className="mono text-fg">{profile.gstin || '—'}</span></span>
-              {profile.status && <StatusBadge label={profile.status} />}
-              <span className="basis-full text-fg-subtle">{displayDate(today)} · {fiscalLabel(today)}</span>
+              <span className="text-fg-subtle">GSTIN <span className="mono text-fg-subtle">{profile.gstin || '—'}</span></span>
+              <span className="flex basis-full flex-wrap items-center gap-x-3 gap-y-1">
+                {profile.status && <StatusBadge label={profile.status} />}
+                <span className="text-fg-subtle">{displayDate(today)} · {fiscalLabel(today)}</span>
+              </span>
             </span>
           )}
           secondary={(
@@ -322,20 +329,20 @@ export default function DashboardView({ state, setActiveTab }) {
             {!hasPerformance ? (
               <div className="flex h-full flex-col justify-center gap-2">
                 <p className="text-sm text-fg-muted">Scores appear once you have delivered and invoiced against a purchase order.</p>
-                <Button variant="link" className="self-start" onClick={() => setActiveTab('performance')}>Performance details</Button>
+                <Button variant="link" className="link-arrow self-start" onClick={() => setActiveTab('performance')}>Performance details</Button>
               </div>
             ) : (
               // Same measures and targets as the Performance page; one the
               // API has not computed is left out, not drawn as 0%.
               <div className="grid gap-4 sm:grid-cols-3">
-                {MEASURES.filter((m) => performance[m.key] != null).map((m, i) => (
+                {MEASURES.filter((m) => performance[m.key] != null).map((m) => (
                   <MeasureMeter
                     key={m.key}
                     icon={MEASURE_ICONS[m.key]}
                     name={m.name}
                     target={m.target}
                     value={money(performance[m.key])}
-                    variant={METER_STYLES[i % METER_STYLES.length]}
+                    variant="solid"
                     format={(v) => `${+v.toFixed(2)}%`}
                   />
                 ))}
@@ -371,8 +378,8 @@ export default function DashboardView({ state, setActiveTab }) {
         </div>
 
         {/* Bento: pipeline · money over time · what is owed to you. */}
-        <div className="mb-8 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
-          <Card className="rounded-[20px] p-4">
+        <div className="mb-6 grid gap-4 lg:grid-cols-2 xl:grid-cols-[minmax(0,1fr)_minmax(0,2fr)_minmax(0,1fr)]">
+          <Card className="flex flex-col rounded-[20px] p-4">
             <h2 className="mb-3 flex items-center gap-2 text-[16px] font-semibold text-fg">
               <Layers className="size-4 text-fg" strokeWidth={1.75} aria-hidden="true" />
               Order pipeline
@@ -380,16 +387,16 @@ export default function DashboardView({ state, setActiveTab }) {
             {!figures ? (
               <TableSkeleton rows={4} cols={2} />
             ) : (
-              <div className="space-y-2">
-                <StatTile label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
-                <StatTile label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
-                <StatTile label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
-                <StatTile label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
+              <div className="flex flex-1 flex-col gap-2">
+                <StatTile className="h-auto! min-h-10 flex-1" label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
+                <StatTile className="h-auto! min-h-10 flex-1" label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
               </div>
             )}
           </Card>
 
-          <Card className="min-w-0 rounded-[20px] p-4 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
+          <Card className="flex min-w-0 flex-col rounded-[20px] p-4 lg:col-span-2 lg:row-start-2 xl:col-span-1 xl:row-start-auto">
             <div className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-2">
               <h2 className="flex items-center gap-2 text-[16px] font-semibold text-fg">
                 <ChartColumn className="size-4" strokeWidth={1.75} aria-hidden="true" />
@@ -399,27 +406,30 @@ export default function DashboardView({ state, setActiveTab }) {
                 <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series)]" aria-hidden="true" />Invoiced</span>
                 <span className="flex items-center gap-2"><span className="h-0.5 w-4 rounded-full bg-[var(--chart-series-2)]" aria-hidden="true" />Paid</span>
               </span>
-            </div>
-            <div className="mb-2">
-              <SegmentedControl
-                aria-label="Period"
-                size="sm"
-                tone="soft"
-                value={flowMonths}
-                onChange={setFlowMonths}
-                options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
-              />
+              <div className="ml-auto">
+                <SegmentedControl
+                  aria-label="Period"
+                  size="sm"
+                  tone="soft"
+                  value={flowMonths}
+                  onChange={setFlowMonths}
+                  options={[{ value: '12', label: '12 months' }, { value: '6', label: '6 months' }]}
+                />
+              </div>
             </div>
             {!summary ? (
               <TableSkeleton rows={4} cols={3} />
             ) : summary.invoices.total === 0 && summary.payments.total === 0 ? (
               <p className="py-12 text-center text-sm text-fg-muted">Your invoices and payments will chart here once you have some.</p>
             ) : (
-              <SplineChart
-                ariaLabel={`Invoiced and paid by month, last ${flowMonths} months`}
-                data={flowRows(summary.flow, Number(flowMonths))}
-                series={[{ key: 'invoiced', name: 'Invoiced' }, { key: 'paid', name: 'Paid' }]}
-              />
+              <div className="relative min-h-[200px] flex-1">
+                <SplineChart
+                  className="absolute inset-0"
+                  ariaLabel={`Invoiced and paid by month, last ${flowMonths} months`}
+                  data={flowRows(summary.flow, Number(flowMonths))}
+                  series={[{ key: 'invoiced', name: 'Invoiced' }, { key: 'paid', name: 'Paid' }]}
+                />
+              </div>
             )}
           </Card>
 
@@ -435,11 +445,27 @@ export default function DashboardView({ state, setActiveTab }) {
             <p className="mt-1 text-sm opacity-90">
               {figures.unpaidCount ? `${plural(figures.unpaidCount, 'invoice')} still open` : 'Nothing outstanding'}
             </p>
-            <div className="mt-auto flex flex-col gap-2 pt-5">
-              <button type="button" className="btn h-9! w-full text-sm! font-semibold bg-[var(--accent-fg)] text-[var(--accent-solid)] hover:opacity-90" onClick={() => setActiveTab('invoices')}>
+            {figures.unpaidCount > 0 && figures.openInvoiced != null && (
+              <dl className="mt-3 mb-auto border-t border-[color-mix(in_srgb,var(--accent-fg)_25%,transparent)] text-[13px]">
+                {[
+                  ['Invoiced', formatMoney(figures.openInvoiced)],
+                  ['Paid so far', formatMoney(Math.max(money(figures.openInvoiced) - money(figures.unpaidTotal), 0))],
+                  ...(figures.overNinety != null ? [['Older than 90 days', formatMoney(figures.overNinety)]] : []),
+                ].map(([term, value]) => (
+                  <div key={term} className="flex justify-between gap-3 border-b border-[color-mix(in_srgb,var(--accent-fg)_25%,transparent)] py-1.5">
+                    <dt className="opacity-85">{term}</dt>
+                    <dd className="mono font-semibold">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            <div className="mt-auto flex flex-wrap gap-2.5 pt-4">
+              {/* White in both themes, as the design has it; its text is the
+                  accent darkened to read on white (--accent-ink). */}
+              <button type="button" className="btn h-[38px]! flex-1 text-sm! font-semibold bg-white text-[var(--accent-ink)] hover:opacity-90" onClick={() => setActiveTab('invoices')}>
                 Review invoices
               </button>
-              <button type="button" className="btn h-9! w-full text-sm! font-semibold border-[color-mix(in_srgb,var(--accent-fg)_40%,transparent)] text-[var(--accent-fg)] hover:bg-[color-mix(in_srgb,var(--accent-fg)_10%,transparent)]" onClick={downloadStatement}>
+              <button type="button" className="btn h-[38px]! flex-1 text-sm! font-semibold border-[color-mix(in_srgb,var(--accent-fg)_50%,transparent)] text-[var(--accent-fg)] hover:bg-[color-mix(in_srgb,var(--accent-fg)_10%,transparent)]" onClick={downloadStatement}>
                 <Download className="size-4" strokeWidth={1.75} /> Statement
               </button>
             </div>
@@ -447,40 +473,95 @@ export default function DashboardView({ state, setActiveTab }) {
           )}
         </div>
 
-        <div className="grid gap-x-8 gap-y-10 xl:grid-cols-[minmax(0,1fr)_20rem]">
-          <div className="min-w-0 space-y-10">
-            <Section title="Needs your attention">
-              {/* `!summary`, and nothing else: "Nothing needs your attention"
-                  is a claim, and before the counts arrive there is nothing to
-                  base it on. */}
-              {!summary ? (
-                <div className="card"><TableSkeleton rows={3} cols={2} /></div>
-              ) : alerts.length === 0 ? (
-                <p className="flex items-center gap-2 text-sm text-fg-muted">
-                  <CheckCircle2 className="size-4 text-success" strokeWidth={1.5} aria-hidden="true" />
-                  Nothing needs your attention right now.
-                </p>
-              ) : (
-                <ul className="card divide-y divide-border">
-                  {alerts.map((alert) => (
-                    <li key={alert.type} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center">
-                      <span className={`mt-1.5 hidden size-2 shrink-0 self-start rounded-full sm:block ${TASK_TONE[alert.type]}`} aria-hidden="true" />
-                      <div className="min-w-0 flex-1">
-                        <p className="text-sm font-medium text-fg">{alert.title}</p>
-                        <p className="text-sm text-fg-muted">{alert.desc}</p>
-                      </div>
-                      <Button variant="secondary" size="sm" onClick={() => setActiveTab(alert.tab)} className="self-start sm:self-center">
-                        {alert.actionText}
-                        <ChevronRight strokeWidth={1.5} />
-                      </Button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
+        {/* What needs doing · what has been paid. */}
+        <div className="mb-6 grid gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
+          <div className="min-w-0">
+              <Section title="Needs your attention" icon={TriangleAlert} className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-5">
+                {/* `!summary`, and nothing else: "Nothing needs your attention"
+                    is a claim, and before the counts arrive there is nothing to
+                    base it on. */}
+                {!summary ? (
+                  <div className="p-4"><TableSkeleton rows={3} cols={2} /></div>
+                ) : alerts.length === 0 ? (
+                  <p className="flex items-center gap-2 px-5 py-4 text-sm text-fg-muted">
+                    <CheckCircle2 className="size-4 text-success" strokeWidth={1.5} aria-hidden="true" />
+                    Nothing needs your attention right now.
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-border">
+                    {alerts.map((alert) => (
+                      <li key={alert.type} className="flex flex-col gap-3 px-5 py-3 sm:flex-row sm:items-center">
+                        <span className={`mt-1.5 hidden size-2 shrink-0 self-start rounded-full sm:block ${TASK_TONE[alert.type]}`} aria-hidden="true" />
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-semibold text-fg">{alert.title}</p>
+                          <p className="text-sm text-fg-muted">{alert.desc}</p>
+                        </div>
+                        <Button variant="secondary" size="sm" onClick={() => setActiveTab(alert.tab)} className="self-start sm:self-center">
+                          {alert.actionText}
+                          <ChevronRight strokeWidth={1.5} />
+                        </Button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </Section>
+          </div>
+          <aside className="min-w-0">
+              <Section
+                title="Recent payments" icon={Coins}
+                className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-6"
+                actions={<Button variant="link" className="link-arrow" onClick={() => setActiveTab('payments')}>All payments</Button>}
+              >
+                {/* state.payments is null until usePayments' first fetch answers
+                    (issue #111) — distinct from [], a vendor confirmed to have
+                    no payments. Rendering the empty state for null told a
+                    supplier who simply hadn't loaded yet that they had never
+                    been paid. */}
+                {state.payments === null ? (
+                  <div className="p-4"><TableSkeleton rows={2} cols={2} /></div>
+                ) : state.payments.length === 0 ? (
+                  /* No "released 45 days after approval" here any more: that
+                     number came from no setting, no payment terms and no
+                     endpoint — it was a constant stating a commitment on the
+                     buyer's behalf (issue #289). Payment terms are agreed per
+                     order (PurchaseOrder.paymentTerms) and vary, so the one
+                     place to read them is the order. */
+                  <p className="px-6 py-4 text-sm text-fg-muted">
+                    No payments yet. A payment appears here once your buyer releases one against an approved invoice; when it is due is set by the payment terms on the order.
+                  </p>
+                ) : (
+                  <div>
+                    <ul className="divide-y divide-border">
+                      {[...state.payments].sort((a, b) => (Date.parse(b.paymentDate) || 0) - (Date.parse(a.paymentDate) || 0)).slice(0, 5).map((row, idx) => (
+                        // No invented UTR. This used to fall back to `UTR${Date.now()}`,
+                        // which both read the clock during render (impure) and put a
+                        // string indistinguishable from a real bank reference on screen
+                        // for a payment that has none yet.
+                        <li key={row.id || idx} className="flex items-start justify-between gap-3 px-6 py-3 text-sm">
+                          <div className="min-w-0">
+                            <p className="mono truncate font-semibold text-fg" title="UTR">{row.utrCode || row.utr || '—'}</p>
+                            <p className="text-xs text-fg-subtle">
+                              {paymentInvoiceLabel(row) && <><span className="mono">{paymentInvoiceLabel(row)}</span> · </>}
+                              {displayDate(row.paymentDate)} · {row.paymentMethod || '—'}
+                            </p>
+                          </div>
+                          <div className="text-right">
+                            <p className="mono font-semibold text-fg">{formatMoney(row.netAmount)}</p>
+                            {money(row.tdsDeducted) > 0 && <p className="text-xs text-fg-subtle">TDS <span className="mono">{formatMoney(row.tdsDeducted)}</span></p>}
+                          </div>
+                        </li>
+                      ))}
+                    </ul>
+                    <div className="border-t border-border px-6 py-1">
+                      <Button variant="link" onClick={downloadStatement}>Download statement (PDF)</Button>
+                    </div>
+                  </div>
+                )}
+              </Section>
+          </aside>
+        </div>
 
-
-            {selectedItemIds.length > 0 && (
+        {selectedItemIds.length > 0 && (
               <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm shadow-popover" role="region" aria-label="Selection">
                 <span className="mr-auto text-fg">{selectedItemIds.length} selected</span>
                 <Button variant="secondary" size="sm" onClick={() => handleBulkAction('Acknowledge')}>
@@ -495,102 +576,57 @@ export default function DashboardView({ state, setActiveTab }) {
               </div>
             )}
 
-            <Section
-              title="Recent orders"
-              actions={<Button variant="link" onClick={() => setActiveTab('pos')}>All orders</Button>}
-            >
-              <DataTable
-                caption="Recent orders"
-                columns={orderColumns}
-                rows={pos.slice(0, 5)}
-                loading={ordersLoading}
-                selectable
-                selected={selectedItemIds.filter((id) => poIds.has(id))}
-                onSelectedChange={setSelectionWithin(poIds)}
-                onRowClick={(row) => setDrawerContent({ type: 'PO', data: row })}
-                rowLabel={poNumber}
-                empty={(
-                  <span>
-                    No purchase orders have been issued to your company yet.{' '}
-                    <Button variant="link" onClick={handleFetchPOs}>Check for new orders</Button>
-                  </span>
-                )}
-              />
-            </Section>
-
-            <Section
-              title="Recent invoices"
-              actions={<Button variant="link" onClick={() => setActiveTab('invoices')}>All invoices</Button>}
-            >
-              <DataTable
-                caption="Recent invoices"
-                columns={invoiceColumns}
-                rows={invoices.slice(0, 5)}
-                getRowId={invoiceKey}
-                loading={invoicesLoading}
-                selectable
-                selected={selectedItemIds.filter((id) => invoiceKeys.has(id))}
-                onSelectedChange={setSelectionWithin(invoiceKeys)}
-                onRowClick={(row) => setDrawerContent({ type: 'Invoice', data: row })}
-                rowLabel={invoiceKey}
-                empty="No invoices yet — once your buyer’s finance team posts one against a delivery, it appears here."
-              />
-            </Section>
-          </div>
-
-          <aside className="space-y-10">
-            <Section
-              title="Recent payments"
-              actions={<Button variant="link" onClick={() => setActiveTab('payments')}>All payments</Button>}
-            >
-              {/* state.payments is null until usePayments' first fetch answers
-                  (issue #111) — distinct from [], a vendor confirmed to have
-                  no payments. Rendering the empty state for null told a
-                  supplier who simply hadn't loaded yet that they had never
-                  been paid. */}
-              {state.payments === null ? (
-                <div className="card"><TableSkeleton rows={2} cols={2} /></div>
-              ) : state.payments.length === 0 ? (
-                /* No "released 45 days after approval" here any more: that
-                   number came from no setting, no payment terms and no
-                   endpoint — it was a constant stating a commitment on the
-                   buyer's behalf (issue #289). Payment terms are agreed per
-                   order (PurchaseOrder.paymentTerms) and vary, so the one
-                   place to read them is the order. */
-                <p className="text-sm text-fg-muted">
-                  No payments yet. A payment appears here once your buyer releases one against an approved invoice; when it is due is set by the payment terms on the order.
-                </p>
-              ) : (
-                <div className="card">
-                  <ul className="divide-y divide-border">
-                    {state.payments.slice(0, 3).map((row, idx) => (
-                      // No invented UTR. This used to fall back to `UTR${Date.now()}`,
-                      // which both read the clock during render (impure) and put a
-                      // string indistinguishable from a real bank reference on screen
-                      // for a payment that has none yet.
-                      <li key={row.id || idx} className="flex items-start justify-between gap-3 px-4 py-3 text-sm">
-                        <div className="min-w-0">
-                          <p className="mono truncate text-fg" title="UTR">{row.utrCode || row.utr || '—'}</p>
-                          <p className="text-xs text-fg-subtle">
-                            {paymentInvoiceLabel(row) && <><span className="mono">{paymentInvoiceLabel(row)}</span> · </>}
-                            {displayDate(row.paymentDate)} · {row.paymentMethod || '—'}
-                          </p>
-                        </div>
-                        <div className="text-right">
-                          <p className="mono text-fg">{formatMoney(row.netAmount)}</p>
-                          {money(row.tdsDeducted) > 0 && <p className="text-xs text-fg-subtle">TDS <span className="mono">{formatMoney(row.tdsDeducted)}</span></p>}
-                        </div>
-                      </li>
-                    ))}
-                  </ul>
-                  <div className="border-t border-border px-4 py-2">
-                    <Button variant="link" onClick={downloadStatement}>Download statement (PDF)</Button>
-                  </div>
-                </div>
-              )}
-            </Section>
-          </aside>
-        </div>
+        {/* Recent orders and invoices: one card, two tabs (the design's
+            "recent" card). The link follows the tab. */}
+        <Card className="overflow-hidden">
+          <Tabs
+            aria-label="Recent activity"
+            value={recentTab}
+            onValueChange={setRecentTab}
+            items={[{ value: 'orders', label: 'Recent orders' }, { value: 'invoices', label: 'Recent invoices' }]}
+            className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 px-3 pt-3 [&>[role=tablist]]:justify-self-start [&>[role=tablist]]:border-0 [&>[role=tablist]]:bg-subtle [&>[role=tablist]]:shadow-none"
+          >
+            {recentTab === 'orders'
+              ? <Button variant="link" className="link-arrow mr-4" onClick={() => setActiveTab('pos')}>All orders</Button>
+              : <Button variant="link" className="link-arrow mr-4" onClick={() => setActiveTab('invoices')}>All invoices</Button>}
+            <TabPanel value="orders" className="col-span-2 -mx-3 pt-0">
+                <DataTable
+                  caption="Recent orders"
+                  className="border-0! shadow-none! rounded-none! [&_th]:pt-1"
+                  columns={orderColumns}
+                  rows={pos.slice(0, 5)}
+                  loading={ordersLoading}
+                  selectable
+                  selected={selectedItemIds.filter((id) => poIds.has(id))}
+                  onSelectedChange={setSelectionWithin(poIds)}
+                  onRowClick={(row) => setDrawerContent({ type: 'PO', data: row })}
+                  rowLabel={poNumber}
+                  empty={(
+                    <span>
+                      No purchase orders have been issued to your company yet.{' '}
+                      <Button variant="link" onClick={handleFetchPOs}>Check for new orders</Button>
+                    </span>
+                  )}
+                />
+            </TabPanel>
+            <TabPanel value="invoices" className="col-span-2 -mx-3 pt-0">
+                <DataTable
+                  caption="Recent invoices"
+                  className="border-0! shadow-none! rounded-none! [&_th]:pt-1"
+                  columns={invoiceColumns}
+                  rows={invoices.slice(0, 5)}
+                  getRowId={invoiceKey}
+                  loading={invoicesLoading}
+                  selectable
+                  selected={selectedItemIds.filter((id) => invoiceKeys.has(id))}
+                  onSelectedChange={setSelectionWithin(invoiceKeys)}
+                  onRowClick={(row) => setDrawerContent({ type: 'Invoice', data: row })}
+                  rowLabel={invoiceKey}
+                  empty="No invoices yet — once your buyer’s finance team posts one against a delivery, it appears here."
+                />
+            </TabPanel>
+          </Tabs>
+        </Card>
       </div>
 
       {/* DETAILS DRAWER */}

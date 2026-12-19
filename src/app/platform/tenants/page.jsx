@@ -140,7 +140,7 @@ export default function TenantsPage() {
         <div className="relative flex-1">
           <Search className="pointer-events-none absolute left-3 top-1/2 size-3.5 -translate-y-1/2 text-fg-subtle" />
           <input
-            className="w-full pl-9"
+            className="field-borderless w-full pl-9"
             placeholder="Search by company, address or ID"
             value={query}
             onChange={(e) => setQuery(e.target.value)}

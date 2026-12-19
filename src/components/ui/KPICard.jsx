@@ -74,28 +74,23 @@ export default function KPICard({
           Link, so it navigates in place rather than reloading the app. */}
       {(href || onClick) && linkLabel && (
         href
-          ? <Link href={href} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium text-accent-text hover:underline w-fit">{linkLabel}</Link>
-          : <button type="button" onClick={onClick} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium text-accent-text hover:underline w-fit text-left cursor-pointer">{linkLabel}</button>
+          ? <Link href={href} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium link-arrow text-accent-text w-fit">{linkLabel}</Link>
+          : <button type="button" onClick={onClick} aria-label={`${linkLabel}: ${label}`} className="mt-1 text-xs font-medium link-arrow text-accent-text w-fit text-left cursor-pointer">{linkLabel}</button>
       )}
     </div>
   );
 }
 
 /**
- * A row of KPIs sharing one border — the strip the redesign uses instead of
- * four separate cards. Children are KPICards; their own borders are dropped.
+ * A row of KPI tiles: separate flat cards on the panel, as the design's stat
+ * grid. Children are KPICards.
  */
 export function KPIStrip({ children, className = '' }) {
   return (
     // Columns follow the strip's own width (container query), not the
     // viewport's — a strip in a half-width panel must not clip "₹4,07,936.50".
-    <div className={`@container overflow-hidden rounded-lg border border-border bg-surface ${className}`}>
-      <div
-        className="grid grid-cols-2 @3xl:grid-cols-4
-          [&>.metric-panel]:rounded-none [&>.metric-panel]:border-0 [&>.metric-panel]:border-border
-          [&>.metric-panel:not(:first-child)]:border-l [&>.metric-panel:nth-child(odd)]:border-l-0 @3xl:[&>.metric-panel:nth-child(odd)]:border-l
-          [&>.metric-panel:nth-child(n+3)]:border-t @3xl:[&>.metric-panel:nth-child(n+3)]:border-t-0 [&>.metric-panel:first-child]:border-l-0"
-      >
+    <div className={`@container ${className}`}>
+      <div className="grid grid-cols-2 gap-3 @3xl:grid-cols-4 [&>.metric-panel]:min-h-28 [&>.metric-panel]:shadow-none">
         {children}
       </div>
     </div>

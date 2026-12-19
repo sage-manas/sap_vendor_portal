@@ -26,7 +26,7 @@ export default function AsnDetail({ asn, asnId, cancelShipment, onChange, onPrin
   if (!asn) {
     return (
       <div>
-        <PageHeader breadcrumb={<button type="button" className="text-accent-text hover:underline" onClick={onBack}>ASN</button>} title={asnId} />
+        <PageHeader breadcrumb={<button type="button" className="text-accent-text hover:opacity-80" onClick={onBack}>ASN</button>} title={asnId} />
         <p className="text-sm text-fg-muted">This shipment is not in your list. It may still be loading, or it belongs to another supplier.</p>
       </div>
     );
@@ -85,7 +85,7 @@ export default function AsnDetail({ asn, asnId, cancelShipment, onChange, onPrin
   return (
     <div className="space-y-6">
       <PageHeader
-        breadcrumb={<button type="button" className="text-accent-text hover:underline" onClick={onBack}>ASN</button>}
+        breadcrumb={<button type="button" className="text-accent-text hover:opacity-80" onClick={onBack}>ASN</button>}
         title={asn.id}
         caption={(asn.status === 'Cancelled' && asn.cancelReason ? `Cancelled: ${asn.cancelReason}` : undefined)
           || (asn.status === 'Rejected' ? `Rejected by your buyer: ${asn.rejectionReason || 'no reason given'}. Change it and send it again.` : undefined)}

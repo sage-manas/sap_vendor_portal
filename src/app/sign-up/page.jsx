@@ -115,7 +115,7 @@ export default function SignUpPage() {
           </span>
         </div>
         <div className="mt-6 pt-5 border-t border-border text-center">
-          <Link href={withWorkspace('/sign-in', slug)} className="text-sm font-medium text-accent-text hover:underline">
+          <Link href={withWorkspace('/sign-in', slug)} className="text-sm font-medium link-arrow text-accent-text">
             Back to sign in
           </Link>
         </div>
@@ -142,7 +142,7 @@ export default function SignUpPage() {
             : 'This workspace admits suppliers by invitation. Ask your contact in the buying organisation to send you one — the invitation link brings you straight to onboarding.'}
         </p>
         <div className="mt-6 pt-5 border-t border-border text-center">
-          <Link href={withWorkspace('/sign-in', slug)} className="text-sm font-medium text-accent-text hover:underline">
+          <Link href={withWorkspace('/sign-in', slug)} className="text-sm font-medium link-arrow text-accent-text">
             Back to sign in
           </Link>
         </div>
@@ -277,7 +277,7 @@ export default function SignUpPage() {
           Already registered?{' '}
           <Link
             href={withWorkspace('/sign-in', slug)}
-            className="text-accent-text hover:underline transition-colors duration-150 font-medium ml-1"
+            className="link-arrow text-accent-text transition-colors duration-150 font-medium ml-1"
           >
             Sign in here
           </Link>

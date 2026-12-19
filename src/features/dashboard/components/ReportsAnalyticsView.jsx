@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState } from 'react';
-import { Download, FileText, Receipt } from 'lucide-react';
+import { Box, Building2, ChartColumn, CircleCheck, Coins, Download, FileText, Layers, Receipt, ShoppingCart, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import StatusBadge from '@/components/ui/StatusBadge';
 import DataTable from '@/components/ui/DataTable';
@@ -10,6 +10,7 @@ import { PageHeader } from '@/components/ui/Page';
 import { Section } from '@/components/ui/Card';
 import { DropdownMenu, Tabs } from '@/components/ui/controls';
 import { BucketBar, ColumnChart, RankedBars, StepLineChart } from '@/components/ui/charts';
+import { StatCard } from '@/components/ui/dashboard';
 import { formatAmount, formatMoney } from '@/lib/money';
 import { msmeStatusVariant, paymentStatusVariant } from '@/lib/statusColors';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -86,6 +87,26 @@ const paymentLedgerRows = (payments) => payments.flatMap((payment) => {
     status: 'Cleared',
   }));
 });
+
+// A chart in a card with its heading inside (the design's report cards):
+// icon, title and description on the left, an optional figure on the right.
+function ChartCard({ icon: Icon, title, description, aside, children, className = '' }) {
+  return (
+    <section className={`card px-5 py-4 ${className}`} aria-label={title}>
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-2.5">
+          {Icon && <Icon className="size-5 shrink-0 text-accent-text" strokeWidth={1.75} aria-hidden="true" />}
+          <div className="min-w-0">
+            <h2 className="text-[18px] leading-6 font-semibold text-fg">{title}</h2>
+            {description && <p className="text-sm text-fg-muted">{description}</p>}
+          </div>
+        </div>
+        {aside}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export default function ReportsAnalyticsView({ state }) {
   const { addToast } = usePortal();
@@ -263,6 +284,7 @@ export default function ReportsAnalyticsView({ state }) {
       <div className="pb-16">
         <PageHeader
           title="Reports"
+          icon={ChartColumn}
           description="Your orders, invoice ageing and account ledger with this buyer, calculated from your documents in the portal."
           secondary={<DropdownMenu items={moreActions} label="More exports" />}
           primary={(
@@ -285,55 +307,68 @@ export default function ReportsAnalyticsView({ state }) {
 
         {detailTab === 'procurement' && (
           <div className="pt-6">
-            <div className="flex flex-wrap gap-x-12 gap-y-5">
-              <KPICard size="hero" label="Total order value" value={<span className="mono">{formatMoney(po?.totalValue)}</span>} empty={!po?.totalValue} />
-              <KPICard size="hero" label="Purchase orders" value={po ? po.total : '—'} empty={!po} />
+            <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard layout="row" featured icon={Coins} label="Total order value" value={<span className="mono">{formatMoney(po?.totalValue)}</span>} empty={!po?.totalValue} />
+              <StatCard layout="row" icon={ShoppingCart} label="Purchase orders" value={po ? po.total : '—'} empty={!po} />
               {/* PO_NOT_INVOICED — a wider group than the Overview's
                   "Awaiting you", which is why it no longer shares that tile's
                   old "Open orders" label (issue #288). */}
-              <KPICard size="hero" label="Not yet invoiced" value={po ? po.notInvoicedCount : '—'} empty={!po} hint={po?.notInvoicedCount ? `${formatMoney(po.notInvoicedValue)} still to bill` : 'Everything invoiced'} />
-              <KPICard size="hero"
+              <StatCard layout="row" icon={FileText} label="Not yet invoiced" value={po ? po.notInvoicedCount : '—'} empty={!po} note={po?.notInvoicedCount ? `${formatMoney(po.notInvoicedValue)} still to bill` : 'Everything invoiced'} />
+              <StatCard
+                layout="row"
+                icon={CircleCheck}
                 label="RFQs you quoted on"
                 value={summary?.rfqs.invited ? percent(summary.rfqs.quoted, summary.rfqs.invited) : '—'}
                 empty={!summary?.rfqs.invited}
-                hint={summary?.rfqs.invited ? `${summary.rfqs.quoted} of ${summary.rfqs.invited} RFQs` : 'No RFQs yet'}
+                note={summary?.rfqs.invited ? `${summary.rfqs.quoted} of ${summary.rfqs.invited} RFQs` : 'No RFQs yet'}
               />
             </div>
 
-            <Section className="mt-8" title="Order value by month" description="By the month each order was raised.">
-              <div className="card p-4">
+            <ChartCard
+              className="mt-6"
+              icon={ChartColumn}
+              title="Order value by month"
+              description="By the month each order was raised."
+              aside={byMonth.length ? (
+                <div className="text-right">
+                  <p className="mono text-[20px] leading-7 font-semibold text-fg">{formatMoney(byMonth.reduce((t, m) => t + (Number(m.value) || 0), 0))}</p>
+                  <p className="text-sm text-fg-muted">{byMonth[0].label} – {byMonth[byMonth.length - 1].label}</p>
+                </div>
+              ) : null}
+            >
+              <div>
                 {!po
                   ? <p className="py-2 text-sm text-fg-muted">Loading your order history…</p>
                   : byMonth.length
                   ? <ColumnChart data={byMonth} ariaLabel={`Order value by month: ${byMonth.map((m) => `${m.label} ${formatMoney(m.value)}`).join(', ')}`} />
                   : <p className="py-2 text-sm text-fg-muted">Nothing to chart yet.</p>}
               </div>
-            </Section>
+            </ChartCard>
 
-            <div className="mt-8 grid gap-6 lg:grid-cols-2">
-              <Section title="By material">
-                <div className="card p-4">
+            <div className="mt-4 grid gap-4 lg:grid-cols-2">
+              <ChartCard icon={Box} title="By material">
+                <div>
                   {!po
                     ? <p className="py-2 text-sm text-fg-muted">Loading…</p>
                     : spendData.length
                     ? <RankedBars ariaLabel="Order value by material" data={spendData.map((r) => ({ label: r.code, title: `${r.code} — ${r.group}`, value: r.spend }))} />
                     : <p className="py-2 text-sm text-fg-muted">Nothing ordered yet.</p>}
                 </div>
-              </Section>
-              <Section title="By plant">
-                <div className="card p-4">
+              </ChartCard>
+              <ChartCard icon={Building2} title="By plant">
+                <div>
                   {!po
                     ? <p className="py-2 text-sm text-fg-muted">Loading…</p>
                     : plantData.length
                     ? <RankedBars ariaLabel="Order value by plant" data={plantData} />
                     : <p className="py-2 text-sm text-fg-muted">Nothing ordered yet.</p>}
                 </div>
-              </Section>
+              </ChartCard>
             </div>
 
             {/* "No purchase orders yet" is a claim about the account, so the
                 table's empty text waits for the server to have answered. */}
-            <Section className="mt-8" title="Order value by material">
+            <Section className="mt-6" icon={Layers} title="Order value by material">
               <DataTable
                 caption="Order value by material"
                 columns={materialColumns}
@@ -348,7 +383,7 @@ export default function ReportsAnalyticsView({ state }) {
               />
             </Section>
 
-            <Section className="mt-8" title="Delivery">
+            <Section className="mt-6" icon={Truck} title="Delivery">
               <KPIStrip>
                 <KPICard label="On-time in full" value={performance.deliveryOTIF == null ? '—' : `${performance.deliveryOTIF}%`} empty={performance.deliveryOTIF == null} />
                 <KPICard label="Average time to acknowledge" value={avgAckDays == null ? '—' : `${avgAckDays.toFixed(1)} days`} empty={avgAckDays == null} />
@@ -378,7 +413,7 @@ export default function ReportsAnalyticsView({ state }) {
               </div>
             </Section>
 
-            <Section className="mt-8" title="Invoice ageing">
+            <Section className="mt-6" title="Invoice ageing">
               <DataTable
                 caption="Invoice ageing"
                 columns={ageingColumns}
@@ -389,7 +424,7 @@ export default function ReportsAnalyticsView({ state }) {
               />
             </Section>
 
-            <Section className="mt-8" title="Tax and processing">
+            <Section className="mt-6" title="Tax and processing">
               <KPIStrip>
                 <KPICard label="TDS deducted" value={<span className="mono">{formatMoney(pmt?.tdsTotal)}</span>} empty={!pmt?.tdsTotal} hint="Across all payments" />
                 <KPICard label="GST charged" value={<span className="mono">{formatMoney(inv?.taxTotal)}</span>} empty={!inv?.taxTotal} hint="On your invoices" />
@@ -422,7 +457,7 @@ export default function ReportsAnalyticsView({ state }) {
               <KPICard label="Supplier score" value={performance.weightedScore == null ? '—' : `${performance.weightedScore} / 100`} empty={performance.weightedScore == null} />
             </KPIStrip>
 
-            <Section className="mt-8" title="Balance over time" description="Invoices raise the balance; payments (net plus TDS) bring it down.">
+            <Section className="mt-6" title="Balance over time" description="Invoices raise the balance; payments (net plus TDS) bring it down.">
               <div className="card p-4">
                 {chronological.length > 1
                   ? <StepLineChart ariaLabel="Ledger balance over time" data={chronological.map((r) => ({ label: displayDate(r.date), value: r.balance }))} />
@@ -430,7 +465,7 @@ export default function ReportsAnalyticsView({ state }) {
               </div>
             </Section>
 
-            <Section className="mt-8" title="Account ledger">
+            <Section className="mt-6" title="Account ledger">
               <DataTable
                 caption="Account ledger"
                 columns={ledgerColumns}

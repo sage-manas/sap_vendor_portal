@@ -327,7 +327,7 @@ export default function TenantSapPage({ params }) {
         ))}
       </div>
 
-      <section className="mt-8 border-t border-border pt-5">
+      <section className="mt-6 border-t border-border pt-5">
         <h2 className="mb-3 text-base font-semibold text-fg">Change history</h2>
         <Table
           columns={[

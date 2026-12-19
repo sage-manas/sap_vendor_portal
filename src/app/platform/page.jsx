@@ -79,7 +79,7 @@ export default function PlatformOverviewPage() {
 
       {data && (
         <>
-          <div className="mb-8 flex flex-wrap gap-x-12 gap-y-5">
+          <div className="mb-6 flex flex-wrap gap-x-12 gap-y-5">
             <KPICard size="hero" label="Tenants" value={data.platform.tenants.total} />
             <KPICard size="hero" label="Active" value={data.platform.tenants.byStatus.Active || 0} />
             <KPICard size="hero" label="SAP failing" value={data.platform.sapFailing} delta={data.platform.sapFailing ? 'Needs a look' : undefined} deltaTone="down" />
