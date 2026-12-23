@@ -103,7 +103,7 @@ describe('an invoice SAP holds that the portal has not recorded', () => {
   it('reads net and tax from the lines, so a tax-free invoice shows 0% GST', async () => {
     renderLedger([], { 'GET /invoices/sap-status': { documents: [miro()], paymentDetails: {} } });
 
-    expect(await screen.findByText('GST 0%')).toBeInTheDocument();
+    expect(await screen.findByText('0%')).toBeInTheDocument();
   });
 
   it('does not claim the supplier submitted it', async () => {
@@ -111,7 +111,7 @@ describe('an invoice SAP holds that the portal has not recorded', () => {
 
     await screen.findByText('5105609771');
     expect(screen.queryByText('Submitted')).not.toBeInTheDocument();
-    expect(await screen.findByText(/Posted by your buyer/i)).toBeInTheDocument();
+    expect(await screen.findByText('Posted by your buyer')).toBeInTheDocument();
   });
 
   it('does not duplicate an invoice the portal already tracks', async () => {

@@ -11,7 +11,8 @@ const {
   getSapRfqStatus,
   getSapQuotationStatus,
   updateSapQuotationPrice,
-  exportAwardedPo
+  exportAwardedPo,
+  downloadRfqPdf
 } = require('../controllers/rfq.controller');
 
 const validate = require('../middleware/validate');
@@ -40,6 +41,7 @@ router.post('/:id/bid', requirePermission(PERMISSIONS.RFQ_BID), validate(bidSche
 router.post('/:id/sap-quote-price', requirePermission(PERMISSIONS.RFQ_BID), validate(quotationPriceUpdateSchema), updateSapQuotationPrice);
 router.get('/:id/evaluate', requirePermission(PERMISSIONS.RFQ_EVALUATE), getEvaluationMatrix);
 router.post('/:id/award', requirePermission(PERMISSIONS.RFQ_AWARD), validate(awardSchema), awardBid);
+router.get('/:id/pdf', requirePermission(PERMISSIONS.RFQ_READ), downloadRfqPdf);
 router.get('/:id/export', requirePermission(PERMISSIONS.RFQ_READ), exportAwardedPo);
 
 module.exports = router;

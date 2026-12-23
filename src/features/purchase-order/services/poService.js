@@ -10,10 +10,6 @@ export const poService = {
     return apiClient.get(`/pos/${poId}`).catch(() => null);
   },
 
-  async acknowledgePO(poId) {
-    return apiClient.put(`/pos/${poId}/acknowledge`, {});
-  },
-
   /**
    * Raise an asset purchase order (account assignment A) in SAP.
    *

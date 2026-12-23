@@ -3,81 +3,89 @@
 import React, { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Clock, CheckCircle2, Search, Download, FileText, Check, ArrowLeft, Loader2, CalendarClock, AlertCircle,
-  ShoppingCart, Calendar, User, Building, Layers, Coins, Activity, ShieldCheck, Truck, XCircle, Factory
+  Clock, Search, Download, FileText, Check, ArrowLeft, Loader2, CalendarClock, AlertCircle,
+  ShoppingCart, Calendar, User, Building, Layers, Coins, ShieldCheck, Truck, XCircle, Factory,
+  CircleQuestionMark, ClipboardCheck, MapPin, PackageCheck
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
 import StatusBadge from '@/components/ui/StatusBadge';
 import CancelShipmentDialog from '@/features/asn/components/CancelShipmentDialog';
 import { ASN_STATUS_TONE } from '@/features/asn/components/AsnDashboard';
-import { openToShip } from '@/features/asn/rules';
+import { orderSapDelivery } from '@/features/asn/sapDelivery';
 import TableSkeleton from '@/components/ui/TableSkeleton';
 import DataTable from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/Page';
-import { DocumentHero } from '@/components/ui/dashboard';
+import { Section } from '@/components/ui/Card';
+import EmptyState from '@/components/ui/EmptyState';
+import { StatCard } from '@/components/ui/dashboard';
 import { DropdownMenu, Pagination, SegmentedControl, Tabs } from '@/components/ui/controls';
-import { poStatusVariant } from '@/lib/statusColors';
 import { describeSyncState } from '@/lib/syncState';
 import { poKind, lineKind, lineHasInvoicePlan, hasInvoicePlan as poHasInvoicePlan, hasPendingInvoicePlanChange, invoicePlanNumbers, invoicePlanLabel, poTypeLabel, poPlants } from '@/features/purchase-order/poKind';
 import { useWhoami } from '@/lib/whoami';
 import { rfqService } from '@/features/rfq/services/rfqService';
-import { poService } from '@/features/purchase-order/services/poService';
 import InvoicePlanPanel from './InvoicePlanPanel';
+import OrderPanel from './OrderPanel';
+import OrderProgress from './OrderProgress';
+import { ORDER_STEPS, canShip, isToAcknowledge, orderStage, shipLabel, stageText } from '@/features/purchase-order/orderStage';
 import { useSapOrderDetail } from '@/features/purchase-order/hooks/useSapOrderDetail';
 
-import { useLabelledControl } from '@/components/ui/FieldCard';
+import { DATE_WINDOWS, inDateWindow } from '@/lib/dateWindow';
+import { downloadCsv } from '@/lib/csv';
 import { displayDate } from '@/lib/displayDate';
 import { poNumber, poNumberOf, grnNumber } from '@/lib/docNumbers';
 
-// A read-only value beside its label. Mono only for identifiers and amounts;
-// the decorative tints callers used to pass (containerClassName) are no
-// longer applied — status belongs to StatusBadge, not to a coloured box.
-function SapReadOnlyField({ label, value, isFile, isMonospace = true, valueClassName = '' }) {
+// The list screens' table look, for the tables on an order's page.
+const DETAIL_TABLE = '[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5 [&_:is(th,td):last-child]:pr-5';
+
+// A read-only value under its label, inside a <dl className="card">. Mono only
+// for identifiers and amounts; status belongs to StatusBadge.
+function DetailField({ label, value, isMonospace = true }) {
   return (
-    // Always rendered inside a <dl>: a div grouping one dt/dd pair is valid there.
-    <div className="flex min-w-0 items-baseline gap-3 text-sm">
-      <dt className="w-36 shrink-0 text-fg-muted">{label}</dt>
-      <dd className={`min-w-0 break-words text-fg ${isMonospace ? 'mono' : ''} ${valueClassName}`} title={value || ''}>
-        {isFile && <FileText className="mr-1 inline size-3.5 align-[-2px] text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />}
-        {value || '—'}
-      </dd>
+    // A div grouping one dt/dd pair is valid inside a <dl>.
+    <div className="min-w-0">
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className={`mt-0.5 break-words text-sm font-medium text-fg ${isMonospace ? 'mono' : ''}`}>{value || '—'}</dd>
+    </div>
+  );
+}
+
+// A round icon, a line of text and at most one action: what a tab says when
+// the next step is elsewhere, or there is nothing to show yet.
+function NoticeCard({ icon: Icon, title, text, action }) {
+  return (
+    <div className="card flex flex-col items-start gap-4 p-5 sm:flex-row sm:items-center">
+      <span aria-hidden="true" className="grid size-10 shrink-0 place-items-center rounded-full bg-accent-tint text-accent-text">
+        <Icon className="size-[18px]" strokeWidth={1.75} />
+      </span>
+      <div className="min-w-0 flex-1">
+        <p className="text-sm font-medium text-fg">{title}</p>
+        <p className="text-sm text-fg-muted">{text}</p>
+      </div>
+      {action}
     </div>
   );
 }
 
 // One party to the order as SAP names it: buyer, ship-to or supplier.
-function SapParty({ title, party }) {
+function SapParty({ title, icon: Icon, party }) {
   const place = [party?.city, party?.state, party?.postalCode].filter(Boolean).join(', ');
   return (
-    <section className="min-w-0">
-      <h3 className="mb-2 text-sm font-medium text-fg-muted">{title}</h3>
-      <address className="text-sm not-italic text-fg">
-        <p className="font-medium">
-          {party?.name || '—'}
-          {party?.code && <span className="mono ml-2 text-xs text-fg-subtle">{party.code}</span>}
-        </p>
+    <div className="card flex min-w-0 flex-col p-5">
+      <div className="mb-3 flex items-center gap-2.5">
+        <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full bg-accent-tint text-accent-text">
+          <Icon className="size-4" strokeWidth={1.75} />
+        </span>
+        <h3 className="flex-1 text-sm font-medium text-fg-muted">{title}</h3>
+        {party?.code && <span className="mono text-xs text-fg-subtle">{party.code}</span>}
+      </div>
+      <address className="flex flex-1 flex-col text-sm not-italic text-fg-muted">
+        <p className="font-semibold text-fg">{party?.name || '—'}</p>
         {party?.street && <p>{party.street}</p>}
         {party?.street2 && <p>{party.street2}</p>}
         {place && <p>{place}</p>}
-        <p className="mt-1 text-fg-muted">GSTIN <span className="mono text-fg">{party?.gstin || '—'}</span></p>
+        <p className="mt-auto pt-3">GSTIN <span className="mono font-medium text-fg">{party?.gstin || '—'}</span></p>
       </address>
-    </section>
-  );
-}
-
-// Label above the control, like every other field.
-function SapInputField({ label, required, children }) {
-  const { id, control } = useLabelledControl({ label, required, children });
-  return (
-    <div className="flex flex-col gap-1.5">
-      <label htmlFor={id} className="text-sm font-medium text-fg">
-        {label}
-        {required && <span aria-hidden="true" className="text-fg-subtle"> *</span>}
-      </label>
-      <div className="w-fit">
-        {control}
-      </div>
     </div>
   );
 }
@@ -100,16 +108,15 @@ const inspectionBadge = (inspectedLines) => {
 // already knows; their counts are what the old KPI cards showed.
 const SAVED_VIEWS = [
   { value: 'all', label: 'All', match: () => true },
-  { value: 'ack', label: 'Needs acknowledgement', match: (s) => s === 'Open' },
-  { value: 'delivery', label: 'In delivery', match: (s) => s === 'Acknowledged' || s === 'Dispatched' },
-  { value: 'done', label: 'Completed', match: (s) => s === 'Delivered' || s === 'Invoiced' || s === 'Paid' },
+  { value: 'ack', label: 'To acknowledge', match: isToAcknowledge },
+  { value: 'delivery', label: 'In delivery', match: (po) => po.status === 'Dispatched' },
+  { value: 'done', label: 'Completed', match: (po) => ['Delivered', 'Invoiced', 'Paid'].includes(po.status) },
 ];
 
 export default function PurchaseOrdersView({
   state,
   selectedPoId,
   setSelectedPoId,
-  acknowledgePO,
   cancelASN,
   retrySapStatus
 }) {
@@ -218,6 +225,7 @@ export default function PurchaseOrdersView({
         createdDate: order.poDate || null,
         buyerName: order.buyerName || '—',
         currency: order.currency || 'INR',
+        docType: order.docType || null,
         status: delivered ? 'Delivered' : inFlight ? 'Dispatched' : 'Open',
         items,
         raw: order,
@@ -226,17 +234,18 @@ export default function PurchaseOrdersView({
 
   const allPOs = [...cleanPOs, ...sapOnlyPOs];
 
-  // Navigation states:
-  // poSubTab tracks the main top menu: 'list' (Orders Monitor), 'grn' (Goods Receipts), 'invoice' (Invoice Ready)
-  const [poSubTab, setPoSubTab] = useState('list');
-  // currentView tracks detail sub-states: 'list' | 'detail' | 'asn' | 'asn_success' | 'grn_detail'
+  // 'orders' (the list, with the selected order beside it) or 'receipts'.
+  const [listScreen, setListScreen] = useState('orders');
+  // 'list' or 'detail', the selected order's full page.
   const [currentView, setCurrentView] = useState('list');
-  const [activePoState, setActivePo] = useState(null);
-  // allPOs, not cleanPOs: an order SAP holds that the portal has not recorded
-  // yet opens the same detail page as any other, so it has to be findable here
-  // too or the page would fall back to a stale snapshot of it.
-  const activePo = activePoState ? (allPOs.find(p => p.id === activePoState.id) || activePoState) : null;
-  // Read-only: every write on this page (acknowledge, ASN, invoicing plan)
+  // The selected order lives in the portal context, so another page (an
+  // invoice's order number) can open one here. Matched on SAP's number too: an
+  // order SAP raised is keyed by that until the portal records it, and must
+  // stay open when it is.
+  const activePo = selectedPoId
+    ? allPOs.find(p => p.id === selectedPoId) || allPOs.find(p => p.sapPoNumber === selectedPoId) || null
+    : null;
+  // Read-only: every write on this page (ASN, invoicing plan)
   // addresses a PurchaseOrder row by id, and there is no such row for this
   // order until jobs/handlers/sweepPurchaseOrders.js records it.
   const activePoIsSapOnly = Boolean(activePo?.sapOnly);
@@ -262,7 +271,10 @@ export default function PurchaseOrdersView({
   };
   // Search and Filters for Screen 1
   const [searchQuery, setSearchQuery] = useState('');
-  const [statusFilter, setStatusFilter] = useState('all');
+  const [typeFilter, setTypeFilter] = useState('all');
+  const [raisedFilter, setRaisedFilter] = useState('all');
+  // Read once: the clock is not something a render may depend on.
+  const [now] = useState(() => Date.now());
   const [plantFilter, setPlantFilter] = useState('all');
   const [buyerFilter, setBuyerFilter] = useState('all');
   const [savedView, setSavedView] = useState('all');
@@ -273,7 +285,7 @@ export default function PurchaseOrdersView({
 
   // Pagination
   const [currentPage, setCurrentPage] = useState(1);
-  const itemsPerPage = 5;
+  const [itemsPerPage, setItemsPerPage] = useState(10);
 
   // Detail View Active Sub-tab ('po_detail' | 'create_asn' | 'grn_status')
   const [detailTab, setDetailTab] = useState('po_detail');
@@ -310,6 +322,7 @@ export default function PurchaseOrdersView({
   // A PO with no plant or buyer has nothing to filter by, so it adds no option.
   const uniquePlants = Array.from(new Set(allPOs.flatMap(poPlants))).sort();
   const uniqueBuyers = Array.from(new Set(cleanPOs.map(p => p.buyerName).filter(Boolean)));
+  const uniqueTypes = Array.from(new Set(allPOs.map(po => poKind(po).label))).sort();
 
 
   // A shipment notice is created in the ASN module (src/features/asn), starting
@@ -317,28 +330,20 @@ export default function PurchaseOrdersView({
   const openAsnWizard = (po) => router.push(`/asn?new=1&po=${encodeURIComponent(po.id)}`);
 
   // Handle PO Row selection
-  // Opening a new order acknowledges it: the supplier has now seen it, which
-  // is all acknowledgement records (portal-only — it never writes to SAP).
-  // Only for someone who may acknowledge, so the buyer's own staff browsing
-  // the list do not acknowledge on the supplier's behalf; and never for an
-  // order the portal has not recorded, which has no row to acknowledge.
-  const canAcknowledge = (permissions || []).includes('po:acknowledge');
-  const handleOpenPoDetails = (po) => {
-    if (canAcknowledge && po.status === 'Open' && !po.sapOnly) acknowledgePO(po.id);
-    setActivePo(po);
+  // Opening an order does not acknowledge it: that is the supplier's promise
+  // of dates and quantities, and it goes to SAP with the first shipment
+  // (ADR-0051).
+  const openFullOrder = () => {
     setDetailTab('po_detail');
     setCurrentView('detail');
   };
 
   const handleOpenGrnDetails = (grn) => {
-    const po = cleanPOs.find(p => p.id === grn.poId);
-    setActivePo(po);
+    if (!cleanPOs.some(p => p.id === grn.poId)) return;
+    setSelectedPoId(grn.poId);
     setDetailTab('grn_status');
     setCurrentView('detail');
   };
-
-
-
 
   // Filter and sort the PO list
   const getFilteredPOs = () => {
@@ -349,17 +354,12 @@ export default function PurchaseOrdersView({
         const matchesSearch = [po.sapPoNumber, po.id].some(n => String(n || '').toLowerCase().includes(searchQuery.toLowerCase())) ||
           (po.items || []).some(item => item && (String(item.description || '').toLowerCase().includes(searchQuery.toLowerCase()) || String(item.materialCode || '').toLowerCase().includes(searchQuery.toLowerCase())));
 
-        const mappedStatus = po.status;
-        const matchesStatus = statusFilter === 'all' ||
-          (statusFilter === 'New' && mappedStatus === 'Open') ||
-          (statusFilter === 'Acknowledged' && mappedStatus === 'Acknowledged') ||
-          (statusFilter === 'Shipment Sent' && mappedStatus === 'Dispatched') ||
-          (statusFilter === 'Delivery Confirmed' && (mappedStatus === 'Delivered' || mappedStatus === 'Invoiced' || mappedStatus === 'Paid'));
-
+        const matchesType = typeFilter === 'all' || poKind(po).label === typeFilter;
+        const matchesRaised = inDateWindow(po.createdDate, raisedFilter, now);
         const matchesPlant = plantFilter === 'all' || poPlants(po).includes(plantFilter);
         const matchesBuyer = buyerFilter === 'all' || po.buyerName === buyerFilter;
 
-        return matchesSearch && matchesStatus && matchesPlant && matchesBuyer;
+        return matchesSearch && matchesType && matchesRaised && matchesPlant && matchesBuyer;
       })
       .sort((a, b) => {
         let fieldA = a[sortField];
@@ -390,42 +390,45 @@ export default function PurchaseOrdersView({
       });
   };
 
-  const filteredPOs = getFilteredPOs().filter((po) => SAVED_VIEWS.find((v) => v.value === savedView).match(po.status));
-  const totalPages = Math.ceil(filteredPOs.length / itemsPerPage);
-  const paginatedPOs = filteredPOs.slice((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage);
+  const filteredPOs = getFilteredPOs().filter((po) => SAVED_VIEWS.find((v) => v.value === savedView).match(po));
+  const totalPages = Math.max(1, Math.ceil(filteredPOs.length / itemsPerPage));
+  // Clamped: a refresh can shorten the list under the page being shown.
+  const pageShown = Math.min(currentPage, totalPages);
+  const paginatedPOs = filteredPOs.slice((pageShown - 1) * itemsPerPage, pageShown * itemsPerPage);
+  const viewCount = (value) => allPOs.filter((po) => SAVED_VIEWS.find((v) => v.value === value).match(po)).length;
 
   // Status Chip formatting
-  const renderStatusChip = (status) => {
-    const labelMap = {
-      Open: 'New',
-      Acknowledged: 'Acknowledged',
-      Dispatched: 'Shipment Sent',
-      Delivered: 'Delivery Confirmed',
-      Invoiced: 'Invoice Posted',
-      Paid: 'Paid'
-    };
+  const renderStatusChip = (po) => {
+    const { label, tone } = orderStage(po);
+    return <StatusBadge label={label} tone={tone} className="status-badge-plain w-fit" />;
+  };
+
+  // SAP hears of a shipment after it is submitted, so an order can read
+  // "Acknowledged" before SAP has answered. `quiet` leaves out "Confirmed",
+  // the usual case, which needs no line in the list.
+  const SAP_TEXT = { danger: 'text-danger', warn: 'text-warning', progress: 'text-fg-muted', done: 'text-success' };
+  const renderSapDelivery = (po, { quiet = false, className = '' } = {}) => {
+    const sap = po.status === 'Dispatched' ? orderSapDelivery(po, cleanAsns) : null;
+    if (!sap || (quiet && sap.state === 'confirmed')) return null;
     return (
-      <StatusBadge label={labelMap[status] || status} variant={poStatusVariant(status)} className="w-fit" />
+      <span className={`block text-xs leading-4 ${SAP_TEXT[sap.tone]} ${className}`} title={sap.message ? `${sap.asnId}: ${sap.message}` : sap.asnId}>
+        {sap.label}{quiet ? '' : ` · ${sap.asnId}`}{!quiet && sap.message ? `: ${sap.message}` : ''}
+      </span>
     );
   };
 
   const money2 = (value) => Number(value || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
   const lineColumns = [
-    { key: 'line', header: 'Line', mono: true, primary: true },
-    // SAP allows one order to mix categories, so the kind belongs on the
-    // line, not only in the header.
-    { key: 'kind', header: 'Type', render: (item) => { const kind = lineKind(item); return <span className="text-fg-muted" title={kind.hint}>{kind.label}</span>; } },
-    // An asset or service line is text-only in SAP — no MATNR — so the
-    // column is legitimately blank on one.
-    { key: 'materialCode', header: 'Item code', render: (item) => <span className="mono">{item.materialCode || '—'}</span> },
+    { key: 'line', header: 'Line', mono: true },
     {
       key: 'description',
-      header: 'Description',
+      header: 'Item',
       wrap: true,
+      primary: true,
       render: (item) => (
-        <span>
-          {item.description}
+        <span className="block min-w-48">
+          <span className="font-medium">{item.description}</span>
           {item.assetNumber && (
             <span className="mono ml-2 text-xs text-fg-subtle" title="The fixed asset in SAP this capex posts to (ANLN1/ANLN2)">
               asset {item.assetNumber}{item.assetSubNumber ? `-${item.assetSubNumber}` : ''}
@@ -454,11 +457,17 @@ export default function PurchaseOrdersView({
               {item.serviceEntries.length} entry {item.serviceEntries.length === 1 ? 'sheet' : 'sheets'} · ₹{money2(item.serviceEntries.reduce((sum, entry) => sum + Number(entry.netAmount || 0), 0))} confirmed
             </span>
           )}
+          {/* SAP allows one order to mix categories, so the kind belongs on
+              the line, not only in the header. An asset or service line is
+              text-only in SAP — no MATNR — so it has no code to show. */}
+          <span className="block text-xs text-fg-muted">
+            <span title={lineKind(item, activePo?.docType).hint}>{lineKind(item, activePo?.docType).label}</span>
+            {item.materialCode && <> · <span className="mono">{item.materialCode}</span></>}
+          </span>
         </span>
       ),
     },
-    { key: 'quantity', header: 'Quantity', align: 'right', render: (item) => <span className="mono">{item.quantity}</span> },
-    { key: 'uom', header: 'Unit', render: (item) => item.uom || 'EA' },
+    { key: 'quantity', header: 'Quantity', align: 'right', render: (item) => <span className="mono">{item.quantity} <span className="text-fg-muted">{item.uom || 'EA'}</span></span> },
     { key: 'unitPrice', header: 'Net price (₹)', align: 'right', render: (item) => <span className="mono">{money2(item.unitPrice)}</span> },
     // Issue #113: this used to be the literal "G1 (18%)" for every line
     // regardless of the line's real tax code. taxCode is SAP's raw MWSKZ
@@ -468,7 +477,7 @@ export default function PurchaseOrdersView({
     // null on every line except an asset PO's own (ADR-0042); awardRfq never
     // carries a bid's tax code onto the PO line it creates, so null is the
     // honest, common case here, not a display gap.
-    { key: 'taxCode', header: 'Tax code', render: (item) => <span className="mono">{item.taxCode || '—'}</span> },
+    { key: 'taxCode', header: 'Tax code', className: 'pl-6!', render: (item) => <span className="mono">{item.taxCode || '—'}</span> },
     { key: 'deliveryDate', header: 'Delivery', render: (item) => displayDate(item.deliveryDate) },
     { key: 'netValue', header: 'Net value (₹)', align: 'right', render: (item) => <span className="mono">{money2(item.netValue)}</span> },
   ];
@@ -522,23 +531,21 @@ export default function PurchaseOrdersView({
   const qty = (value) => <span className="mono">{value ?? '—'}</span>;
   const sapLineColumns = [
     columnFor('line'),
-    columnFor('kind'),
-    columnFor('materialCode'),
     columnFor('description'),
     { key: 'plant', header: 'Plant / storage', render: (item) => <span className="mono">{[item.plant, item.storageLocation].filter(Boolean).join(' / ') || '—'}</span> },
     columnFor('quantity'),
     { key: 'received', header: 'Received', align: 'right', render: (item) => qty(item.grnQuantity) },
     { key: 'invoiced', header: 'Invoiced', align: 'right', render: (item) => qty(item.invoicedQuantity) },
-    columnFor('uom'),
     columnFor('unitPrice'),
     {
       key: 'taxCode',
       header: 'Tax',
+      className: 'pl-6!',
       render: (item) => (
         <span className="mono" title={(item.taxes || []).map((tax) => `${tax.rate || ''} ₹${money2(tax.amount)}`).join(' + ') || undefined}>
           {item.taxCode || '—'}
           {(item.taxes || []).some((tax) => Number(tax.amount) > 0) && (
-            <span className="ml-1 text-xs text-fg-subtle">₹{money2(item.taxes.reduce((sum, tax) => sum + (Number(tax.amount) || 0), 0))}</span>
+            <span className="block text-xs text-fg-subtle">₹{money2(item.taxes.reduce((sum, tax) => sum + (Number(tax.amount) || 0), 0))}</span>
           )}
         </span>
       ),
@@ -546,8 +553,30 @@ export default function PurchaseOrdersView({
     ...(detailLines.some((item) => item.deliveryDate) ? [columnFor('deliveryDate')] : []),
     columnFor('netValue'),
     { key: 'grossValue', header: 'Gross value (₹)', align: 'right', render: (item) => <span className="mono">{money2(item.grossValue)}</span> },
-    { key: 'grStatus', header: 'Receipt', render: (item) => <span className="text-fg-muted">{item.grStatus || '—'}</span> },
+    { key: 'grStatus', header: 'Receipt', className: 'pl-6!', render: (item) => <span className="text-fg-muted">{item.grStatus || '—'}</span> },
   ];
+
+  // ── The figures above the tabs ────────────────────────────────────────
+  const orderPlants = [...new Set(detailLines.map((item) => item.plant).filter(Boolean))].join(', ') || activePo?.plant || '';
+  const orderCurrency = sapOrder?.currency || activePo?.currency;
+  const inCurrency = (value) => `${!orderCurrency || orderCurrency === 'INR' ? '₹' : `${orderCurrency} `}${money2(value)}`;
+  // Lines complete, never a sum of quantities: lines can be in different units.
+  const linesComplete = (lines, field, done) => {
+    const full = lines.filter((item) => Number(item.quantity) > 0 && Number(item[field]) >= Number(item.quantity)).length;
+    const part = lines.filter((item) => Number(item[field]) > 0 && Number(item[field]) < Number(item.quantity)).length;
+    return { value: `${full} of ${lines.length}`, note: part ? `${done} · ${part} partly` : done };
+  };
+  // A service line is confirmed by entry sheet, not by a goods receipt (issue
+  // #313), so it is not counted as a line waiting to be received.
+  const goodsLines = detailLines.filter((item) => lineKind(item, activePo?.docType).key !== 'service');
+  const receivedFigure = goodsLines.length || !detailLines.length
+    ? linesComplete(goodsLines, 'grnQuantity', 'Lines fully received')
+    : { value: '—', note: 'Services are confirmed by entry sheet' };
+  // Only SAP reports invoiced quantities; without its answer this is unknown,
+  // not zero.
+  const invoicedFigure = sapOrder
+    ? linesComplete(detailLines, 'invoicedQuantity', 'Lines fully invoiced')
+    : { value: '—', note: sapDetailStatus === 'loading' ? 'Reading from SAP…' : 'Not available from SAP' };
 
   // One row per receipt line; a GR document covering several order lines
   // appears once per line, as SAP reports it.
@@ -567,38 +596,40 @@ export default function PurchaseOrdersView({
   const poAmount = (po) => Number((po.items || []).reduce((s, i) => s + (i.netValue || 0), 0) || 0)
     .toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-  const confirmedCell = (po) => {
-    // An order carrying its own sapSyncState is answerable without this
-    // lookup — that field travels on the PO record. Only the
+  // The answer to "does SAP have this order?": words for the panel, an icon
+  // carrying the same words for the list.
+  const sapStateOf = (po) => {
+    // An order carrying its own sapSyncState is answerable without the
+    // ledger lookup — that field travels on the PO record. Only the
     // isConfirmedInSap fallback below needs the vendorPoGrnDisplay read, so
     // only it is left unknown when that read fails.
     if (!po.sapSyncState && sapPoStatus === 'error') {
-      return (
-        <span className="text-fg-muted" title="Could not reach your buyer's system to check this order. Nothing about the order has changed.">
-          Could not check
-        </span>
-      );
+      return { tone: 'unknown', label: 'Could not check', hint: "Could not reach your buyer's system to check this order. Nothing about the order has changed." };
     }
-    if (!po.sapSyncState && (sapPoStatus === 'loading' || !Array.isArray(sapPoOrders))) {
-      return <Loader2 className="inline-block size-4 animate-spin text-fg-subtle" strokeWidth={1.5} aria-label="Checking" />;
-    }
+    if (!po.sapSyncState && (sapPoStatus === 'loading' || !Array.isArray(sapPoOrders))) return { tone: 'loading', label: 'Checking' };
     // Dual identity / sync state (Phase 3 of
     // docs/04-sap-runtime-engineering-plan.md, invariant I5): a number shown
     // to a supplier is either from SAP or clearly marked as not.
     // sapSyncState is the honest source now; isConfirmedInSap's own
     // cross-check against the vendorPoGrnDisplay read stays as the fallback
     // for a PO fetched before this field existed on the response shape.
-    const { label, tone } = po.sapSyncState
-      ? describeSyncState(po.sapSyncState)
-      : (isConfirmedInSap(po)
-        ? { label: 'Confirmed', tone: 'active' }
-        : { label: 'Not confirmed yet', tone: 'pending' });
-    const toneClass = tone === 'active' ? 'font-semibold text-success' : tone === 'suspended' ? 'text-danger' : 'text-fg-muted';
+    if (po.sapSyncState) return describeSyncState(po.sapSyncState);
+    return isConfirmedInSap(po) ? { label: 'Confirmed', tone: 'active' } : { label: 'Not confirmed yet', tone: 'pending' };
+  };
+  const SAP_TONE = {
+    active: { icon: Check, className: 'text-success' },
+    suspended: { icon: AlertCircle, className: 'text-danger' },
+    pending: { icon: Clock, className: 'text-fg-subtle' },
+    unknown: { icon: CircleQuestionMark, className: 'text-fg-subtle' },
+    loading: { icon: Loader2, className: 'animate-spin text-fg-subtle' },
+  };
+  const sapStateCell = (po) => {
+    const { label, tone, hint } = sapStateOf(po);
+    const { icon: Icon, className } = SAP_TONE[tone] || SAP_TONE.pending;
     return (
-      <span className={`inline-flex items-center gap-1.5 ${toneClass}`} title={label}>
-        {tone === 'active' && <CheckCircle2 className="size-4" strokeWidth={1.5} aria-hidden="true" />}
-        {tone === 'suspended' && <AlertCircle className="size-4" strokeWidth={1.5} aria-hidden="true" />}
-        {label}
+      <span className="inline-flex align-middle" title={hint || label}>
+        <Icon className={`size-4 ${className}`} strokeWidth={2} aria-hidden="true" />
+        <span className="sr-only">{label}</span>
       </span>
     );
   };
@@ -609,55 +640,77 @@ export default function PurchaseOrdersView({
       header: 'Order',
       sortable: true,
       primary: true,
-      render: (po) => (
-        <span className="mono font-semibold text-fg">
-          {poNumber(po)}
-          {po.sapOnly && (
-            <span
-              className="ml-2 font-sans text-xs font-normal text-fg-subtle"
-              title="Your buyer has raised this in SAP. It is not recorded in this portal yet, so there is nothing here to acknowledge or ship against."
-            >
-              not recorded here yet
-            </span>
-          )}
-        </span>
-      ),
-    },
-    { key: 'createdDate', header: 'Raised', icon: Calendar, sortable: true, render: (po) => displayDate(po.createdDate) },
-    {
-      key: 'type',
-      header: 'Type',
-      sortable: true,
       render: (po) => {
         const kind = poKind(po);
         const planLabel = invoicePlanLabel(po);
+        const count = (po.items || []).length;
         return (
-          <span className="inline-flex items-center gap-1.5" title={kind.hint}>
-            <StatusBadge label={kind.label} tone="action" />
-            {planLabel && (
-              <span className="inline-flex items-center gap-1 text-fg-subtle" title="Invoiced against an invoicing plan, not on goods receipt">
-                · <CalendarClock className="size-4" strokeWidth={1.5} aria-hidden="true" />{planLabel}
+          <span className="block leading-tight">
+            <span className="mono block font-semibold text-fg">{poNumber(po)}</span>
+            <span className="mt-0.5 flex items-center gap-1 text-xs text-fg-muted">
+              <span title={kind.hint}>{kind.label}</span>
+              {planLabel && <span title="Invoiced against an invoicing plan, not on goods receipt">· {planLabel}</span>}
+              <span>· {count} {count === 1 ? 'line' : 'lines'}</span>
+              {/* The one signal on this list that a supplier's proposed plan
+                  change is sitting unapproved — without it, the only way to
+                  find one was to already know which order to open. */}
+              {canManagePlans && hasPendingInvoicePlanChange(po) && (
+                <Clock className="size-3.5 text-warning" strokeWidth={1.5} aria-label="A supplier has proposed an invoicing-plan change here, awaiting your approval" />
+              )}
+            </span>
+            {po.sapOnly && (
+              <span
+                className="block text-xs text-fg-subtle"
+                title="Your buyer has raised this in SAP. It is not recorded in this portal yet, so there is nothing here to acknowledge or ship against."
+              >
+                not recorded here yet
               </span>
-            )}
-            {/* The one signal on this list that a supplier's proposed plan
-                change is sitting unapproved — without it, the only way to
-                find one was to already know which order to open. */}
-            {canManagePlans && hasPendingInvoicePlanChange(po) && (
-              <Clock className="size-4 text-warning" strokeWidth={1.5} aria-label="A supplier has proposed an invoicing-plan change here, awaiting your approval" />
             )}
           </span>
         );
       },
     },
-    // One line per row on every page: a long buyer name is cut, not wrapped,
-    // so an order's row height does not depend on what else is on the page.
-    { key: 'buyerName', header: 'Buyer', icon: User, render: (po) => <span className="block max-w-56 truncate" title={po.buyerName || undefined}>{po.buyerName || '—'}</span> },
-    { key: 'plant', header: 'Plant', icon: Building, sortable: true, render: (po) => <span className="mono">{poPlants(po).join(', ') || '—'}</span> },
-    { key: 'itemsCount', header: 'Lines', icon: Layers, align: 'right', sortable: true, render: (po) => <span className="mono">{(po.items || []).length}</span> },
-    { key: 'value', header: 'Value (₹)', icon: Coins, align: 'right', sortable: true, render: (po) => <span className="mono">{poAmount(po)}</span> },
-    { key: 'status', header: 'Status', icon: Activity, sortable: true, render: (po) => renderStatusChip(po.status) },
-    { key: 'confirmed', header: 'In buyer’s system', icon: ShieldCheck, render: confirmedCell },
+    { key: 'createdDate', header: 'Raised', sortable: true, render: (po) => displayDate(po.createdDate) },
+    {
+      key: 'plant',
+      header: 'Buyer · Plant',
+      sortable: true,
+      // The open panel names both; on a laptop their column makes room for it.
+      className: activePo ? 'max-2xl:hidden' : '',
+      // One line per row: a long buyer name is cut, not wrapped.
+      render: (po) => (
+        <span className="flex max-w-60 items-baseline gap-1">
+          <span className="truncate" title={po.buyerName || undefined}>{po.buyerName || '—'}</span>
+          <span aria-hidden="true" className="text-fg-subtle">·</span>
+          <span className="mono shrink-0">{poPlants(po).join(', ') || '—'}</span>
+        </span>
+      ),
+    },
+    { key: 'value', header: 'Value (₹)', align: 'right', sortable: true, render: (po) => <span className="mono font-medium">{poAmount(po)}</span> },
+    { key: 'progress', header: 'Progress', className: 'pl-6!', render: (po) => <OrderProgress po={po} /> },
+    { key: 'status', header: 'Status', sortable: true, render: (po) => <>{renderStatusChip(po)}{renderSapDelivery(po, { quiet: true, className: 'mt-0.5' })}</> },
+    { key: 'confirmed', header: 'SAP', render: sapStateCell },
   ];
+
+  const handleExportList = () => downloadCsv(
+    'purchase-orders',
+    ['Order', 'Portal reference', 'Raised', 'Type', 'Buyer', 'Plant', 'Lines', 'Value', 'Currency', 'Status', 'In SAP'],
+    filteredPOs.map((po) => [
+      poNumber(po), po.sapOnly ? '' : po.id, displayDate(po.createdDate), poTypeLabel(po), po.buyerName, poPlants(po).join(', '),
+      (po.items || []).length, (po.items || []).reduce((s, i) => s + (Number(i.netValue) || 0), 0).toFixed(2), po.currency, stageText(po), sapStateOf(po).label,
+    ]),
+  );
+
+  const filtersOn = searchQuery || [plantFilter, buyerFilter, typeFilter, raisedFilter].some((v) => v !== 'all');
+  const resetFilters = () => {
+    setSearchQuery('');
+    setTypeFilter('all');
+    setRaisedFilter('all');
+    setPlantFilter('all');
+    setBuyerFilter('all');
+    setCurrentPage(1);
+  };
+  const onFilter = (set) => (e) => { set(e.target.value); setCurrentPage(1); };
 
   const grnColumns = [
     // SAP's material document (MIGO) once there is one — the number the
@@ -710,37 +763,49 @@ export default function PurchaseOrdersView({
     );
   }
 
+  // On wide screens the list fills the shell (.fill-page): the page itself does
+  // not scroll, the list and the open order each do.
+  const fillsPage = currentView === 'list' && listScreen === 'orders';
+
   return (
     <ErrorBoundary>
-      <div className="pb-16">
+      {/* The orders screens are dense: drawn at 90%, except on phones, where
+          the text and touch targets keep their full size. */}
+      <div className={`pb-16 ${fillsPage ? 'fill-page lg:flex lg:h-full lg:flex-col lg:pb-0' : currentView === 'list' ? 'grow-page lg:pb-0' : ''}`}>
 
         {/* PAGE HEADER — list view only; the detail view titles itself with
             the order it is showing. */}
-        {currentView === 'list' && (
+        {currentView === 'list' && listScreen === 'orders' && (
           <PageHeader
             title="Purchase orders"
             icon={ShoppingCart}
-            description="Acknowledge new orders, send shipment notices, and track what your buyer has received."
-          />
+            description={`${allPOs.length} ${allPOs.length === 1 ? 'order' : 'orders'} · ${viewCount('ack')} to acknowledge · ${viewCount('delivery')} in delivery`}
+            primary={<Button onClick={() => router.push('/asn?new=1')}>Create ASN</Button>}
+          >
+            <Button variant="secondary" onClick={handleExportList} disabled={!filteredPOs.length}>
+              <Download strokeWidth={1.5} /> Export
+            </Button>
+            <Button variant="secondary" onClick={() => setListScreen('receipts')}>Delivery receipts ({cleanGrns.length})</Button>
+          </PageHeader>
         )}
-
-        {currentView === 'list' && (
-          <Tabs
-            aria-label="Purchase order screens"
-            value={poSubTab}
-            onValueChange={(tab) => { setPoSubTab(tab); setCurrentPage(1); }}
-            items={[
-              { value: 'list', label: 'Orders', count: allPOs.length },
-              { value: 'grn', label: 'Delivery receipts', count: cleanGrns.length },
-            ]}
+        {currentView === 'list' && listScreen === 'receipts' && (
+          <PageHeader
+            breadcrumb={(
+              <button type="button" onClick={() => setListScreen('orders')} className="inline-flex items-center gap-1 hover:text-fg cursor-pointer">
+                <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" /> Purchase orders
+              </button>
+            )}
+            title="Delivery receipts"
+            icon={PackageCheck}
+            description="Every delivery your buyer has checked in and confirmed."
           />
         )}
 
         {/* ================================================================= */}
-        {/* SCREEN 1: ORDERS                                                  */}
+        {/* SCREEN 1: ORDERS, with the selected one beside the list           */}
         {/* ================================================================= */}
-        {currentView === 'list' && poSubTab === 'list' && (
-          <div className="space-y-4 pt-4">
+        {currentView === 'list' && listScreen === 'orders' && (
+          <div className="space-y-4 lg:flex lg:min-h-0 lg:flex-1 lg:flex-col">
 
             {/* The SAP ledger read (zpo_grn_vendor/Detail) supplies both the
                 not-yet-recorded rows merged into the table below and the
@@ -764,128 +829,148 @@ export default function PurchaseOrdersView({
               </p>
             ) : null}
 
-            {/* Saved views: the counts carry what the four KPI cards used to. */}
-            <SegmentedControl
-              aria-label="Show orders"
-              tone="soft"
-              value={savedView}
-              onChange={(view) => { setSavedView(view); setCurrentPage(1); }}
-              options={SAVED_VIEWS.map((view) => ({
-                value: view.value,
-                label: <span className="inline-flex items-center gap-2">{view.label} <span className="count-pill">{allPOs.filter((po) => view.match(po.status)).length}</span></span>,
-              }))}
-            />
-
-            {/* One toolbar row: search and compact filters. */}
-            <div className="toolbar flex flex-wrap items-center gap-2.5">
-              <div className="relative min-w-56 flex-[2_1_260px]">
+            {/* One toolbar: saved views, search and compact filters. */}
+            {allPOs.length > 0 && (
+            <div className={`toolbar toolbar-outlined flex-wrap items-center gap-2 rounded-tile border border-border bg-surface px-3 py-2.5 ${activePo ? 'hidden xl:flex' : 'flex'}`}>
+              <SegmentedControl
+                aria-label="Show orders"
+                className="shadow-none!"
+                value={savedView}
+                onChange={(view) => { setSavedView(view); setCurrentPage(1); }}
+                options={SAVED_VIEWS.map((view) => ({
+                  value: view.value,
+                  label: <span className="inline-flex items-center gap-1.5">{view.label} <span className="count-pill">{viewCount(view.value)}</span></span>,
+                }))}
+              />
+              <div className="relative min-w-40 flex-[2_1_160px]">
                 <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
                 <input
                   type="search"
                   aria-label="Search orders"
                   placeholder="PO number or material"
                   value={searchQuery}
-                  onChange={e => { setSearchQuery(e.target.value); setCurrentPage(1); }}
+                  onChange={onFilter(setSearchQuery)}
                 />
               </div>
-              <label htmlFor="po-filter-status" className="sr-only">Status</label>
-              <div className="relative flex-[1_1_150px]">
-                <Activity className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
-                <select id="po-filter-status" value={statusFilter} onChange={e => { setStatusFilter(e.target.value); setCurrentPage(1); }} className="w-full">
-                <option value="all">Any status</option>
-                <option value="New">New</option>
-                <option value="Acknowledged">Acknowledged</option>
-                <option value="Shipment Sent">Shipment sent</option>
-                <option value="Delivery Confirmed">Delivery confirmed</option>
+              <select aria-label="Plant" value={plantFilter} onChange={onFilter(setPlantFilter)} className="w-auto! max-w-44">
+                <option value="all">Plant: All</option>
+                {uniquePlants.map((plant) => <option key={plant} value={plant}>{plant}</option>)}
               </select>
-              </div>
-              <label htmlFor="po-filter-plant" className="sr-only">Plant</label>
-              <div className="relative flex-[1_1_150px]">
-                <Factory className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
-                <select id="po-filter-plant" value={plantFilter} onChange={e => { setPlantFilter(e.target.value); setCurrentPage(1); }} className="w-full">
-                <option value="all">Any plant</option>
-                {uniquePlants.map((plant, idx) => (
-                  <option key={idx} value={plant}>{plant}</option>
-                ))}
+              <select aria-label="Buyer" value={buyerFilter} onChange={onFilter(setBuyerFilter)} className="w-auto! max-w-32 2xl:max-w-44">
+                <option value="all">Buyer: All</option>
+                {uniqueBuyers.map((buyer) => <option key={buyer} value={buyer}>{buyer}</option>)}
               </select>
-              </div>
-              <label htmlFor="po-filter-buyer" className="sr-only">Buyer</label>
-              <div className="relative flex-[1_1_150px]">
-                <User className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
-                <select id="po-filter-buyer" value={buyerFilter} onChange={e => { setBuyerFilter(e.target.value); setCurrentPage(1); }} className="w-full">
-                <option value="all">Any buyer</option>
-                {uniqueBuyers.map((buyer, idx) => (
-                  <option key={idx} value={buyer}>{buyer}</option>
-                ))}
+              <select aria-label="Type" value={typeFilter} onChange={onFilter(setTypeFilter)} className="w-auto! max-w-44">
+                <option value="all">Type: All</option>
+                {uniqueTypes.map((type) => <option key={type} value={type}>{type}</option>)}
               </select>
-              </div>
-              {(searchQuery || statusFilter !== 'all' || plantFilter !== 'all' || buyerFilter !== 'all') && (
+              <select aria-label="Raised" value={raisedFilter} onChange={onFilter(setRaisedFilter)} className="w-auto! max-w-48">
+                {DATE_WINDOWS.map((w) => <option key={w.value} value={w.value}>{w.value === 'all' ? 'Raised: Any time' : w.label}</option>)}
+              </select>
+              {filtersOn && (
                 <Button
                   variant="ghost"
                   size="sm"
-                  onClick={() => {
-                    setSearchQuery('');
-                    setStatusFilter('all');
-                    setPlantFilter('all');
-                    setBuyerFilter('all');
-                  }}
+                  onClick={resetFilters}
                 >
                   Reset filters
                 </Button>
               )}
             </div>
-
-            <DataTable
-              caption="Purchase orders"
-              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
-              columns={poColumns}
-              rows={paginatedPOs.filter(Boolean)}
-              sort={{ key: sortField, dir: sortOrder }}
-              onSortChange={({ key, dir }) => { setSortField(key); setSortOrder(dir); }}
-              onRowClick={handleOpenPoDetails}
-              rowLabel={(po) => poNumber(po)}
-              // Dispatched too: an order can ship in parts, and stays
-              // shippable while any line has quantity left open.
-              inlineActions={(po) => (!po.sapOnly
-                && (po.status === 'Acknowledged' || po.status === 'Dispatched')
-                && (po.items || []).some(item => openToShip(item) > 0) ? (
-                // Shipment acts on a PurchaseOrder row, which an order SAP
-                // holds but this portal has not recorded yet does not have.
-                // The detail page opens for it either way, read-only.
-                <Button size="sm" variant="secondary" onClick={() => openAsnWizard(po)}>Send shipment</Button>
-              ) : null)}
-              empty={allPOs.length
-                ? 'No orders match these filters.'
-                : 'No purchase orders yet — they appear here as soon as your buyer issues one to your company.'}
-            />
-            {totalPages > 1 && (
-              <Pagination
-                page={currentPage}
-                pageCount={totalPages}
-                total={filteredPOs.length}
-                pageSize={itemsPerPage}
-                onPageChange={setCurrentPage}
-              />
             )}
+
+            {/* Below xl there is no room for both: the open order takes the
+                list's place, and closing it brings the list back. */}
+            <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 lg:min-h-0 lg:flex-1 lg:grid-rows-[minmax(0,1fr)] ${activePo ? 'xl:grid-cols-[minmax(0,1fr)_27rem]' : ''}`}>
+              <div className={`min-w-0 lg:min-h-0 ${activePo ? 'hidden xl:block' : ''}`}>
+                <DataTable
+                  fill
+                  scrollKey={pageShown}
+                  caption="Purchase orders"
+                  className="rounded-tile! [&_th]:px-2.5 [&_th]:text-[14px]! [&_td]:px-2.5 [&_tbody_td]:py-2 [&_:is(th,td):first-child]:pl-4"
+                  columns={poColumns}
+                  rows={paginatedPOs.filter(Boolean)}
+                  sort={{ key: sortField, dir: sortOrder }}
+                  onSortChange={({ key, dir }) => { setSortField(key); setSortOrder(dir); }}
+                  onRowClick={(po) => setSelectedPoId(po.id)}
+                  currentId={activePo?.id}
+                  rowLabel={(po) => poNumber(po)}
+                  // The panel carries the same step for the open order.
+                  inlineActions={activePo ? undefined : (po) => (canShip(po)
+                    ? <Button size="sm" variant="secondary" onClick={() => openAsnWizard(po)}>{shipLabel(po)}</Button>
+                    : null)}
+                  empty={allPOs.length ? (
+                    <EmptyState
+                      icon={Search}
+                      title="No orders match these filters."
+                      action={<Button variant="secondary" size="sm" onClick={() => { resetFilters(); setSavedView('all'); }}>Show all orders</Button>}
+                    />
+                  ) : (
+                    <EmptyState
+                      icon={ShoppingCart}
+                      title="No purchase orders yet"
+                      description="They appear here as soon as your buyer issues one to your company. Your first shipment acknowledges it."
+                    />
+                  )}
+                  footer={filteredPOs.length > 0 && (
+                    <Pagination
+                      page={pageShown}
+                      pageCount={totalPages}
+                      total={filteredPOs.length}
+                      pageSize={itemsPerPage}
+                      pageSizes={[10, 25, 50, 100]}
+                      variant="steps"
+                      onPageChange={setCurrentPage}
+                      onPageSizeChange={(size) => { setItemsPerPage(size); setCurrentPage(1); }}
+                    />
+                  )}
+                />
+              </div>
+              {activePo && (
+                <div className="min-w-0 lg:min-h-0">
+                  <OrderPanel
+                    key={activePo.id}
+                    po={activePo}
+                    lines={detailLines}
+                    plants={orderPlants}
+                    kindLabel={poKind(activePo).orderLabel}
+                    status={renderStatusChip(activePo)}
+                    sapState={sapStateOf(activePo).label}
+                    sapOrder={sapOrder}
+                    sapDetailStatus={sapDetailStatus}
+                    canShip={canShip(activePo)}
+                    shipLabel={shipLabel(activePo)}
+                    sapDelivery={renderSapDelivery(activePo, { className: 'mt-1' })}
+                    onShip={() => openAsnWizard(activePo)}
+                    onOpenFull={openFullOrder}
+                    onClose={() => setSelectedPoId(null)}
+                  />
+                </div>
+              )}
+            </div>
           </div>
         )}
 
         {/* ================================================================= */}
-        {/* SCREEN 1: DELIVERY RECEIPTS TAB */}
+        {/* SCREEN 1: DELIVERY RECEIPTS                                       */}
         {/* ================================================================= */}
-        {currentView === 'list' && poSubTab === 'grn' && (
-          <div className="pt-4">
-            <p className="mb-3 text-sm text-fg-muted">Every delivery your buyer has checked in and confirmed.</p>
-            <DataTable
-              caption="Delivery receipts"
-              className="[&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
-              columns={grnColumns}
-              rows={cleanGrns.filter(Boolean)}
-              onRowClick={handleOpenGrnDetails}
-              rowLabel={(grn) => grnNumber(grn)}
-              empty="No deliveries confirmed yet — once you send shipment details, your buyer checks the goods in and the receipt appears here."
-            />
-          </div>
+        {currentView === 'list' && listScreen === 'receipts' && (
+          <DataTable
+            grow
+            caption="Delivery receipts"
+            className="rounded-tile! [&_th]:bg-subtle [&_th]:font-semibold [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
+            columns={grnColumns}
+            rows={cleanGrns.filter(Boolean)}
+            onRowClick={handleOpenGrnDetails}
+            rowLabel={(grn) => grnNumber(grn)}
+            empty={(
+              <EmptyState
+                icon={PackageCheck}
+                title="No deliveries confirmed yet"
+                description="Once you send shipment details, your buyer checks the goods in and the receipt appears here."
+              />
+            )}
+          />
         )}
 
         {/* ================================================================= */}
@@ -909,10 +994,13 @@ export default function PurchaseOrdersView({
                       <ArrowLeft className="size-4" strokeWidth={1.5} aria-hidden="true" /> Purchase orders
                     </button>
                   )}
-                  className="mb-4"
+                  title={<span className="mono">{poNumber(activePo)}</span>}
+                  badge={renderStatusChip(activePo)}
                   description={(
                     <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
                       <span title={kind.hint}>{kind.orderLabel}</span>
+                      <span aria-hidden="true">·</span>
+                      <span>Raised {displayDate(sapOrder?.poDate || activePo.createdDate)}</span>
                       {poHasInvoicePlan(activePo) && (
                         <>
                           <span aria-hidden="true">·</span>
@@ -947,58 +1035,70 @@ export default function PurchaseOrdersView({
                     >
                       Read-only — not recorded in this portal yet
                     </span>
-                  ) : activePo.status === 'Open' ? (
-                    <Button onClick={() => acknowledgePO(activePo.id)}>Acknowledge purchase order</Button>
+                  ) : canShip(activePo) ? (
+                    <Button onClick={() => openAsnWizard(activePo)}>{shipLabel(activePo)}</Button>
                   ) : null}
                 />
               );
             })()}
 
-            {/* Reference header (redesign v2 §3 Phase E): status, the order
-                number and when it was raised, and the order's value — the sum
-                of its own lines, the same figure as the line-items total. */}
-            <DocumentHero
-              className="mb-6"
-              status={renderStatusChip(activePo.status)}
-              id={poNumber(activePo)}
-              idAs="h1"
-              age={`Raised ${displayDate(sapOrder?.poDate || activePo.createdDate)}`}
-              amount={`${!activePo.currency || activePo.currency === 'INR' ? '₹' : `${activePo.currency} `}${money2((activePo.items || []).reduce((s, i) => s + (Number(i?.netValue) || 0), 0))}`}
-              amountLabel={`Order value · ${(activePo.items || []).filter(Boolean).length} ${(activePo.items || []).filter(Boolean).length === 1 ? 'line' : 'lines'}`}
-            />
+            {/* The order's figures. The value is the sum of its own lines, the
+                same figure as the line-items total. */}
+            <div className="mb-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              <StatCard
+                featured
+                icon={Coins}
+                label="Order value"
+                value={inCurrency((activePo.items || []).reduce((s, i) => s + (Number(i?.netValue) || 0), 0))}
+                note={sapOrder?.grossAmount != null ? `${inCurrency(sapOrder.grossAmount)} including tax` : 'Net value'}
+              />
+              <StatCard icon={Layers} label="Order lines" value={detailLines.length} note={orderPlants ? `Plant ${orderPlants}` : poKind(activePo).label} />
+              <StatCard icon={Truck} label="Received" {...receivedFigure} />
+              <StatCard icon={FileText} label="Invoiced" {...invoicedFigure} />
+            </div>
 
-            {/* Where the order is: created → paid. */}
+            {/* Where the order is: created → paid. The ASN wizard's stepper. */}
             {(() => {
-              const steps = [
-                { key: 'Open', label: 'Created' },
-                { key: 'Acknowledged', label: 'Acknowledged' },
-                { key: 'Dispatched', label: 'Shipped' },
-                { key: 'Delivered', label: 'Received' },
-                { key: 'Invoiced', label: 'Invoiced' },
-                { key: 'Paid', label: 'Paid' },
-              ];
-              const statusOrder = steps.map((s) => s.key);
-              const currentIdx = statusOrder.indexOf(activePo.status);
+              const steps = ORDER_STEPS;
+              // Each status names a step already reached, so the current one is
+              // finished too — it is only marked as the latest.
+              // Shipping is the exception: part of the goods can still be here.
+              const stage = orderStage(activePo);
+              const currentIdx = stage.step;
+              const sapLine = renderSapDelivery(activePo);
               return (
-                <ol className="mb-6 flex gap-1 overflow-x-auto no-scrollbar" aria-label="Order progress">
+                <div className="card mb-5">
+                <ol className="flex items-center gap-2 overflow-x-auto px-5 py-3 no-scrollbar" aria-label="Order progress">
                   {steps.map((step, idx) => {
-                    const state = idx < currentIdx ? 'done' : idx === currentIdx ? 'now' : 'todo';
+                    const reached = idx <= currentIdx;
+                    const current = idx === currentIdx;
                     return (
                       <li
                         key={step.key}
-                        aria-current={state === 'now' ? 'step' : undefined}
-                        className={`min-w-24 flex-1 border-t-2 pt-2 text-xs ${
-                          state === 'done' ? 'border-fg text-fg'
-                            : state === 'now' ? 'border-accent-solid font-medium text-accent-text'
-                              : 'border-border text-fg-subtle'
-                        }`}
+                        aria-current={current ? 'step' : undefined}
+                        className={`flex items-center gap-2 ${idx < steps.length - 1 ? 'flex-1' : ''}`}
                       >
-                        {state === 'done' && <Check className="mr-1 inline size-3.5 align-[-2px]" strokeWidth={2} aria-hidden="true" />}
-                        {step.label}
+                        <span
+                          aria-hidden="true"
+                          className={`grid size-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold ${
+                            current ? 'border-accent-solid bg-accent-solid text-accent-fg'
+                              : reached ? 'border-success bg-success text-white'
+                                : 'border-border text-fg-muted'}`}
+                        >
+                          {current && stage.partial ? <Truck className="size-4" strokeWidth={2} /> : reached ? <Check className="size-4" strokeWidth={2.5} /> : idx + 1}
+                        </span>
+                        <span className={`whitespace-nowrap text-sm font-medium ${current ? 'text-accent-text' : reached ? 'text-fg' : 'text-fg-muted'}`}>
+                          {current && stage.detail ? stageText(activePo) : step.label}
+                        </span>
+                        {idx < steps.length - 1 && (
+                          <span aria-hidden="true" className={`mx-1 h-px min-w-4 flex-1 ${idx < currentIdx ? 'bg-success' : 'bg-border'}`} />
+                        )}
                       </li>
                     );
                   })}
                 </ol>
+                {sapLine && <p className="border-t border-border px-5 py-2.5">{sapLine}</p>}
+                </div>
               );
             })()}
 
@@ -1038,49 +1138,10 @@ export default function PurchaseOrdersView({
                     </p>
                   )}
 
-                  <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <SapReadOnlyField label="Order number" value={poNumber(activePo)} />
-                    {/* The portal's own reference, for an order SAP has
-                        numbered: older shipment paperwork may still quote it. */}
-                    {poNumber(activePo) !== activePo.id && (
-                      <SapReadOnlyField label="Portal reference" value={activePo.id} />
-                    )}
-                    <SapReadOnlyField label="Order date" value={displayDate(sapOrder?.poDate || activePo.createdDate)} isMonospace={false} />
-                    <SapReadOnlyField label="Buying company" value={sapOrder?.companyCode || activePo.companyCode || '—'} />
-                    <SapReadOnlyField label="Plant" value={[...new Set(detailLines.map((item) => item.plant).filter(Boolean))].join(', ') || activePo.plant || '—'} />
-                    <SapReadOnlyField label="Currency" value={sapOrder?.currency || activePo.currency || '—'} />
-                    {sapOrder ? (
-                      <>
-                        <SapReadOnlyField label="Last changed" value={displayDate(sapOrder.lastChangedOn)} isMonospace={false} />
-                        <SapReadOnlyField label="Created by" value={sapOrder.createdBy || '—'} />
-                        {sapOrder.requisitionNumber && <SapReadOnlyField label="Requisition" value={sapOrder.requisitionNumber} />}
-                        {sapOrder.transporter && <SapReadOnlyField label="Transporter" value={sapOrder.transporter} isMonospace={false} />}
-                        {sapOrder.status && <SapReadOnlyField label="SAP status" value={sapOrder.status} isMonospace={false} />}
-                        <SapReadOnlyField label="Gross value" value={money2(sapOrder.grossAmount)} />
-                      </>
-                    ) : (
-                      <>
-                        <SapReadOnlyField label="Buyer GSTIN" value={activePo.buyerGstin || '—'} />
-                        <SapReadOnlyField label="Buyer" value={activePo.buyerName || '—'} isMonospace={false} />
-                      </>
-                    )}
-                  </dl>
-
-                  {sapOrder && (
-                    <section>
-                      <h2 className="mb-3 text-lg font-semibold text-fg">Parties</h2>
-                      <div className="grid gap-6 sm:grid-cols-2 lg:grid-cols-3">
-                        <SapParty title="Buyer" party={sapOrder.buyer} />
-                        <SapParty title="Ship to" party={sapOrder.shipTo} />
-                        <SapParty title="Supplier" party={sapOrder.vendor} />
-                      </div>
-                    </section>
-                  )}
-
-                  <section>
-                    <h2 className="mb-3 text-lg font-semibold text-fg">Line items</h2>
+                  <Section icon={Layers} title="Line items">
                     <DataTable
                       caption="Line items"
+                      className={DETAIL_TABLE}
                       columns={sapOrder ? sapLineColumns : lineColumns}
                       rows={detailLines}
                       getRowId={(item, i) => item.line || i}
@@ -1093,47 +1154,83 @@ export default function PurchaseOrdersView({
                         ...(sapOrder ? { grossValue: <span className="mono">{money2(detailLines.reduce((s, i) => s + (Number(i?.grossValue) || 0), 0))}</span> } : {}),
                       } : undefined}
                     />
-                  </section>
+                  </Section>
 
                   {sapReceipts.length > 0 && (
-                    <section>
-                      <h2 className="mb-3 text-lg font-semibold text-fg">Goods receipts in SAP</h2>
+                    <Section icon={PackageCheck} title="Goods receipts in SAP">
                       <DataTable
                         caption="Goods receipts in SAP"
+                        className={DETAIL_TABLE}
                         columns={sapReceiptColumns}
                         rows={sapReceipts}
                         getRowId={(gr, i) => `${gr.grNumber}-${gr.grItemNumber || gr.line}-${i}`}
                         rowLabel={(gr) => `receipt ${gr.grNumber}`}
                         maxHeight="400px"
                       />
-                    </section>
+                    </Section>
+                  )}
+
+                  {/* The order number, date and values are in the page head and
+                      the figures above; this is the rest of the header. */}
+                  <Section icon={FileText} title="Order information">
+                    <dl className="card grid gap-x-8 gap-y-4 p-5 grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+                      {/* The portal's own reference, for an order SAP has
+                          numbered: older shipment paperwork may still quote it. */}
+                      {poNumber(activePo) !== activePo.id && (
+                        <DetailField label="Portal reference" value={activePo.id} />
+                      )}
+                      <DetailField label="Buying company" value={sapOrder?.companyCode || activePo.companyCode} />
+                      <DetailField label="Plant" value={orderPlants} />
+                      <DetailField label="Currency" value={sapOrder?.currency || activePo.currency} />
+                      {sapOrder ? (
+                        <>
+                          <DetailField label="Last changed" value={displayDate(sapOrder.lastChangedOn)} isMonospace={false} />
+                          <DetailField label="Created by" value={sapOrder.createdBy} />
+                          {sapOrder.requisitionNumber && <DetailField label="Requisition" value={sapOrder.requisitionNumber} />}
+                          {sapOrder.transporter && <DetailField label="Transporter" value={sapOrder.transporter} isMonospace={false} />}
+                          {sapOrder.status && <DetailField label="SAP status" value={sapOrder.status} isMonospace={false} />}
+                        </>
+                      ) : (
+                        <>
+                          <DetailField label="Buyer GSTIN" value={activePo.buyerGstin} />
+                          <DetailField label="Buyer" value={activePo.buyerName} isMonospace={false} />
+                        </>
+                      )}
+                    </dl>
+                  </Section>
+
+                  {sapOrder && (
+                    <Section icon={Building} title="Parties">
+                      <div className="grid gap-3 md:grid-cols-3">
+                        <SapParty title="Buyer" icon={Building} party={sapOrder.buyer} />
+                        <SapParty title="Ship to" icon={MapPin} party={sapOrder.shipTo} />
+                        <SapParty title="Supplier" icon={Factory} party={sapOrder.vendor} />
+                      </div>
+                    </Section>
                   )}
                 </div>
               )}
 
               {/* TAB 2: Send shipment */}
               {activeDetailTab === 'create_asn' && (
-                <div>
-                  {activePo.status === 'Open' ? (
-                    <div className="card flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center">
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-fg">Acknowledge the order first</p>
-                        <p className="text-sm text-fg-muted">You must acknowledge this purchase order before you can send shipment details.</p>
-                      </div>
-                      <Button variant="secondary" onClick={() => acknowledgePO(activePo.id)}>Acknowledge PO</Button>
-                    </div>
-                  ) : (
-                    <div className="card flex flex-col items-start gap-3 p-5 sm:flex-row sm:items-center">
-                      <div className="flex-1">
-                        <p className="text-sm font-medium text-fg">Shipment notices are created in ASN</p>
-                        <p className="text-sm text-fg-muted">
-                          Lines of this order that are still open start selected. You can add other orders&apos; lines for the same plant to the same shipment.
-                        </p>
-                      </div>
-                      <Button onClick={() => openAsnWizard(activePo)}>Create ASN for this order</Button>
-                    </div>
-                  )}
-                </div>
+                canShip(activePo) ? (
+                  <NoticeCard
+                    icon={Truck}
+                    title={isToAcknowledge(activePo) ? 'Confirm this order by shipping it' : 'Send the rest of this order'}
+                    text={isToAcknowledge(activePo)
+                      ? 'Your first shipment also acknowledges the order. Its open lines start selected.'
+                      : 'The lines still open on this order start selected.'}
+                    action={<Button onClick={() => openAsnWizard(activePo)}>Create ASN for this order</Button>}
+                  />
+                ) : (
+                  <NoticeCard
+                    icon={ClipboardCheck}
+                    title="Nothing left to ship"
+                    text={isToAcknowledge(activePo)
+                      ? 'This order has no goods to ship. Services are confirmed by your buyer in SAP.'
+                      : 'Every line of this order has been shipped or received.'}
+                  />
+                )
               )}
 
               {/* TAB: Invoicing plan */}
@@ -1190,10 +1287,10 @@ export default function PurchaseOrdersView({
                       { key: 'documents', header: 'Files', align: 'right', render: (asn) => <span className="mono">{(asn.documents || []).length || '—'}</span> },
                     ];
                     return (
-                      <section>
-                        <h2 className="mb-3 text-lg font-semibold text-fg">Shipments</h2>
+                      <Section icon={Truck} title="Shipments">
                         <DataTable
                           caption="Shipments"
+                          className={DETAIL_TABLE}
                           columns={shipmentColumns}
                           rows={poAsns}
                           getRowId={(asn) => asn.id}
@@ -1209,7 +1306,7 @@ export default function PurchaseOrdersView({
                             ))}
                           </ul>
                         )}
-                      </section>
+                      </Section>
                     );
                   })()}
                   {cancellingAsn && (
@@ -1224,24 +1321,28 @@ export default function PurchaseOrdersView({
                     if (!grn) {
                       if (activePo.status === 'Dispatched') {
                         return (
-                          <p className="max-w-2xl text-sm text-fg-muted">
-                            Your buyer confirms the delivery once the goods are checked in. The delivery receipt appears here then.
-                          </p>
+                          <NoticeCard
+                            icon={Truck}
+                            title="Shipment sent."
+                            text="Your buyer confirms the delivery once the goods are checked in. The delivery receipt appears here then."
+                          />
                         );
                       }
                       if (['Delivered', 'Invoiced', 'Paid'].includes(activePo.status)) {
                         return (
-                          <p className="text-sm text-fg-muted">
-                            <span className="font-medium text-fg">Goods received — receipt details not synced yet.</span>{' '}
-                            Your buyer has received this order in SAP. The delivery receipt appears here once it has synced.
-                          </p>
+                          <NoticeCard
+                            icon={PackageCheck}
+                            title="Goods received — receipt details not synced yet."
+                            text="Your buyer has received this order in SAP. The delivery receipt appears here once it has synced."
+                          />
                         );
                       }
                       return (
-                        <p className="text-sm text-fg-muted">
-                          <span className="font-medium text-fg">No delivery confirmed yet.</span>{' '}
-                          Send your shipment details first — the delivery receipt appears once your buyer checks the goods in.
-                        </p>
+                        <NoticeCard
+                          icon={Truck}
+                          title="No delivery confirmed yet."
+                          text="Send your shipment details first — the delivery receipt appears once your buyer checks the goods in."
+                        />
                       );
                     }
 
@@ -1250,34 +1351,27 @@ export default function PurchaseOrdersView({
                     // accepted (issue #351).
                     const inspectedLines = (grn.items || []).filter(isInspected);
                     return (
-                      <section className="space-y-6">
-                        <div className="flex flex-wrap items-start gap-3">
-                          <div className="flex-1">
-                            <h2 className="text-lg font-semibold text-fg">Delivery receipt</h2>
-                            <p className="text-sm text-fg-muted">
-                              {inspectedLines.length
-                                ? 'Checked by your buyer’s receiving team.'
-                                : 'Received by your buyer. No inspection result has been reported.'}
-                            </p>
-                          </div>
-                          <StatusBadge label={grn.invoiceSubmitted ? 'Invoiced' : 'Awaiting invoice'} tone={grn.invoiceSubmitted ? 'done' : 'progress'} />
-                        </div>
-
-                        <dl className="grid gap-x-8 gap-y-3 sm:grid-cols-2 lg:grid-cols-3">
-                          <SapReadOnlyField label="Receipt number" value={grnNumber(grn)} />
-                          <SapReadOnlyField label="Received on" value={displayDate(grn.postingDate)} isMonospace={false} />
-                          <SapReadOnlyField label="Received by" value={grn.receivedBy || 'Receiving team'} isMonospace={false} />
-                          <SapReadOnlyField label="Purchase order" value={poNumber(activePo)} />
-                          <div className="flex min-w-0 items-baseline gap-3 text-sm">
-                            <dt className="w-36 shrink-0 text-fg-muted">Inspection</dt>
-                            <dd>{inspectionBadge(inspectedLines)}</dd>
-                          </div>
+                      <Section
+                        icon={PackageCheck}
+                        title="Delivery receipt"
+                        description={inspectedLines.length
+                          ? 'Checked by your buyer’s receiving team.'
+                          : 'Received by your buyer. No inspection result has been reported.'}
+                        actions={<StatusBadge label={grn.invoiceSubmitted ? 'Invoiced' : 'Awaiting invoice'} tone={grn.invoiceSubmitted ? 'done' : 'progress'} />}
+                      >
+                        <dl className="card mb-6 grid gap-x-8 gap-y-4 p-5 grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+                          <DetailField label="Receipt number" value={grnNumber(grn)} />
+                          <DetailField label="Received on" value={displayDate(grn.postingDate)} isMonospace={false} />
+                          <DetailField label="Received by" value={grn.receivedBy || 'Receiving team'} isMonospace={false} />
+                          <DetailField label="Purchase order" value={poNumber(activePo)} />
+                          <DetailField label="Inspection" value={inspectionBadge(inspectedLines)} isMonospace={false} />
                         </dl>
 
                         <section>
                           <h3 className="mb-3 text-base font-semibold text-fg">Items received and inspection result</h3>
                           <DataTable
                             caption="Items received"
+                            className={DETAIL_TABLE}
                             columns={receivedColumns(grn)}
                             rows={(grn.items || []).filter(Boolean)}
                             getRowId={(item, i) => item.line || i}
@@ -1286,7 +1380,7 @@ export default function PurchaseOrdersView({
                             empty="No lines on this receipt."
                           />
                         </section>
-                      </section>
+                      </Section>
                     );
                   })()}
                 </div>

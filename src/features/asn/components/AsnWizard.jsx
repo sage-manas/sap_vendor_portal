@@ -15,6 +15,7 @@ import { useResource } from '@/components/console/primitives';
 import { poService } from '@/features/purchase-order/services/poService';
 import { EWAY_BILL_THRESHOLD_INR, ewayBillRequired, quantityErrors, shipmentErrors } from '../rules';
 import { lineKey, plantOf, shippableLines } from '../lines';
+import { isToAcknowledge } from '@/features/purchase-order/orderStage';
 import { poNumber } from '@/lib/docNumbers';
 
 // ASN design screens V2–V5: a shipment notice in four steps. Save draft keeps
@@ -26,6 +27,7 @@ const STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents', 'Revie
 
 // The fields of step 3, in the shape POST /asns takes them.
 const FORM_FIELDS = [
+  'acknowledgementNo',
   'invoiceReference', 'invoiceDate', 'taxableValue', 'invoiceValue',
   'shipDate', 'estimatedDeliveryDate', 'arrivalTime',
   'carrierName', 'trackingNumber', 'vehicleNumber', 'vehicleType', 'driverMobile', 'transporterGstin',
@@ -41,6 +43,8 @@ const DOC_SLOTS = [
 ];
 
 const VEHICLE_TYPES = ['Truck - closed body', 'Truck - open body', 'Container', 'Tempo / LCV', 'Courier', 'Own vehicle'];
+
+const ALL_PLANTS = '__all';
 
 const today = () => new Date().toISOString().slice(0, 10);
 const inDays = (n) => new Date(Date.now() + n * 86400000).toISOString().slice(0, 10);
@@ -94,7 +98,8 @@ export default function AsnWizard({
   const [stepDir, setStepDir] = useState('forward');
   const [draftPk, setDraftPk] = useState(initialDraftPk || null);
   const [savedAt, setSavedAt] = useState(null);
-  const [plant, setPlant] = useState(null);
+  // Only what the table shows; the lines chosen decide the shipment's plant.
+  const [plantFilter, setPlantFilter] = useState(ALL_PLANTS);
   const [selected, setSelected] = useState(() => ownLines(editAsn).map(({ key }) => key));
   const [quantities, setQuantities] = useState(() => Object.fromEntries(ownLines(editAsn).map(({ key, qty }) => [key, String(qty)])));
   const [form, setForm] = useState(() => (editAsn ? formFromAsn(editAsn) : { shipDate: today(), estimatedDeliveryDate: inDays(3) }));
@@ -147,25 +152,40 @@ export default function AsnWizard({
     }
   }
 
-  // Starting from one order: its open lines, chosen, at its plant — once the
-  // orders have loaded.
+  // Starting from one order: its open lines, chosen, at the first one's
+  // plant — once the orders have loaded.
   if (!setUp.start && lines.some((line) => line.po.id === startPoId)) {
     setSetUp((prev) => ({ ...prev, start: true }));
     const ofOrder = lines.filter((line) => line.po.id === startPoId);
     const orderPlant = plantOf(ofOrder[0].item);
-    setPlant(orderPlant);
     setSelected(ofOrder.filter((line) => plantOf(line.item) === orderPlant).map((line) => line.key));
   }
 
-  // A resumed draft knows its lines before the orders may have loaded; its
-  // plant follows from them once they have.
-  if (plant === null && selected.length && byKey.get(selected[0])) {
-    setPlant(plantOf(byKey.get(selected[0]).item));
-  }
   const loadingDraft = !setUp.draft;
 
-  const plantLines = plant === null ? [] : lines.filter((line) => plantOf(line.item) === plant && (!lockedToDelivery || line.key in own));
   const chosen = selected.map((key) => byKey.get(key)).filter(Boolean);
+  // Every open line of every order is listed; the order this began from first.
+  const visibleLines = lines
+    .filter((line) => (plantFilter === ALL_PLANTS || plantOf(line.item) === plantFilter) && (!lockedToDelivery || line.key in own))
+    .sort((a, b) => Number(b.po.id === startPoId) - Number(a.po.id === startPoId));
+  // SAP takes one order per shipment, and one plant receives it (ADR-0051). So
+  // the first line chosen decides both, and the rest cannot be ticked. A
+  // shipment from before that rule keeps the orders it already has.
+  const ownOrders = new Set(Object.keys(own).map((key) => byKey.get(key)?.po.id).filter(Boolean));
+  const goesWith = (anchor, line) => !anchor || (
+    plantOf(line.item) === plantOf(anchor.item)
+    && (line.po.id === anchor.po.id || (ownOrders.has(line.po.id) && ownOrders.has(anchor.po.id))));
+  const choose = (keys) => {
+    const anchor = chosen.find((line) => keys.includes(line.key)) || byKey.get(keys[0]);
+    setSelected(keys.filter((key) => byKey.has(key) && goesWith(anchor, byKey.get(key))));
+    // Another order can be chosen now, and the reference was this one's.
+    if (!anchor) setForm((f) => ({ ...f, acknowledgementNo: undefined }));
+  };
+  const order = chosen[0]?.po;
+  const firstShipment = Boolean(order) && !editAsn && isToAcknowledge(order);
+  // The order has one reference; it is fixed once something has shipped.
+  const referenceFixed = Boolean(order?.acknowledgementNo) && !firstShipment;
+  const reference = referenceFixed ? order.acknowledgementNo : form.acknowledgementNo ?? order?.acknowledgementNo ?? '';
   const currencies = [...new Set(chosen.map(({ po }) => po.currency || 'INR'))];
   const currency = currencies[0] || 'INR';
   const needsEway = ewayBillRequired(form.invoiceValue, currency);
@@ -174,7 +194,8 @@ export default function AsnWizard({
   // --- Draft and submit ------------------------------------------------------
 
   const formPayload = () => Object.fromEntries(FORM_FIELDS
-    .filter((field) => form[field] !== undefined && String(form[field]).trim() !== '')
+    .filter((field) => form[field] !== undefined && String(form[field]).trim() !== ''
+      && !(field === 'acknowledgementNo' && referenceFixed))
     .map((field) => [field, NUMERIC.includes(field) ? Number(form[field]) : String(form[field]).trim()]));
 
   const items = () => chosen.map(({ po, item, key }) => ({ poId: po.id, line: item.line, shippedQuantity: quantities[key] ?? '' }));
@@ -243,6 +264,9 @@ export default function AsnWizard({
   const checkStep = (n) => {
     if (n === 1) {
       if (!chosen.length) return { lines: 'Choose at least one line to ship.' };
+      if (chosen.some((line) => !goesWith(chosen[0], line))) {
+        return { lines: 'One shipment carries lines of one order, for one plant. Leave the others for their own ASN.' };
+      }
       if (currencies.length > 1) return { lines: 'These orders are in different currencies. One shipment carries one invoice.' };
       return {};
     }
@@ -284,9 +308,15 @@ export default function AsnWizard({
   }
 
   const lineColumns = [
-    { key: 'po', header: 'Order', mono: true, primary: true, render: ({ po }) => poNumber(po) },
+    { key: 'po', header: 'Order', primary: true, render: ({ po }) => <span className="mono font-semibold">{poNumber(po)}</span> },
     { key: 'line', header: 'Line', mono: true, render: ({ item }) => item.line },
     { key: 'material', header: 'Item', wrap: true, render: ({ item }) => <span><span className="mono">{item.materialCode || '—'}</span> {item.description}</span> },
+    { key: 'plant', header: 'Plant', render: ({ item }) => <span className="mono">{plantOf(item) || '—'}</span> },
+    {
+      key: 'acknowledged',
+      header: 'Acknowledged',
+      render: ({ item }) => (item.confirmedQuantity != null ? 'Yes' : <span className="text-fg-muted">Not yet</span>),
+    },
     { key: 'due', header: 'Due', render: ({ item, po }) => displayDate(item.deliveryDate || po.createdDate) },
     { key: 'qty', header: 'Ordered', align: 'right', render: ({ item }) => <span className="mono font-medium">{item.quantity}</span> },
     { key: 'received', header: 'Received', align: 'right', render: ({ item }) => <span className="mono">{item.grnQuantity || 0}</span> },
@@ -351,6 +381,7 @@ export default function AsnWizard({
   ];
 
   const summary = [
+    ...(editAsn ? [] : [['Acknowledgement', reference || '—']]),
     ['Invoice', `${form.invoiceReference || '—'} · ${displayDate(form.invoiceDate)} · ${money(form.invoiceValue)}`],
     ['Taxable value', money(form.taxableValue)],
     ['Dispatch', displayDate(form.shipDate)],
@@ -376,7 +407,9 @@ export default function AsnWizard({
     // At least the visible panel's height (top bar 56px, panel margin 16px,
     // page padding 48px), so the action bar sits at the bottom of the window
     // on a short step instead of straight under the content.
-    <div className="flex min-h-[calc(100dvh-7.5rem)] flex-col">
+    // Drawn at 90% from sm up, like the other supplier list screens; the
+    // height is divided by the same factor so it still fills the window.
+    <div className="flex min-h-[calc(100dvh_/_var(--app-zoom)_-_7.5rem)] flex-col">
       <PageHeader
         title={editAsn ? `Change ${editAsn.id}` : 'Create ASN'}
         icon={Truck}
@@ -440,19 +473,19 @@ export default function AsnWizard({
       {step === 1 && (
         <section aria-label="Select PO lines" className={`step-${stepDir} space-y-5`}>
           {!lines.length ? (
-            <Note>Nothing is open to ship. An order appears here once you have acknowledged it and a line still has quantity to send.</Note>
+            <Note>Nothing is open to ship. An order appears here while a line still has quantity to send.</Note>
           ) : (
             <>
               <div className="max-w-md">
-                <FieldCard label="Plant" required hint="One shipment goes to one plant. Lines for other plants need their own ASN.">
+                <FieldCard label="Plant" hint="Narrows the list below.">
                   {/* The select comes first: FieldCard labels the first control in here. */}
                   <div className="relative">
                     <select
-                      value={plant ?? ''}
-                      onChange={(e) => { setPlant(e.target.value === '__none' ? null : e.target.value); setSelected([]); }}
+                      value={plantFilter}
+                      onChange={(e) => setPlantFilter(e.target.value)}
                       className="h-12! w-full cursor-pointer appearance-none rounded-2xl! border-accent-solid! pr-10! pl-11!"
                     >
-                      <option value="__none">Choose a plant</option>
+                      <option value={ALL_PLANTS}>All plants</option>
                       {plants.map((code) => <option key={code || 'none'} value={code}>{code || 'Not stated on the order'}</option>)}
                     </select>
                     <Factory className="pointer-events-none absolute left-3.5 top-1/2 size-5 -translate-y-1/2 text-accent-text" strokeWidth={1.75} aria-hidden="true" />
@@ -460,20 +493,24 @@ export default function AsnWizard({
                   </div>
                 </FieldCard>
               </div>
-              {plant !== null && (
-                <DataTable
-                  caption="Open PO lines"
-                  columns={lineColumns}
-                  rows={plantLines}
-                  getRowId={(line) => line.key}
-                  rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`}
-                  selectable
-                  selected={selected}
-                  onSelectedChange={setSelected}
-                  maxHeight="520px"
-                  empty="No open lines for this plant."
-                />
-              )}
+              <Note>
+                {order
+                  ? `This ASN is for order ${poNumber(order)}${plantOf(chosen[0].item) ? `, plant ${plantOf(chosen[0].item)}` : ''}. Clear its lines to choose another order.${firstShipment ? ' It is the first shipment, so it also acknowledges the order.' : ''}`
+                  : 'Each ASN carries lines of one order, for one plant. The first line you choose sets both.'}
+              </Note>
+              <DataTable
+                caption="Open PO lines"
+                columns={lineColumns}
+                rows={visibleLines}
+                getRowId={(line) => line.key}
+                rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`}
+                selectable
+                selected={selected}
+                isRowSelectable={(line) => selected.includes(line.key) || goesWith(chosen[0], line)}
+                onSelectedChange={choose}
+                maxHeight="520px"
+                empty="No open lines for this plant."
+              />
               {errors.lines && (
                 <p className="flex items-center gap-1.5 text-sm text-danger">
                   <AlertCircle className="size-4 shrink-0" aria-hidden="true" />{errors.lines}
@@ -510,6 +547,17 @@ export default function AsnWizard({
             </Card>
 
             <Card icon={Truck} title="Delivery" subtitle="Dispatch and delivery details.">
+              {!editAsn && (
+                <Field
+                  wide
+                  label="Order acknowledgement no."
+                  hint={referenceFixed
+                    ? 'Given with the first shipment of this order.'
+                    : 'Optional. Your own reference for this order, such as your sales order number.'}
+                >
+                  <input type="text" maxLength={20} readOnly={referenceFixed} value={reference} onChange={setField('acknowledgementNo')} className="mono w-full" />
+                </Field>
+              )}
               <Field label="Dispatch date" required error={errors.shipDate}>
                 <input type="date" value={form.shipDate || ''} onChange={setField('shipDate')} className="w-full" />
               </Field>
@@ -617,6 +665,11 @@ export default function AsnWizard({
 
       {step === 4 && (
         <section aria-label="Review and submit" className={`step-${stepDir} space-y-4`}>
+          {firstShipment && (
+            <Note>
+              {`Submitting acknowledges order ${poNumber(order)} and sends this shipment of ${chosen.length} ${chosen.length === 1 ? 'line' : 'lines'}.`}
+            </Note>
+          )}
           <Card icon={Layers} title="Lines" grid={false}>
             <ul className="divide-y divide-border text-sm">
               {chosen.map(({ key, po, item }) => (

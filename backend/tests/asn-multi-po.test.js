@@ -4,14 +4,17 @@ const { prisma } = require('../db/prisma');
 const { registerVendor, asTenant, withoutAsnApproval, gstinFor } = require('./helpers');
 const awaitGoodsReceiptHandler = require('../jobs/handlers/awaitGoodsReceipt');
 const createInboundDelivery = require('../jobs/handlers/createInboundDelivery');
+const { syncPoStatus } = require('../db/poHelpers');
 
-// One shipment across several of a supplier's orders for one plant (ASN
-// design V2): one invoice, one truck, one inbound delivery, received in SAP
+// A shipment carries lines of one order (ADR-0051): SAP takes one order per
+// call. Shipments across several orders were allowed before that rule (ASN
+// design V2), and those already sent still have to be received and cancelled,
 // order by order.
 //
-// Seeding note (AGENTS.md): the purchase orders are preconditions. Shipments,
-// cancellations and receipts are produced through the API and the job
-// handlers.
+// Seeding note (AGENTS.md): the purchase orders are preconditions, and so are
+// the shipments across several orders — historical rows the API no longer
+// creates, by decision (`sentBefore`). Everything done to them goes through
+// the API and the job handlers.
 
 const app = buildTestApp();
 
@@ -69,6 +72,22 @@ const both = [
   { poId: 'PO-2026-M1', line: 10, shippedQuantity: 40 },
   { poId: 'PO-2026-M2', line: 20, shippedQuantity: 30 },
 ];
+// A shipment across both orders, sent before the one-order rule.
+const sentBefore = () => asTenant(async () => {
+  const asn = await prisma.aSN.create({
+    data: {
+      id: `ASN-90000${(invoiceSeq += 1)}`, vendorId: 'vendor_multi_a', poId: 'PO-2026-M1', plant: '1100', status: 'Submitted', sapSyncState: 'pending',
+      shipDate: new Date(), estimatedDeliveryDate: new Date(), invoiceReference: `INV/M/${invoiceSeq}`, invoiceDate: new Date(), invoiceValue: 1180,
+      items: { create: both.map((item) => ({ clientId: 'CLT-0001', materialCode: 'MAT', ...item })) },
+    },
+    include: { items: true },
+  });
+  for (const id of ['PO-2026-M1', 'PO-2026-M2']) {
+    // eslint-disable-next-line no-await-in-loop
+    await syncPoStatus(prisma, (await prisma.purchaseOrder.findFirst({ where: { id } })).pk);
+  }
+  return asn;
+});
 const poStatus = async (id) => (await asTenant(() => prisma.purchaseOrder.findFirst({ where: { id } }))).status;
 
 // The receipt job, against an adapter that answers for the orders named.
@@ -90,32 +109,41 @@ const receive = (asn, receiptsByPo) => asTenant(() => awaitGoodsReceiptHandler({
 }));
 
 describe('a shipment across several orders', () => {
-  it('is one shipment, with each line naming its order and the plant they share', async () => {
+  it('is refused, and creates nothing', async () => {
     const a = await setup();
 
     const res = await ship(a.token, both);
 
-    expect(res.status).toBe(201);
-    expect(res.body.asn.plant).toBe('1100');
-    expect(res.body.asn.items.map((item) => [item.poId, item.line])).toEqual([['PO-2026-M1', 10], ['PO-2026-M2', 20]]);
-    expect(await poStatus('PO-2026-M1')).toBe('Dispatched');
-    expect(await poStatus('PO-2026-M2')).toBe('Dispatched');
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/one purchase order/);
+    expect(await asTenant(() => prisma.aSN.count())).toBe(0);
+    expect(await poStatus('PO-2026-M1')).toBe('Acknowledged');
+  });
+
+  it('cannot be made by changing a shipment to add another order', async () => {
+    const a = await setup();
+    const { body: { asn } } = await ship(a.token, [both[0]]);
+
+    const res = await request(app).put(`/api/asns/${asn.id}`).set(auth(a.token)).send(shipment(both));
+
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/one purchase order/);
   });
 
   it('shows on each order it ships against', async () => {
     const a = await setup();
-    const { body } = await ship(a.token, both);
+    const asn = await sentBefore();
 
     for (const poId of ['PO-2026-M1', 'PO-2026-M2']) {
       // eslint-disable-next-line no-await-in-loop
       const listed = await request(app).get(`/api/pos/${poId}/asn`).set(auth(a.token));
-      expect(listed.body.map((asn) => asn.id)).toEqual([body.asn.id]);
+      expect(listed.body.map((row) => row.id)).toEqual([asn.id]);
     }
   });
 
   it('counts its quantity against each line\'s own order', async () => {
     const a = await setup();
-    await ship(a.token, both);
+    await sentBefore();
 
     const over = await ship(a.token, [{ poId: 'PO-2026-M2', line: 20, shippedQuantity: 21 }]);
     const fits = await ship(a.token, [{ poId: 'PO-2026-M2', line: 20, shippedQuantity: 20 }]);
@@ -123,17 +151,6 @@ describe('a shipment across several orders', () => {
     expect(over.status).toBe(400);
     expect(over.body.error).toMatch(/still open to ship \(20\) for line 20 of PO-2026-M2/);
     expect(fits.status).toBe(201);
-  });
-
-  it('allows the same line number on two different orders', async () => {
-    const a = await setup();
-
-    const res = await ship(a.token, [
-      { poId: 'PO-2026-M1', line: 10, shippedQuantity: 1 },
-      { poId: 'PO-2026-M2', line: 10, shippedQuantity: 1 },
-    ]);
-
-    expect(res.status).toBe(201);
   });
 
   it('is refused across plants, or across currencies', async () => {
@@ -171,7 +188,7 @@ describe('a shipment across several orders', () => {
 describe('receiving a shipment across several orders', () => {
   it('is Partially Received until every order is in, with one GRN per order', async () => {
     const a = await setup();
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
 
     expect(await receive(asn, { 'PO-2026-M1': 40 })).toEqual({ done: false });
     let row = await asTenant(() => prisma.aSN.findFirst({ where: { id: asn.id }, include: { items: true } }));
@@ -198,7 +215,7 @@ describe('receiving a shipment across several orders', () => {
 
   it('frees nothing twice: a received order\'s line is not still counted in transit', async () => {
     const a = await setup();
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
     await receive(asn, { 'PO-2026-M1': 40 });
 
     // 100 ordered, 40 received, nothing else in transit on PO-2026-M1/10.
@@ -211,7 +228,7 @@ describe('receiving a shipment across several orders', () => {
 describe('cancelling a shipment across several orders', () => {
   it('frees every order\'s quantity and steps each order back', async () => {
     const a = await setup();
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
 
     const res = await request(app).post(`/api/asns/${asn.id}/cancel`).set(auth(a.token)).send({ reason: 'Wrong truck' });
 
@@ -226,7 +243,7 @@ describe('cancelling a shipment across several orders', () => {
     const a = await setup();
     await order('PO-2026-M3', 'vendor_multi_a');
     await acknowledge(a.token, 'PO-2026-M3');
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
 
     const wrong = await request(app).post(`/api/pos/PO-2026-M3/asn/${asn.id}/cancel`).set(auth(a.token)).send({ reason: 'x' });
     const right = await request(app).post(`/api/pos/PO-2026-M2/asn/${asn.id}/cancel`).set(auth(a.token)).send({ reason: 'x' });
@@ -238,7 +255,7 @@ describe('cancelling a shipment across several orders', () => {
   it('is not open to another supplier', async () => {
     const a = await setup();
     const b = await supplier('b');
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
 
     expect((await request(app).post(`/api/asns/${asn.id}/cancel`).set(auth(b.token)).send({ reason: 'x' })).status).toBe(404);
   });
@@ -246,9 +263,9 @@ describe('cancelling a shipment across several orders', () => {
 
 describe('the inbound delivery for a shipment across several orders', () => {
   it('names each line\'s own SAP order', async () => {
-    const a = await setup({ first: { sapPoNumber: '4500022828' }, second: { sapPoNumber: '4500022835' } });
+    await setup({ first: { sapPoNumber: '4500022828' }, second: { sapPoNumber: '4500022835' } });
     await asTenant(() => prisma.vendor.updateMany({ where: { vendorId: 'vendor_multi_a' }, data: { sapVendorCode: '1120250081' } }));
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
     let sent;
     const adapter = { inboundDeliveryCreate: jest.fn(async (args) => { sent = args; return { created: true, delivery: '0180000999' }; }) };
 
@@ -259,9 +276,9 @@ describe('the inbound delivery for a shipment across several orders', () => {
   });
 
   it('waits until every order has its SAP number', async () => {
-    const a = await setup({ first: { sapPoNumber: '4500022828' } });
+    await setup({ first: { sapPoNumber: '4500022828' } });
     await asTenant(() => prisma.vendor.updateMany({ where: { vendorId: 'vendor_multi_a' }, data: { sapVendorCode: '1120250081' } }));
-    const { body: { asn } } = await ship(a.token, both);
+    const asn = await sentBefore();
     const adapter = { inboundDeliveryCreate: jest.fn() };
 
     const result = await asTenant(() => createInboundDelivery({ job: { clientId: 'CLT-0001', args: { asnId: asn.id }, createdAt: new Date() }, adapter }));

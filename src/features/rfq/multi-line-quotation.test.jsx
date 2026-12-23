@@ -60,6 +60,7 @@ describe('quoting a multi-line RFQ', () => {
     await user.type(unitPriceField(10), '1000');
     await user.type(unitPriceField(20), '150');
     await user.type(unitPriceField(30), '10');
+    await user.type(field('Quote reference'), 'QT-1');
     await setValue(user, field('Lead time (days)'), '14');
     await setValue(user, field('Valid until'), '2099-06-30');
     await submitQuotation(user);

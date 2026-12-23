@@ -194,6 +194,12 @@ export function PortalProvider({ children }) {
       addToast('warning', `Shipment ${asnId} was rejected by your buyer: ${reason}`);
     });
 
+    // SAP answered about a shipment: its delivery exists, or it was refused.
+    socket.on('asn:sap_updated', ({ asnId, state: answer }) => {
+      poHook.refreshASNs();
+      if (answer === 'refused') addToast('error', `SAP refused shipment ${asnId}. Open it to see why.`);
+    });
+
     socket.on('grn:received', (grn) => {
       poHook.refreshGRNs();
       poHook.refreshPOs();

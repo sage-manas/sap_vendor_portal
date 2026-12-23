@@ -1,4 +1,5 @@
 const request = require('supertest');
+const zlib = require('zlib');
 const buildTestApp = require('./testApp');
 const { prisma } = require('../db/prisma');
 const { registerVendor, createTenantUser, asTenant } = require('./helpers');
@@ -724,6 +725,42 @@ describe('POST /api/rfqs/:id/award', () => {
       orderBy: { line: 'asc' },
     }));
     expect(stored.map((item) => item.taxCode)).toEqual(['G2', 'G2']);
+  });
+});
+
+describe('GET /api/rfqs/:id/pdf', () => {
+  const readPdf = (req) => req.buffer(true).parse((response, callback) => {
+    const chunks = [];
+    response.on('data', (chunk) => chunks.push(chunk));
+    response.on('end', () => callback(null, Buffer.concat(chunks)));
+  });
+  // pdfkit deflates each page and writes text as hex runs of the characters.
+  const textOf = (buffer) => [...buffer.toString('latin1').matchAll(/stream\r?\n([\s\S]*?)\r?\nendstream/g)]
+    .map(([, body]) => { try { return zlib.inflateSync(Buffer.from(body, 'latin1')).toString('latin1'); } catch { return ''; } })
+    .flatMap((page) => [...page.matchAll(/<([0-9a-fA-F]+)>/g)].map(([, hex]) => Buffer.from(hex, 'hex').toString('latin1')))
+    .join('');
+
+  it('gives an invited supplier the request, without the target price or who else was asked', async () => {
+    const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(rfqPayload({
+      items: [{ line: 10, materialCode: 'MAT-001', description: 'Hex bolts M8', quantity: 100, targetPrice: 7319 }],
+      invitedVendors: [{ id: 'vendor_test_001', rating: 95 }, { id: 'vendor_test_002', name: 'Rival Supplies', rating: 90 }],
+    }))).body;
+
+    const res = await readPdf(asVendor(request(app).get(`/api/rfqs/${rfq.id}/pdf`)));
+    expect(res.status).toBe(200);
+    expect(res.headers['content-type']).toBe('application/pdf');
+    expect(res.headers['content-disposition']).toBe(`attachment; filename="${rfq.id}.pdf"`);
+    const text = textOf(res.body);
+    expect(text).toContain(rfq.id);
+    expect(text).toContain('Hex bolts M8');
+    expect(text).not.toContain('7319');
+    expect(text).not.toContain('Rival');
+  });
+
+  it('404s for a supplier who was not invited', async () => {
+    const rfq = (await asBuyer(request(app).post('/api/rfqs')).send(rfqPayload())).body;
+    const res = await asVendor2(request(app).get(`/api/rfqs/${rfq.id}/pdf`));
+    expect(res.status).toBe(404);
   });
 });
 

@@ -107,6 +107,7 @@ describe('supplier-reachable GET /:id routes are scoped to the owning supplier',
     // Not awarded, so the owner is told so; a non-invitee must not be able to
     // learn the tender exists from that same answer.
     'GET /rfqs/:id/export': { path: () => `/rfqs/${docs.rfqId}/export`, owner: 400 },
+    'GET /rfqs/:id/pdf': { path: () => `/rfqs/${docs.rfqId}/pdf`, owner: 200 },
     'GET /pos/:id': { path: () => `/pos/${docs.po.id}`, owner: 200 },
     'GET /pos/:id/invoice-plan': { path: () => `/pos/${docs.po.id}/invoice-plan`, owner: 200 },
     'GET /pos/:id/asn': { path: () => `/pos/${docs.po.id}/asn`, owner: 200 },

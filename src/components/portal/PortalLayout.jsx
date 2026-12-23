@@ -16,6 +16,7 @@ import { useWhoami } from '@/lib/whoami';
 import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { modulesFor, isOnboarding, isAwaitingApproval } from '@/lib/onboarding';
 import { hasOwnChrome, isAuthPath } from '@/lib/planes';
+import { isToAcknowledge } from '@/features/purchase-order/orderStage';
 import { isOpenForQuote } from '@/features/rfq/openForQuote';
 
 const isDevEnv = process.env.NODE_ENV !== 'production';
@@ -55,7 +56,7 @@ export default function PortalLayout({ children }) {
 
   if (isAuthPage) {
     return (
-      <div id="main-content" className="auth-page-wrapper min-h-screen w-full flex items-center justify-center py-8 px-4">
+      <div id="main-content" className="auth-page-wrapper min-h-[calc(100dvh/var(--app-zoom))] w-full flex items-center justify-center py-8 px-4">
         <TenantBranding />
         {children}
       </div>
@@ -72,7 +73,7 @@ export default function PortalLayout({ children }) {
       : null;
   const modules = modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile });
 
-  const openOrders = mounted ? (state.pos || []).filter((p) => p.status === 'Open').length : 0;
+  const openOrders = mounted ? (state.pos || []).filter(isToAcknowledge).length : 0;
   // The RFQ screen's "To quote": biddable (status and deadline) and not yet quoted.
   const openRfqs = mounted ? (state.rfqs || []).filter((r) => isOpenForQuote(r, profile.vendorId)).length : 0;
   const counts = {

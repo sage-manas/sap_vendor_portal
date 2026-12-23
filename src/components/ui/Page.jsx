@@ -12,7 +12,8 @@ import { PageIconContext } from '@/components/shell/pageIcon';
 
 // `icon`: a lucide component, drawn in a round tile beside the title (the
 // design's page heads).
-export function PageHeader({ breadcrumb, title, description, caption, primary, secondary, action, children, icon, className = '' }) {
+// `badge`: a StatusBadge beside the title, outside the heading's own text.
+export function PageHeader({ breadcrumb, title, badge, description, caption, primary, secondary, action, children, icon, className = '' }) {
   // No icon passed: the active nav item's (AppShell). `icon={null}` opts out.
   const navIcon = useContext(PageIconContext);
   const iconType = icon === undefined ? navIcon : icon;
@@ -27,7 +28,9 @@ export function PageHeader({ breadcrumb, title, description, caption, primary, s
       )}
       <div className="min-w-0 flex-1">
         {breadcrumb && <div className="mb-1 text-sm text-fg-subtle">{breadcrumb}</div>}
-        {title && <h1 className="page-title">{title}</h1>}
+        {/* The same wrapper with or without a badge, so a badge arriving with
+            the data does not replace the heading element. */}
+        {title && <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="page-title">{title}</h1>{badge}</div>}
         {desc && <p className="mt-0.5 max-w-[72ch] text-sm text-fg-muted">{desc}</p>}
       </div>
       {right && (

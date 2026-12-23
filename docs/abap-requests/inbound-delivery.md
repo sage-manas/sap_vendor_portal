@@ -1,5 +1,10 @@
 # ABAP ask: inbound delivery endpoints for portal shipment notices
 
+> **Superseded for create and delete (ADR-0050, 2026-12-21).** The SAP team's existing
+> `zasn/post` creates the inbound delivery from LA confirmations; the portal now sends its
+> format, and the additions asked for are in `po-confirmations.md`. This file still
+> describes *change*, *status* and receipt matching.
+
 **Raised:** ADR-0049, aligned with the ASN design doc (`docs/Uvira Vendor Portal – ASN
 Process Design.docx`) and the decisions taken on it on 2026-11-20. **Status:** the portal
 side of *create*, *delete* and *receipt matching* is built and switched off, waiting for

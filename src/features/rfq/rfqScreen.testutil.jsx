@@ -22,11 +22,6 @@ export const renderRfqs = (api) => renderWithPortal(<RfqsPage />, { plane: 'supp
 export const field = (label) => screen.getByLabelText(label, { exact: false });
 export const unitPriceField = (line) => screen.getByLabelText(`Unit price (₹) for line ${line}`);
 
-// The All / To quote / Quoted sub-tabs.
-export const showList = async (user, name) => {
-  await user.click(await screen.findByRole('tab', { name: new RegExp(`^${name}`, 'i') }));
-};
-
 export const selectRfq = async (user, number) => {
   const list = await screen.findByRole('list', { name: /RFQs/i });
   await user.click(within(list).getByRole('button', { name: new RegExp(number) }));

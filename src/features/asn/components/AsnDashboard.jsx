@@ -3,11 +3,13 @@
 import React, { useMemo, useState } from 'react';
 import { Box, Download, FileText, Plus, Search, Truck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
+import EmptyState from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Page';
 import { StatCard } from '@/components/ui/dashboard';
 import DataTable from '@/components/ui/DataTable';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { SegmentedControl, Tabs } from '@/components/ui/controls';
+import { sapDeliveryOf } from '../sapDelivery';
 import { displayDate } from '@/lib/displayDate';
 import { useResource } from '@/components/console/primitives';
 import { poService } from '@/features/purchase-order/services/poService';
@@ -33,20 +35,6 @@ const WIZARD_STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents',
 // One figure of the four across the top: label, number, note, and an icon in
 // a ring at the top right. The first card is the solid accent one, as in the
 // supplier-portal design.
-// An empty list: a soft ring with an icon, a line saying why, and the way on.
-function EmptyBlock({ icon: Icon, title, text, action }) {
-  return (
-    <div className="flex flex-col items-center gap-1.5 px-4 py-12 text-center whitespace-normal">
-      <span aria-hidden="true" className="mb-2 grid size-20 place-items-center rounded-full bg-accent-tint text-accent-text">
-        <Icon className="size-9" strokeWidth={1.4} />
-      </span>
-      <p className="text-lg font-semibold text-fg">{title}</p>
-      <p className="max-w-[48ch] text-sm text-fg-muted">{text}</p>
-      {action && <div className="mt-3">{action}</div>}
-    </div>
-  );
-}
-
 // Each order on a shipment, by SAP's number where it has one (lib/docNumbers.js).
 const ordersOf = (asn, pos) => [...new Set([asn, ...(asn.items || [])].map((ref) => poNumberOf(ref, pos)).filter(Boolean))];
 const totalQty = (asn) => (asn.items || []).reduce((sum, item) => sum + (Number(item.shippedQuantity) || 0), 0);
@@ -76,14 +64,22 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
   const columns = [
     { key: 'id', header: 'ASN', primary: true, render: (asn) => <span className="mono font-semibold">{asn.id}</span> },
     { key: 'submittedAt', header: 'Created', render: (asn) => displayDate(asn.submittedAt || asn.createdAt) },
-    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono font-semibold">{ordersOf(asn, pos).join(', ')}</span> },
+    { key: 'orders', header: 'Orders', wrap: true, render: (asn) => <span className="mono">{ordersOf(asn, pos).join(', ')}</span> },
     { key: 'plant', header: 'Plant', render: (asn) => asn.plant || '—' },
     { key: 'lines', header: 'Lines', align: 'right', render: (asn) => <span className="mono">{(asn.items || []).length}</span> },
     { key: 'qty', header: 'Total qty', align: 'right', render: (asn) => <span className="mono">{totalQty(asn)}</span> },
     { key: 'vehicleNumber', header: 'Vehicle', render: (asn) => <span className="mono">{asn.vehicleNumber || '—'}</span> },
     { key: 'eta', header: 'ETA', render: (asn) => displayDate(asn.estimatedDeliveryDate) },
     { key: 'status', header: 'Status', render: (asn) => <StatusBadge label={asn.status} tone={ASN_STATUS_TONE[asn.status]} /> },
-    { key: 'sapInboundDelivery', header: 'SAP delivery', render: (asn) => <span className="mono">{asn.sapInboundDelivery || '—'}</span> },
+    {
+      key: 'sapInboundDelivery',
+      header: 'SAP delivery',
+      render: (asn) => {
+        if (asn.sapInboundDelivery) return <span className="mono">{asn.sapInboundDelivery}</span>;
+        const sap = sapDeliveryOf(asn);
+        return <span className={sap?.tone === 'danger' ? 'text-danger' : 'text-fg-muted'}>{sap?.label || '—'}</span>;
+      },
+    },
   ];
 
   const deleteDraft = async (draft) => {
@@ -114,7 +110,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
   ];
 
   return (
-    <div>
+    <div className="grow-page">
       <PageHeader
         title="ASN"
         icon={Truck}
@@ -122,7 +118,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
         primary={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
       />
 
-      <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard featured icon={Box} label="Open PO lines" value={openLines} note="Ready to ship" />
         <StatCard icon={FileText} label="Drafts" value={drafts.length} note="Not sent" />
         <StatCard icon={Truck} label="On the way" value={onTheWay} note="Sent, not fully received" />
@@ -139,11 +135,12 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
         ]}
       />
 
-      <div className="pt-4">
+      <div className="pt-4 lg:flex lg:flex-1 lg:flex-col">
         {tab === 'shipments' && (
           <>
+            {asns.length > 0 && (
             <div className="mb-4 flex flex-wrap items-center gap-3">
-              <SegmentedControl aria-label="Status" options={STATUS_FILTERS} value={filter} onChange={setFilter} />
+              <SegmentedControl aria-label="Status" className="border-transparent! bg-accent-tint! shadow-none!" options={STATUS_FILTERS} value={filter} onChange={setFilter} />
               <label className="relative min-w-64 flex-1">
                 <span className="sr-only">Search shipments</span>
                 <Search className="pointer-events-none absolute left-4 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" aria-hidden="true" />
@@ -152,23 +149,31 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                   value={query}
                   onChange={(e) => setQuery(e.target.value)}
                   placeholder="ASN, order, invoice or vehicle"
-                  className="field-borderless h-11! w-full rounded-pill! pl-10! shadow-card"
+                  className="h-11! w-full rounded-pill! border-border! bg-surface! pl-10!"
                 />
               </label>
             </div>
+            )}
             <DataTable
+              grow
               caption="Shipments"
               columns={columns}
               rows={rows}
               onRowClick={onOpen}
               rowLabel={(asn) => asn.id}
               empty={asns.length
-                ? 'No shipments match these filters.'
+                ? (
+                  <EmptyState
+                    icon={Search}
+                    title="No shipments match these filters."
+                    action={<Button variant="secondary" size="sm" onClick={() => { setFilter('all'); setQuery(''); }}>Show all shipments</Button>}
+                  />
+                )
                 : (
-                  <EmptyBlock
+                  <EmptyState
                     icon={FileText}
                     title="No shipment notices yet"
-                    text="Create one when goods leave for your buyer."
+                    description="Create one when goods leave for your buyer."
                     action={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
                   />
                 )}
@@ -180,6 +185,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
           <>
             {draftsError && <p className="mb-3 text-sm text-danger">{draftsError}</p>}
             <DataTable
+              grow
               caption="Drafts"
               columns={draftColumns}
               rows={drafts.map((draft) => ({ ...draft, key: draft.pk }))}
@@ -191,10 +197,10 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                 </span>
               )}
               empty={(
-                <EmptyBlock
+                <EmptyState
                   icon={FileText}
                   title="No drafts"
-                  text="Drafts you save while creating an ASN show up here."
+                  description="Drafts you save while creating an ASN show up here."
                 />
               )}
             />

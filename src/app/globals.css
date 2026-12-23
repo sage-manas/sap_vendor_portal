@@ -380,7 +380,15 @@
     @apply border-border outline-ring/50;
   }
 
+  /* The whole app renders at 90% — what the browser's own 90% zoom gives —
+     from the sm breakpoint up; phones stay at 100%. Viewport units are scaled
+     by zoom too, so anything sized to the window divides by --app-zoom
+     (e.g. h-[calc(100dvh/var(--app-zoom))]) to keep filling it. */
+  :root { --app-zoom: 1; }
+  @media (min-width: 40rem) { :root { --app-zoom: 0.9; } }
+
   html {
+    zoom: var(--app-zoom);
     font-size: 16px;
     max-width: 100%;
     overflow-x: hidden;
@@ -586,10 +594,17 @@
   /* A count beside a tab or filter chip's label. */
   .count-pill {
     display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px;
-    border-radius: var(--radius-pill); background: var(--subtle); color: var(--fg-muted);
+    border-radius: var(--radius-pill); background: var(--accent-tint); color: var(--accent-text);
     font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   }
-  [aria-checked="true"] .count-pill { background: var(--surface); }
+
+  /* The supplier list screens' toolbar (orders, ASN, invoices): white fields
+     with a hairline border, rather than the borderless grey ones. */
+  .toolbar-outlined input:not(:focus), .toolbar-outlined select:not(:focus) { border-color: var(--border); }
+  .toolbar-outlined input, .toolbar-outlined select { background-color: var(--surface); }
+
+  /* A status pill without its dot (the orders list and panel). */
+  .status-badge.status-badge-plain::before { display: none; }
 
   /* Pagination: 34px number buttons; the current page in the accent. */
   .pager-btn {
@@ -628,6 +643,10 @@
     color: var(--fg-muted);
   }
   .topbar-btn:hover, .topbar-btn[data-popup-open] { color: var(--fg); background-color: var(--hover); }
+  /* Grouped in the shell's utility pill, the buttons share its surface and
+     shadow instead of each floating on its own. */
+  .topbar-group .topbar-btn { box-shadow: none; background-color: transparent; }
+  .topbar-group .topbar-btn:hover, .topbar-group .topbar-btn[data-popup-open] { background-color: var(--hover); }
 
   /* A meter's fill grows in from the left on first paint. */
   .meter-fill { animation: meter-grow 900ms var(--ease-out) both; }
@@ -645,6 +664,10 @@
   /* A page that fills the shell and scrolls inside its own panes on wide screens. */
   @media (min-width: 1024px) {
     main > div:has(> .fill-page) { height: 100%; }
+    /* A page that is at least as tall as the shell, and scrolls as a whole once
+       it is longer: its last box (DataTable `grow`) takes the spare room. */
+    main > div:has(> .grow-page) { min-height: 100%; display: flex; flex-direction: column; }
+    .grow-page { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
   }
   .metric-panel {
     @apply flex flex-col gap-1;
@@ -880,7 +903,7 @@ textarea:focus-visible {
     --art-lift: color-mix(in oklab, var(--accent) 80%, #1a1040);
     position: relative;
     display: grid;
-    min-height: 100dvh;
+    min-height: calc(100dvh / var(--app-zoom));
     background: var(--auth-main-bg);
   }
   @media (min-width: 1024px) { .auth-split { grid-template-columns: 1fr 1fr; } }
@@ -889,7 +912,7 @@ textarea:focus-visible {
     display: none;
     position: sticky;
     top: 0;
-    height: 100dvh;
+    height: calc(100dvh / var(--app-zoom));
     overflow: hidden;
     clip-path: url(#auth-art-clip);
     color: #fff;

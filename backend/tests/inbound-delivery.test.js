@@ -208,48 +208,104 @@ describe('the S/4 driver against the requested contract', () => {
     expect(global.fetch).not.toHaveBeenCalled();
   });
 
-  it('posts the shipment with the ASN id as the idempotency key, and reads SAP\'s number back', async () => {
+  // zasn/post's own envelope (ADR-0050), as the live endpoint answered it on
+  // 2026-12-18, plus the DELIVERY field the ABAP team was asked to add.
+  const zasnOk = (extra = {}) => ({
+    TYPE: 'S',
+    MESSAGE: 'PO Confirmation Updated Successfully',
+    PO_NUMBER: '4500022828',
+    DELIVERY: '0180000123',
+    MESSAGES: [
+      { TYPE: 'S', MESSAGE: 'Standard PO 4500022828 changed' },
+      { TYPE: 'I', MESSAGE: 'Instance 4500022828 of object type PurchaseOrder has been changed.' },
+    ],
+    ...extra,
+  });
+
+  it('posts the shipment block with the ASN id as the idempotency key, and reads SAP\'s number back', async () => {
     const capture = {};
-    const d = driver({ inboundDeliveryCreatePath: '/zinb_delivery/create' }, { TYPE: 'S', MESSAGE: 'Inbound delivery 180000123 created', DELIVERY: '0180000123', RESULTS: [{ TYPE: 'S', PO_ITEM: '00010' }] }, capture);
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, zasnOk(), capture);
+
+    const { data } = await d.inboundDeliveryCreate({ asn, po, vendor });
+
+    expect(data).toMatchObject({ created: true, delivery: '0180000123', warnings: [] });
+    expect(capture.url).toBe('http://103.206.131.27:8081/zasn/post?sap-client=800');
+    expect(capture.body).toEqual({
+      po_number: '4500022828',
+      vendor: '1120250081',
+      shipment: {
+        portal_asn: 'ASN-482913',
+        confirmations: [{ item_no: '10', deliv_date: '2026-11-23', quantity: '40.5' }],
+      },
+    });
+  });
+
+  it('accepts a success that carries SAP warnings, and passes the warnings on', async () => {
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, zasnOk({
+      MESSAGES: [
+        { TYPE: 'S', MESSAGE: 'Standard PO 4500022828 changed' },
+        { TYPE: 'W', MESSAGE: 'Delivery date is in the past' },
+        { TYPE: 'W', MESSAGE: 'Delivery date: next workday is 21.12.2026' },
+      ],
+    }));
 
     const { data } = await d.inboundDeliveryCreate({ asn, po, vendor });
 
     expect(data).toMatchObject({ created: true, delivery: '0180000123' });
-    expect(capture.url).toBe('http://103.206.131.27:8081/zinb_delivery/create?sap-client=800');
-    expect(capture.body).toEqual({
-      VENDOR: '1120250081',
-      PO_NUMBER: '4500022828',
-      PORTAL_ASN: 'ASN-482913',
-      INVOICE_NO: 'INV/2526/0871',
-      INVOICE_DATE: '20261119',
-      DELIVERY_DATE: '20261123',
-      ARRIVAL_TIME: '103000',
-      SHIP_DATE: '20261120',
-      BILL_OF_LADING: 'BD-1',
-      MEANS_OF_TRANSPORT_ID: 'MH12AB1234',
-      VEHICLE_TYPE: 'Truck - closed body',
-      CARRIER: 'Blue Dart',
-      TRANSPORTER_GSTIN: '27ABCDE1234F1Z5',
-      DRIVER_MOBILE: '9876543210',
-      EWAY_BILL: '123456789012',
-      EWAY_BILL_DATE: '20261120',
-      PACKAGES: '64',
-      GROSS_WEIGHT: '2960.000',
-      WEIGHT_UNIT: 'KG',
-      TAXABLE_VALUE: '412500.00',
-      INVOICE_VALUE: '486750.00',
-      ITEMS: [{ PO_NUMBER: '4500022828', PO_ITEM: '00010', QUANTITY: '40.500', UNIT: 'EA' }],
+    expect(data.warnings).toEqual(['Delivery date is in the past', 'Delivery date: next workday is 21.12.2026']);
+  });
+
+  it('fails on an E message, with SAP\'s own reason', async () => {
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, {
+      TYPE: 'E',
+      MESSAGE: 'PO Confirmation Failed',
+      MESSAGES: [{ TYPE: 'E', MESSAGE: 'Quantity exceeds the open quantity of item 00010' }],
+    });
+
+    await expect(d.inboundDeliveryCreate({ asn, po, vendor })).rejects.toMatchObject({
+      sapMessage: 'PO Confirmation Failed — Quantity exceeds the open quantity of item 00010',
     });
   });
 
+  it('fails on an E message even when the envelope says S', async () => {
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, zasnOk({
+      MESSAGES: [{ TYPE: 'E', MESSAGE: 'Delivery could not be created' }],
+    }));
+
+    await expect(d.inboundDeliveryCreate({ asn, po, vendor })).rejects.toThrow(/Delivery could not be created/);
+  });
+
   it('treats success without a delivery number as a failure', async () => {
-    const d = driver({ inboundDeliveryCreatePath: '/zinb_delivery/create' }, { TYPE: 'S', MESSAGE: 'ok' });
+    // Exactly what zasn/post answered before the ABAP change was asked for.
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, zasnOk({ DELIVERY: undefined }));
 
     await expect(d.inboundDeliveryCreate({ asn, po, vendor })).rejects.toThrow(/returned no DELIVERY/);
   });
 
+  it('sends nothing for a shipment across several orders, which zasn/post cannot carry', async () => {
+    const d = driver({ inboundDeliveryCreatePath: '/zasn/post' }, zasnOk());
+    const multi = { ...asn, items: [{ poId: 'PO-1', line: 10, shippedQuantity: 1 }, { poId: 'PO-2', line: 10, shippedQuantity: 2 }] };
+    const pos = [{ id: 'PO-1', sapPoNumber: '4500022828' }, { id: 'PO-2', sapPoNumber: '4500022835' }];
+
+    const { data } = await d.inboundDeliveryCreate({ asn: multi, po: pos[0], pos, vendor });
+
+    expect(data).toEqual({ created: false, reason: 'multiple_orders', orders: ['4500022828', '4500022835'] });
+    expect(global.fetch).not.toHaveBeenCalled();
+  });
+
+  it('deletes through zasn/cancel with the ASN id and the delivery', async () => {
+    const capture = {};
+    const d = driver({ inboundDeliveryCancelPath: '/zasn/cancel' }, { TYPE: 'S', MESSAGE: 'Delivery deleted', MESSAGES: [] }, capture);
+
+    const { data } = await d.inboundDeliveryCancel({ asn: { ...asn, sapInboundDelivery: '0180000123' } });
+
+    expect(data).toMatchObject({ cancelled: true, delivery: '0180000123' });
+    expect(capture.url).toBe('http://103.206.131.27:8081/zasn/cancel?sap-client=800');
+    expect(capture.body).toEqual({ portal_asn: 'ASN-482913', delivery: '0180000123' });
+  });
+
   it('passes SAP\'s refusal to delete through as an error', async () => {
-    const d = driver({ inboundDeliveryCancelPath: '/zinb_delivery/delete' }, { TYPE: 'E', MESSAGE: 'Goods receipt already posted for delivery 180000123' });
+    const d = driver({ inboundDeliveryCancelPath: '/zasn/cancel' }, { TYPE: 'E', MESSAGE: 'Goods receipt already posted for delivery 180000123' });
 
     await expect(d.inboundDeliveryCancel({ asn: { ...asn, sapInboundDelivery: '0180000123' } })).rejects.toThrow(/Goods receipt already posted/);
   });

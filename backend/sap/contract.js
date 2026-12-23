@@ -154,9 +154,19 @@ const SAP_METHODS = {
   // ones it holds. POST /pos/simulate and its poProvision/poProvisioned pair
   // are gone, and so is poInboundSync: awarding an RFQ creates a local order
   // with no SAP number, and real orders are read from SAP via
-  // vendorPoGrnDisplay. A supplier's acknowledgement is not here either: it is
-  // a portal-only record (po.controller.js's acknowledgePO) and tells SAP
-  // nothing.
+  // vendorPoGrnDisplay.
+  //
+  // A supplier's acknowledgement can now reach SAP (ADR-0050): poAcknowledge
+  // writes it to the order SAP holds as AB confirmations (ME22N → item →
+  // Confirmations, table EKES) plus the supplier's reference (EKPO-LABNR).
+  // It creates no document — it changes one SAP already owns, like
+  // poInvoicePlanUpdate — and SAP *replaces* the line's AB rows rather than
+  // adding to them, so sending the same acknowledgement twice is harmless. A
+  // driver that cannot write one answers `{ acknowledged: false }` and the
+  // acknowledgement stays a portal record, as it always was.
+  // `needsLiveDocument`: there is nothing it can be exercised against but a
+  // real order, and rewriting a real order's confirmations is not a test.
+  poAcknowledge: { transaction: 'PO_ACKNOWLEDGE', needsLiveDocument: true, fields: { 'po.sapPoNumber': 'EBELN', 'vendor.sapVendorCode': 'LIFNR' } },
 
   // ...with exactly one exception, added deliberately and scoped narrowly:
   // poAssetCreate creates an **asset** purchase order (account assignment

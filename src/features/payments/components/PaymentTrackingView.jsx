@@ -9,6 +9,7 @@ import TableSkeleton from '@/components/ui/TableSkeleton';
 import StatusBadge from '@/components/ui/StatusBadge';
 import Spinner from '@/components/ui/Spinner';
 import DataTable from '@/components/ui/DataTable';
+import EmptyState from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Page';
 import { Section } from '@/components/ui/Card';
 import { Tabs } from '@/components/ui/controls';
@@ -407,7 +408,7 @@ export default function PaymentTrackingView({ state }) {
 
   return (
     <ErrorBoundary>
-      <div className="pb-16">
+      <div className="grow-page pb-16 lg:pb-0">
         <PageHeader
           title="Payments"
           icon={Coins}
@@ -430,7 +431,8 @@ export default function PaymentTrackingView({ state }) {
         />
 
         {detailTab === 'status' && (
-          <div className="pt-4">
+          <div className="pt-4 lg:flex lg:flex-1 lg:flex-col">
+            {cleanPayments.length > 0 && (
             <div className="toolbar mb-3 flex flex-wrap items-center gap-2.5">
               <div className="relative min-w-60 flex-[3_1_280px]">
                 <Search className="toolbar-icon" strokeWidth={1.5} aria-hidden="true" />
@@ -464,6 +466,7 @@ export default function PaymentTrackingView({ state }) {
                 {paymentMethods.map((method) => <option key={method} value={method}>{method}</option>)}
               </select>
             </div>
+            )}
 
             <DataTable
               caption="Payments"
@@ -473,9 +476,15 @@ export default function PaymentTrackingView({ state }) {
               getRowId={(p, i) => p.id || i}
               rowLabel={(p) => invoiceLabelFor(p) || p.utrCode || 'payment'}
               maxHeight="520px"
-              empty={cleanPayments.length
-                ? 'No payments match these filters.'
-                : 'No payments yet — they appear here once your buyer clears an invoice.'}
+              empty={cleanPayments.length ? (
+                <EmptyState
+                  icon={Search}
+                  title="No payments match these filters."
+                  action={<Button variant="secondary" size="sm" onClick={() => { setSearchQuery(''); setFromDateFilter(''); setToDateFilter(''); setPaymentMethodFilter('all'); }}>Show all payments</Button>}
+                />
+              ) : (
+                <EmptyState icon={Coins} title="No payments yet" description="They appear here once your buyer clears an invoice, with the bank reference and any TDS deducted." />
+              )}
               rowInfo={(p) => (
                 <PaymentInfo
                   label={invoiceLabelFor(p) || p.utrCode || 'payment'}
@@ -485,7 +494,7 @@ export default function PaymentTrackingView({ state }) {
                   onDownload={handleDownloadStatement}
                 />
               )}
-              totalsStyle={{ color: "#6C2CF2", backgroundColor: "#E3EEFC", height: 48, fontWeight: 700, fontSize: "0.9rem" }} totals={filteredPayments.length > 1 ? {
+              totalsStyle={{ color: "var(--accent-text)", backgroundColor: "var(--info-tint)", height: 48, fontWeight: 700, fontSize: "0.9rem" }} totals={filteredPayments.length > 1 ? {
                 label: `${filteredPayments.length} payments`,
                 gross: <span className="mono">{formatAmount(sum(filteredPayments, grossOf))}</span>,
                 tds: <span className="mono">{formatAmount(sum(filteredPayments, tdsOf))}</span>,
@@ -499,12 +508,13 @@ export default function PaymentTrackingView({ state }) {
                 itself the useful signal: SAP paid something the portal has
                 no record of. */}
             <Section
-              className="mt-6"
+              className="mt-6 lg:flex lg:flex-1 lg:flex-col"
               icon={Building2}
               title="Payments recorded by your buyer"
               description={`Read straight from your buyer’s records for your company, exactly as reported${sapPayments == null ? '' : ` · ${sapPayments.length} payment${sapPayments.length === 1 ? '' : 's'}`}.`}
             >
               <DataTable
+                grow
                 caption="Payments recorded by your buyer"
                 className="keep-table-size [&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
                 columns={sapColumns}
@@ -520,14 +530,15 @@ export default function PaymentTrackingView({ state }) {
                     method={row.paymentMethod}
                   />
                 )}
-                empty="Your buyer hasn’t recorded any completed payments to your company yet."
+                empty={<EmptyState compact icon={Building2} title="Your buyer hasn’t recorded any completed payments to your company yet." />}
               />
             </Section>
           </div>
         )}
 
         {detailTab === 'tds' && (
-          <div className="pt-4">
+          <div className="pt-4 lg:flex lg:flex-1 lg:flex-col">
+            {tdsQuarters.length > 0 && (
             <div className="mb-3 flex flex-wrap gap-2">
               <select aria-label="Fiscal year" value={tdsYearFilter} onChange={(e) => setTdsYearFilter(e.target.value)} className="w-40!">
                 <option value="all">All years</option>
@@ -541,7 +552,9 @@ export default function PaymentTrackingView({ state }) {
                 <option value="Q4">Q4 (Jan–Mar)</option>
               </select>
             </div>
+            )}
             <DataTable
+              grow
               caption="TDS deducted by quarter"
               className="keep-table-size [&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
               columns={tdsColumns}
@@ -549,7 +562,15 @@ export default function PaymentTrackingView({ state }) {
               loading={tdsLoading}
               rowLabel={(row) => `${row.quarterLabel} ${row.fiscalYearLabel}`}
               maxHeight="520px"
-              empty="No TDS deducted yet — tax withheld appears here once a payment with a TDS deduction is recorded against your account."
+              empty={tdsQuarters.length ? (
+                <EmptyState
+                  icon={Search}
+                  title="No TDS in the period you chose."
+                  action={<Button variant="secondary" size="sm" onClick={() => { setTdsYearFilter('all'); setTdsQuarterFilter('all'); }}>Show all periods</Button>}
+                />
+              ) : (
+                <EmptyState icon={MinusCircle} title="No TDS deducted yet" description="Tax withheld appears here once a payment with a TDS deduction is recorded against your account." />
+              )}
               inlineActions={(row) => (
                 <Button variant="ghost" size="sm" onClick={() => handleRequestForm16A(row)} title="Copy a Form 16A request to send to your buyer's finance team">
                   <Copy strokeWidth={1.5} /> Copy Form 16A request

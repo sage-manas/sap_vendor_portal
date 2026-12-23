@@ -70,15 +70,14 @@ describe('a supplier is shown only what they know about their own quotation', ()
     expect(screen.queryByText(/bid\(s\) received/i)).not.toBeInTheDocument();
     expect(screen.queryByText(/score weights/i)).not.toBeInTheDocument();
 
-    expect(screen.getByText('Your quotation')).toBeInTheDocument();
-    expect(screen.getByText('Submitted')).toBeInTheDocument();
+    expect(screen.getByText('Quotation sent 24 Sept')).toBeInTheDocument();
     // "24 Sept 2026", not "24.09.2026": this screen's own date formatter was
     // replaced by the app-wide displayDate, which reads a timestamp in local
     // time rather than reporting its UTC calendar day (issue #289).
-    expect(screen.getByText(/Submitted 24 Sept 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Quoted on').closest('div')).toHaveTextContent('24 Sept 2026');
     // The buyer's side is described as unknown, not as "review ready".
-    expect(screen.getByText('In progress')).toBeInTheDocument();
-    expect(screen.getByText('Pending')).toBeInTheDocument();
+    expect(screen.getByText('Buyer evaluation').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(outcomeStep()).toHaveTextContent(/Outcome$/);
     expect(screen.queryByText(/order raised/i)).not.toBeInTheDocument();
   });
 
@@ -133,7 +132,9 @@ describe('a supplier is shown only what they know about their own quotation', ()
     // OWN_BID predates quoteRef/discountPct/incoterms: only `remarks` holds them.
     await renderRfqs(apiWith(BASE_RFQ));
 
-    expect(screen.getByText(/Your quotation was sent on 24 Sept 2026/)).toBeInTheDocument();
+    expect(screen.getByText('Quoted on').closest('div')).toHaveTextContent('24 Sept 2026');
+    expect(screen.queryByText('Quote reference')).not.toBeInTheDocument();
+    expect(screen.queryByText('Incoterms')).not.toBeInTheDocument();
     expect(screen.queryByText(/Quote Ref: N\/A/)).not.toBeInTheDocument();
   });
 });

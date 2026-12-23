@@ -131,7 +131,7 @@ test.describe('procure to pay, on the mock SAP driver', () => {
 
     // [UI · supplier] The delivery receipt they can act on is on their ledger.
     await page.goto('/pos');
-    await page.getByRole('tab', { name: /Delivery receipts/ }).click();
+    await page.getByRole('button', { name: /Delivery receipts/ }).click();
     // By SAP's material document number, which is what the receipt is called
     // once SAP has confirmed it — not the portal's own GRN- reference.
     await expect(page.getByText(shownNumber(grn, grn.sapMigoDoc)).first()).toBeVisible({ timeout: 30_000 });

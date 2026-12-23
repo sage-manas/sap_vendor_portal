@@ -376,7 +376,12 @@ async function reconcileOrder({ clientId, vendor, existing, order }) {
   // Compared by day: PO_DATE has no time, and a portal-awarded order's own
   // timestamp on the right day is not wrong.
   const sameDay = raised && raised.toISOString().slice(0, 10) === new Date(existing.createdDate).toISOString().slice(0, 10);
-  const dateFix = raised && !sameDay ? { createdDate: raised } : {};
+  // The document type (EKKO-BSART) is as silent: orders discovered before it
+  // was read hold none, and filling it in is not a change the buyer made.
+  const quietFixes = {
+    ...(raised && !sameDay ? { createdDate: raised } : {}),
+    ...(order.docType && order.docType !== existing.docType ? { docType: order.docType } : {}),
+  };
 
   const headerChanges = {};
   if (order.buyerName && order.buyerName !== existing.buyerName) headerChanges.buyerName = order.buyerName;
@@ -416,12 +421,12 @@ async function reconcileOrder({ clientId, vendor, existing, order }) {
     // freshness of correlation, not of content (schema note on the field),
     // so it still moves forward here to make a stale order's last-checked
     // time visible.
-    await prisma.purchaseOrder.update({ where: { pk: existing.pk }, data: { ...dateFix, sapSyncedAt: new Date() } });
+    await prisma.purchaseOrder.update({ where: { pk: existing.pk }, data: { ...quietFixes, sapSyncedAt: new Date() } });
     return;
   }
 
   await prisma.$transaction(async (tx) => {
-    await tx.purchaseOrder.update({ where: { pk: existing.pk }, data: { ...headerChanges, ...dateFix, sapSyncedAt: new Date() } });
+    await tx.purchaseOrder.update({ where: { pk: existing.pk }, data: { ...headerChanges, ...quietFixes, sapSyncedAt: new Date() } });
     for (const change of lineChanges) {
       // eslint-disable-next-line no-await-in-loop
       await tx.purchaseOrderItem.update({ where: { pk: change.pk }, data: change.data });
@@ -486,6 +491,7 @@ async function upsertOrder({ clientId, vendor, order, localPos }) {
         sapSyncState: 'synced',
         sapSyncedAt: new Date(),
         sapSyncError: null,
+        ...(order.docType ? { docType: order.docType } : {}),
       },
     });
     // Only the classification, not the full reconcile: a just-correlated
@@ -555,9 +561,10 @@ async function upsertOrder({ clientId, vendor, order, localPos }) {
       // The driver has already scoped `order` to a company code this tenant
       // declared (issue #62 — see declaredCompanyCodes in
       // sap/drivers/s4odata.driver.js), so this is always real when set.
-      // purchasingOrg/purchasingGroup/docType stay null: nothing in
+      // purchasingOrg/purchasingGroup stay null: nothing in
       // zpo_grn_vendor/Detail's response names them yet.
       companyCode: order.companyCode || null,
+      docType: order.docType || null,
       currency: order.currency || 'INR',
       // status starts at the schema default (Open) and is corrected below by
       // syncPoStatus, from whatever SAP already shows received on each line

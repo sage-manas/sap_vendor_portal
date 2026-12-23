@@ -63,7 +63,8 @@ describe('the supplier Overview does not fake a loading state', () => {
     // was a hard-coded constant: it came from no setting, no payment terms
     // and no endpoint, and told a supplier when they would be paid. Payment
     // terms are agreed per order, so the empty state points at the order.
-    const notice = await screen.findByText(/No payments yet/);
+    // The title and its explanation are separate lines of one message.
+    const notice = (await screen.findByText(/No payments yet/)).parentElement;
     expect(notice).not.toHaveTextContent('45 days');
     expect(notice).toHaveTextContent(/payment terms on the order/);
   });

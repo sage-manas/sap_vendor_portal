@@ -236,6 +236,27 @@ describe('sweepPurchaseOrders reconciles an already-correlated order (issue #73)
     expect(po.items[1].invoicePlan).toBeNull();
   });
 
+  // A service order carries category K like any cost-centre one; only its
+  // document type (ZSER) says it is a service.
+  it('records the document type on discovery, and fills it in silently on an order already synced', async () => {
+    await seedVendor('CLT-0001', 'vendor_recon_12', 'VENRC12');
+    const line = { line: 10, materialCode: '', description: 'Service', quantity: 1, grnQuantity: 0, unitPrice: 900, netValue: 900, uom: 'EA', plant: '1000', accountAssignmentCategory: 'K' };
+    await seedSyncedPo('CLT-0001', 'PO-RECON-12', 'vendor_recon_12', '4500099112', [line]);
+
+    await runSweep('CLT-0001', {
+      po: [
+        discoveryPo('4500099112', { docType: 'ZSER', items: [line] }),
+        discoveryPo('4500099113', { docType: 'ZSER', items: [line] }),
+      ],
+    });
+
+    const pos = await runWithTenant('CLT-0001', () => prisma.purchaseOrder.findMany({
+      where: { vendorId: 'vendor_recon_12' }, orderBy: { sapPoNumber: 'asc' },
+    }));
+    expect(pos.map((po) => [po.sapPoNumber, po.docType])).toEqual([['4500099112', 'ZSER'], ['4500099113', 'ZSER']]);
+    expect(notifyVendor).not.toHaveBeenCalledWith('CLT-0001', 'vendor_recon_12', EVENTS.PO_UPDATED, expect.anything());
+  });
+
   it('gives a portal-awarded order SAP\'s category as soon as it is correlated', async () => {
     await seedVendor('CLT-0001', 'vendor_recon_10', 'VENRC10');
     await runWithTenant('CLT-0001', () => prisma.purchaseOrder.create({

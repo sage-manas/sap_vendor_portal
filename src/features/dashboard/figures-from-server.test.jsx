@@ -69,13 +69,14 @@ describe('the supplier Overview renders the server\'s figures, not the loaded pa
     renderWithPortal(<DashboardPage />, { plane: 'supplier', route: '/', api });
     await screen.findByText('Awaiting payment', {}, { timeout: 3000 });
 
-    // 18 orders awaiting the supplier, of which 11 await acknowledgement —
+    // 18 orders nothing has shipped against (11 Open, 7 Acknowledged before
+    // the first shipment became the acknowledgement, ADR-0051) —
     // not the 1 PO row the page is holding, and not the 25 that are merely
     // not yet invoiced, which is the Reports page's question (issue #288).
     expect(screen.getByText('Awaiting you')).toBeInTheDocument();
-    expect(screen.getByText('18')).toBeInTheDocument();
+    expect(screen.getAllByText('18').length).toBeGreaterThan(0);
+    expect(screen.queryByText('11')).not.toBeInTheDocument();
     expect(screen.queryByText('25')).not.toBeInTheDocument();
-    expect(screen.getByText('11 to acknowledge')).toBeInTheDocument();
     // 9 goods receipts awaiting an invoice, with no GRN rows loaded at all:
     // the figure cannot have come from the array.
     expect(screen.getByText('9 goods receipts')).toBeInTheDocument();
@@ -95,9 +96,9 @@ describe('the supplier Overview renders the server\'s figures, not the loaded pa
     renderWithPortal(<DashboardPage />, { plane: 'supplier', route: '/', api });
     await screen.findByText('Awaiting payment', {}, { timeout: 3000 });
 
-    // One id is loaded and named; the count is the server's 11, so the line
-    // reads "+8" beyond the three it would have sampled.
-    expect(await screen.findByText(/11 purchase orders awaiting acknowledgement/)).toBeInTheDocument();
+    // One id is loaded and named; the count is the server's 18, so the line
+    // reads "+15" beyond the three it would have sampled.
+    expect(await screen.findByText(/18 purchase orders awaiting acknowledgement/)).toBeInTheDocument();
     expect(screen.queryByText(/1 purchase order awaiting acknowledgement/)).not.toBeInTheDocument();
   });
 });

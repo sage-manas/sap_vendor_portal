@@ -35,6 +35,11 @@ const isoDate = (field) => z.string().refine((val) => !isNaN(Date.parse(val)), {
 const dayOf = (val) => new Date(val).toISOString().slice(0, 10);
 
 const asnCreateBase = z.strictObject({
+  // The supplier's own reference for the order (EKPO-LABNR, CHAR 20), taken
+  // with the shipment because the first one acknowledges the order (ADR-0051).
+  acknowledgementNo: z.string().trim().max(20, { message: 'The acknowledgement number can be at most 20 characters' })
+    .transform((val) => val || undefined)
+    .optional(),
   // Transporter, and how the consignment is identified on the road: an LR /
   // docket number, a vehicle number, or both (the cross-field rule below). A
   // courier consignment has a docket and no vehicle; the supplier's own truck
@@ -122,6 +127,7 @@ const asnCancelSchema = z.strictObject({
 // submit would read; every real rule runs on submit.
 const text = (max) => z.string().max(max).optional();
 const asnDraftPayloadSchema = z.strictObject({
+  acknowledgementNo: text(40),
   carrierName: text(100),
   trackingNumber: text(100),
   vehicleNumber: text(30),

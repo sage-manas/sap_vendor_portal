@@ -71,12 +71,6 @@ const seedTwoShipments = async () => {
   await seedPoFor('vendor_ship_a', 'PO-2026-SA');
   await seedPoFor('vendor_ship_b', 'PO-2026-SB');
 
-  // The API refuses a shipment against an unacknowledged order, so the
-  // acknowledgement goes through its own endpoint too rather than being
-  // seeded as a status -- it is a state the API produces (AGENTS.md).
-  expect((await request(app).put('/api/pos/PO-2026-SA/acknowledge').set(auth(a.token))).status).toBe(200);
-  expect((await request(app).put('/api/pos/PO-2026-SB/acknowledge').set(auth(b.token))).status).toBe(200);
-
   const first = await request(app).post('/api/pos/PO-2026-SA/asn').set(auth(a.token)).send(asnPayload());
   const second = await request(app).post('/api/pos/PO-2026-SB/asn').set(auth(b.token)).send(asnPayload({ trackingNumber: 'BD987654321' }));
   expect(first.status).toBe(201);

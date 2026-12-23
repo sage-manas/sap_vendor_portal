@@ -52,7 +52,7 @@ export const TabPanel = ({ value, children, className = '' }) => (
 /* ── Segmented control: 2–4 mutually exclusive views ───────────────────────
    tone: 'solid' (the accent, as the tabs) or 'soft' (an accent tint — for a
    control inside a card, where a solid pill would outweigh the content). */
-export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md', tone = 'solid' }) {
+export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md', tone = 'solid', className = '' }) {
   // The selected pill is one element slid to the checked segment. Until it has
   // been measured (server render, first paint) the segment paints its own
   // background, so the selection never flickers in.
@@ -75,7 +75,7 @@ export function SegmentedControl({ options, value, onChange, 'aria-label': ariaL
 
   const selectedBg = tone === 'soft' ? 'bg-accent-tint' : 'bg-accent-solid shadow-card';
   return (
-    <div ref={groupRef} role="radiogroup" aria-label={ariaLabel} className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card">
+    <div ref={groupRef} role="radiogroup" aria-label={ariaLabel} className={cx('relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card', className)}>
       {pill && (
         <span
           aria-hidden="true"
@@ -231,7 +231,7 @@ export function Checkbox({ checked, indeterminate, onCheckedChange, disabled, 'a
       aria-label={ariaLabel}
       className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-input-border bg-surface text-accent-fg outline-none
         data-[checked]:border-accent-solid data-[checked]:bg-accent-solid data-[indeterminate]:border-accent-solid data-[indeterminate]:bg-accent-solid
-        data-[disabled]:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)] cursor-pointer"
+        data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)] cursor-pointer"
     >
       <BaseCheckbox.Indicator>
         {indeterminate ? <Minus className="size-3" strokeWidth={2.5} /> : <Check className="size-3" strokeWidth={2.5} />}
@@ -271,12 +271,37 @@ function pageWindow(page, count) {
   return out;
 }
 
-export function Pagination({ page, pageCount, total, pageSize, onPageChange }) {
+// `pageSizes` with `onPageSizeChange` adds a "rows per page" choice.
+// `variant="steps"`: Previous and Next buttons instead of page numbers (the
+// supplier list screens' design).
+export function Pagination({ page, pageCount, total, pageSize, onPageChange, pageSizes, onPageSizeChange, variant = 'pages' }) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
+  if (variant === 'steps') {
+    return (
+      <nav aria-label="Pagination" className="flex flex-wrap items-center gap-2.5 px-4 py-3 text-sm text-fg-muted">
+        <span>Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+        {onPageSizeChange && (
+          <select aria-label="Rows per page" value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} className="h-9! w-auto! rounded-pill! text-sm!">
+            {pageSizes.map((n) => <option key={n} value={n}>{n} rows</option>)}
+          </select>
+        )}
+        <span className="flex-1" />
+        <button type="button" className="btn btn-o h-9! px-4!" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</button>
+        <button type="button" className="btn btn-o h-9! px-4!" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Pagination" className="flex items-center gap-3 px-3 py-2 text-sm text-fg-muted">
-      <span className="flex-1">Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+      <span className={onPageSizeChange ? '' : 'flex-1'}>Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+      {onPageSizeChange && (
+        <span className="flex-1">
+          <select aria-label="Rows per page" value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} className="w-auto! text-sm!">
+            {pageSizes.map((n) => <option key={n} value={n}>{n} rows</option>)}
+          </select>
+        </span>
+      )}
       <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label="Previous page">
         <ChevronLeft className="size-4" strokeWidth={1.5} />
       </button>

@@ -146,7 +146,9 @@ describe('submitting a draft', () => {
 });
 
 describe('a draft across several orders', () => {
-  it('names each line\'s order and submits as one shipment', async () => {
+  // One shipment, one order (ADR-0051). A draft saved before that rule is
+  // refused and kept, so nothing typed is lost.
+  it('is refused on submit, and is still there to correct', async () => {
     const a = await setup();
     await asTenant(() => prisma.purchaseOrder.create({
       data: {
@@ -162,8 +164,9 @@ describe('a draft across several orders', () => {
 
     const res = await submit(a.token, draft.body.pk);
 
-    expect(res.status).toBe(201);
-    expect(res.body.asn.items.map((item) => item.poId)).toEqual(['PO-2026-DRF1', 'PO-2026-DRF2']);
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/one purchase order/);
+    expect((await request(app).get(`/api/asn-drafts/${draft.body.pk}`).set(auth(a.token))).status).toBe(200);
   });
 
   it('cannot be submitted while a line has no order', async () => {
