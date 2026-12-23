@@ -12,6 +12,7 @@ const { toNumber: toQty } = require('../utils/quantity');
 const { formatPo } = require('../db/poHelpers');
 const { nextSequentialId } = require('../utils/nextSequentialId');
 const { buildExportPayload, EXPORT_FORMATS } = require('../services/export.service');
+const { buildRfqPdf, rfqDocumentNumber } = require('../services/rfqPdf.service');
 const {
   DEFAULT_VENDOR_RATING, DEFAULT_LEAD_TIME_DAYS,
 } = require('../config/scoring');
@@ -828,6 +829,30 @@ const awardBid = asyncHandler(async (req, res, next) => {
   res.json({ message: 'RFQ awarded and Purchase Order created successfully', po: formatPo(po) });
 });
 
+// @desc    Download the request itself as a PDF. The same document for every
+//          reader: nothing sealed is on it (services/rfqPdf.service.js).
+// @route   GET /api/rfqs/:id/pdf
+// @access  Invited suppliers and tenant staff
+const downloadRfqPdf = asyncHandler(async (req, res, next) => {
+  // Not invited: the same 404 as a tender that does not exist.
+  const rfq = await prisma.rFQ.findFirst({
+    where: {
+      id: req.params.id,
+      ...(isSupplier(req) ? { invitedVendors: { some: { vendorExtId: vendorScope(req) } } } : {}),
+    },
+    include: { items: true },
+  });
+  if (!rfq) {
+    return next(ApiError.notFound('RFQ not found'));
+  }
+
+  const doc = buildRfqPdf({ rfq: { ...rfq, items: rfq.items.map(formatRfqItem) }, buyerName: req.client?.companyName });
+  res.setHeader('Content-Type', 'application/pdf');
+  res.setHeader('Content-Disposition', `attachment; filename="RFQ-${rfqDocumentNumber(rfq).replace(/^RFQ-/, '')}.pdf"`);
+  doc.pipe(res);
+  doc.end();
+});
+
 // @desc    Download the awarded PO as a file (Phase 5.2 of
 //          docs/04-sap-runtime-engineering-plan.md — the export bridge). A
 //          file the buyer's own MM team imports on their own schedule, not a
@@ -881,6 +906,7 @@ const exportAwardedPo = asyncHandler(async (req, res, next) => {
 });
 
 module.exports = {
+  downloadRfqPdf,
   getRFQs,
   getRFQById,
   createRFQ,

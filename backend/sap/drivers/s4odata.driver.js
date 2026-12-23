@@ -424,6 +424,61 @@ const bulkWriteFailure = (json, matches) => {
     : { failed: false, results };
 };
 
+// zasn/post and zasn/cancel (ADR-0050) answer in a different envelope from
+// the bulk writes above:
+//
+//   { TYPE: 'S'|'E', MESSAGE, PO_NUMBER, DELIVERY?, MESSAGES: [ { TYPE, MESSAGE } ] }
+//
+// MESSAGES is SAP's own BAPIRET2 list, and it carries warnings on a success —
+// "Delivery date is in the past", "Delivery date: next workday is 21.12.2026"
+// were both seen live on TYPE 'S' answers. bulkWriteFailure treats every row
+// that is not 'S' as an error, which would turn each of those into a failure.
+// Here only E and A fail the call; W rows are kept and shown to the person.
+const sapDayIso = (value) => {
+  if (!value) return '';
+  const date = value instanceof Date ? value : new Date(value);
+  return Number.isNaN(date.getTime()) ? '' : date.toISOString().slice(0, 10);
+};
+
+const confirmationAnswer = (json) => {
+  const messages = Array.isArray(json.MESSAGES) ? json.MESSAGES : [];
+  const typeOf = (row) => String(row?.TYPE || '').toUpperCase();
+  const textOf = (row) => String(row?.MESSAGE || '').trim();
+  const errors = messages.filter((row) => typeOf(row) === 'E' || typeOf(row) === 'A');
+  const warnings = messages.filter((row) => typeOf(row) === 'W').map(textOf).filter(Boolean);
+  const failed = String(json.TYPE || '').toUpperCase() !== 'S' || errors.length > 0;
+  // SAP's own reasons, deduplicated: the envelope's MESSAGE is often generic
+  // and the E row is the one that says why.
+  const reasons = [json.MESSAGE, ...errors.map(textOf)].map((part) => String(part || '').trim()).filter(Boolean);
+  const message = failed ? [...new Set(reasons)].join(' — ') || undefined : undefined;
+  return { failed, message, warnings, messages };
+};
+
+// One POST to a zasn endpoint. Throws on a refusal, with SAP's own sentence
+// as `sapMessage` (the part a supplier can act on) and the request and answer
+// as `logPayload` (for the failed call's SAP log entry).
+const postConfirmation = async ({ config, secrets, path, payload, method, what }) => {
+  const base = String(config.baseUrl || '').replace(/\/$/, '');
+  const url = `${base}${path}${config.sapClient ? `?sap-client=${encodeURIComponent(config.sapClient)}` : ''}`;
+  const headers = { ...baseHeaders(config, secrets), 'Content-Type': 'application/json' };
+
+  const response = await abortableFetch(url, { method: 'POST', headers, body: JSON.stringify(payload) }, timeoutFor(method, config));
+  const text = await response.text();
+  let json = {};
+  try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
+
+  const answer = confirmationAnswer(json);
+  if (!response.ok || answer.failed) {
+    const said = answer.message || json.raw || `${response.status} ${response.statusText}`;
+    const error = new Error(`SAP ${what} POST ${path} failed: ${said}`);
+    error.status = response.status;
+    if (answer.message) error.sapMessage = answer.message;
+    error.logPayload = { request: payload, response: json };
+    throw error;
+  }
+  return { json, answer };
+};
+
 const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
   // Polling cadence and timeout for awaitGoodsReceipt/awaitPaymentRun used to
   // live here (pollIntervalMs, goodsReceiptTimeoutMs, paymentRunTimeoutMs) —
@@ -696,6 +751,10 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
             shipToCity: po.SHIP_TO_CITY,
             shipToState: po.SHIP_TO_STATE,
             companyCode: po.COM_CODE,
+            // EKKO-BSART. One per order in SAP, but this endpoint repeats it
+            // on each line (`TYPE`) and has no header field for it.
+            docType: (po.PO_LINE_ITEMS || [])
+              .map((item) => String(item.TYPE || '').trim().toUpperCase()).find(Boolean) || null,
             currency: po.CURRENCY || null,
             netAmount: sumOf('netAmount'),
             grossAmount: sumOf('grossAmount'),
@@ -1847,23 +1906,89 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
       };
     },
 
+    // A supplier's acknowledgement, written to the order SAP holds as AB
+    // confirmations — ADR-0050. Same endpoint as the shipment (zasn/post),
+    // with the `acknowledgement` block in place of `shipment`: ABAP sets
+    // category AB and date type D itself, writes acknowl_no to EKPO-LABNR on
+    // each line, and replaces the line's existing AB rows rather than adding
+    // to them (LA rows are left alone). So a second acknowledgement — a
+    // retry, or the supplier moving a date — rewrites, never duplicates.
+    //
+    // Not confirmed live, so no default path: without poAcknowledgePath
+    // this sends nothing and answers `{ acknowledged: false,
+    // reason: 'not_configured' }`, and the acknowledgement stays the portal
+    // record it always was. With a path but no lines it answers
+    // `reason: 'no_lines'` without sending: an AB row needs a date, and the
+    // portal does not hold one for a PO line, so only the supplier can give
+    // it (acknowledgePO turns that into a 400 asking for one).
+    poAcknowledge: async ({ po, vendor, acknowledgementNo, lines = [] } = {}) => {
+      const path = config.poAcknowledgePath;
+      if (!path) return { data: { acknowledged: false, reason: 'not_configured' } };
+      if (!lines.length) return { data: { acknowledged: false, reason: 'no_lines' } };
+
+      if (!po?.sapPoNumber) throw new Error('poAcknowledge: po.sapPoNumber is required — a confirmation has to reference the order SAP holds');
+      if (!vendor?.sapVendorCode) throw new Error('poAcknowledge: vendor.sapVendorCode is required');
+
+      const payload = {
+        po_number: po.sapPoNumber,
+        vendor: vendor.sapVendorCode,
+        acknowledgement: {
+          acknowl_no: acknowledgementNo || '',
+          confirmations: lines.map((line) => ({
+            item_no: String(line.line),
+            deliv_date: sapDayIso(line.deliveryDate),
+            quantity: String(Number(line.quantity)),
+          })),
+        },
+      };
+
+      const { json, answer } = await postConfirmation({ config, secrets, path, payload, method: 'poAcknowledge', what: `PO acknowledgement for ${po.sapPoNumber}` });
+
+      return {
+        data: { acknowledged: true, message: json.MESSAGE || null, warnings: answer.warnings },
+        log: {
+          vendorId: vendor.vendorId,
+          payload: { request: payload, response: { TYPE: json.TYPE, MESSAGE: json.MESSAGE, MESSAGES: answer.messages } },
+          status: 'SUCCESS',
+          documentRef: po.sapPoNumber,
+        },
+      };
+    },
+
     // --- Delivery and goods receipt ------------------------------------
 
-    // Inbound delivery (VL31N) — ADR-0049. The standard OData write
+    // Inbound delivery (VL31N) — ADR-0049, in the format of the SAP team's
+    // own endpoint, zasn/post (ADR-0050). The standard OData write
     // (API_INBOUND_DELIVERY_SRV) 401s on this tenant's gateway, like every
-    // standard OData service here, so this speaks a custom Z REST endpoint,
-    // the same as VENDOR_CR and zasset_po/create. Its contract is the one
-    // docs/abap-requests/inbound-delivery.md asks the ABAP team for.
+    // standard OData service here, so this speaks a custom Z REST endpoint.
+    // zasn/post writes LA confirmations to the order, and the order's
+    // confirmation control key makes SAP create the inbound delivery from
+    // them (confirmed by the buyer's MM consultant, 2026-12-18). The same
+    // endpoint takes an `acknowledgement` block, and this sends both in one
+    // call for the lines this shipment is the first to carry (ADR-0051,
+    // AsnItem.acknowledges). A line already acknowledged is left out of the
+    // block — SAP replaces a line's AB rows, so sending it again would
+    // overwrite the earlier promise — and with no such line there is no block.
     //
-    // **Not yet confirmed live.** So there is no default path: until a tenant's
-    // connection names one (inboundDeliveryCreatePath), this sends nothing,
-    // logs nothing and answers `{ created: false }` — the shipment stays a
-    // portal record and the goods receipt is matched by PO, as it always was.
-    // Throwing not_implemented instead would write a FAILED call into the
-    // buyer's SAP log for every shipment, for a request that was never made.
-    // `pos` lists every order the lines belong to (a shipment can carry
-    // several — ASN design V2); `po` is the first, and is all a caller of
-    // the single-order shape passes.
+    // What the portal asked the ABAP team to add (docs/abap-requests/
+    // po-confirmations.md): `portal_asn` as the idempotency key, `DELIVERY`
+    // on every success, and a vendor check. Until then a success with no
+    // DELIVERY fails below, which is the honest answer.
+    //
+    // No default path: until a tenant's connection names one
+    // (inboundDeliveryCreatePath), this sends nothing, logs nothing and
+    // answers `{ created: false }` — the shipment stays a portal record and
+    // the goods receipt is matched by PO, as it always was. Throwing
+    // not_implemented instead would write a FAILED call into the buyer's SAP
+    // log for every shipment, for a request that was never made.
+    //
+    // zasn/post takes one order per request, and the portal holds one
+    // delivery number per shipment. A shipment whose lines span several
+    // orders (ASN design V2) is therefore not sent: it answers
+    // `{ created: false, reason: 'multiple_orders' }` and stays a portal
+    // record, rather than becoming several deliveries the portal could not
+    // track or cancel. `pos` lists every order the lines belong to; `po` is
+    // the first, and is all a caller of the single-order shape passes.
     inboundDeliveryCreate: async ({ asn, po, pos, vendor } = {}) => {
       const path = config.inboundDeliveryCreatePath;
       if (!path) return { data: { created: false, reason: 'not_configured' } };
@@ -1877,82 +2002,52 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
       if (asn.items.some((item) => !lineSapPo(item))) {
         throw new Error('inboundDeliveryCreate: every line\'s order needs its SAP number — a delivery has to reference the orders SAP holds');
       }
+      const orders = [...new Set(asn.items.map(lineSapPo))];
+      if (orders.length > 1) return { data: { created: false, reason: 'multiple_orders', orders } };
 
-      const base = String(config.baseUrl || '').replace(/\/$/, '');
-      const url = `${base}${path}${config.sapClient ? `?sap-client=${encodeURIComponent(config.sapClient)}` : ''}`;
-      const headers = { ...baseHeaders(config, secrets), 'Content-Type': 'application/json' };
-
+      // One date for every line, so SAP makes one delivery of them.
+      const delivDate = sapDayIso(asn.estimatedDeliveryDate);
+      const confirmation = (item) => ({
+        item_no: String(item.line),
+        deliv_date: delivDate,
+        quantity: String(Number(item.shippedQuantity)),
+      });
+      const acknowledges = asn.items.filter((item) => item.acknowledges);
       const payload = {
-        VENDOR: vendor.sapVendorCode,
-        PO_NUMBER: po.sapPoNumber,
-        // The idempotency key the endpoint is asked to honour, kept in its
-        // Z-table ZVP_ASN_HDR: a retry after a timeout must get back the
-        // delivery the first attempt made, not a second one (ASN design D1).
-        PORTAL_ASN: asn.id,
-        // LIKP-LIFEX: the supplier's invoice / challan number, which MIGO
-        // also shows as the delivery note.
-        INVOICE_NO: asn.invoiceReference || '',
-        INVOICE_DATE: isoToSapDay(asn.invoiceDate),
-        DELIVERY_DATE: isoToSapDay(asn.estimatedDeliveryDate),
-        // LIKP-LFUHR, HHMMSS; blank when the supplier gave no time.
-        ARRIVAL_TIME: asn.arrivalTime ? `${asn.arrivalTime.replace(':', '')}00` : '',
-        SHIP_DATE: isoToSapDay(asn.shipDate),
-        BILL_OF_LADING: asn.trackingNumber || '',
-        MEANS_OF_TRANSPORT_ID: asn.vehicleNumber || '',
-        VEHICLE_TYPE: asn.vehicleType || '',
-        CARRIER: asn.carrierName || '',
-        TRANSPORTER_GSTIN: asn.transporterGstin || '',
-        DRIVER_MOBILE: asn.driverMobile || '',
-        EWAY_BILL: asn.ewayBillNo || '',
-        EWAY_BILL_DATE: isoToSapDay(asn.ewayBillDate),
-        PACKAGES: asn.packages == null ? '' : String(asn.packages),
-        GROSS_WEIGHT: asn.grossWeightKg == null ? '' : Number(asn.grossWeightKg).toFixed(3),
-        WEIGHT_UNIT: asn.grossWeightKg == null ? '' : 'KG',
-        TAXABLE_VALUE: asn.taxableValue == null ? '' : sapAmount(asn.taxableValue),
-        INVOICE_VALUE: asn.invoiceValue == null ? '' : sapAmount(asn.invoiceValue),
-        ITEMS: asn.items.map((item) => ({
-          // Per line: one delivery may carry lines of several orders.
-          // PO_NUMBER above is the first order, for a single-order endpoint.
-          PO_NUMBER: lineSapPo(item),
-          PO_ITEM: String(item.line).padStart(5, '0'),
-          // MENGE, three places — see poAssetCreate.
-          QUANTITY: Number(item.shippedQuantity).toFixed(3),
-          // SAP's own internal unit code, as stored; see poAssetCreate for why
-          // this is not routed through the ISO MEINS registry.
-          UNIT: String(item.uom || 'EA').trim().toUpperCase(),
-        })),
+        po_number: orders[0],
+        vendor: vendor.sapVendorCode,
+        ...(acknowledges.length ? {
+          acknowledgement: {
+            acknowl_no: po.acknowledgementNo || '',
+            confirmations: acknowledges.map(confirmation),
+          },
+        } : {}),
+        shipment: {
+          // The idempotency key: a retry after a timeout must get back the
+          // delivery the first attempt made, not a second one (ASN design D1).
+          portal_asn: asn.id,
+          confirmations: asn.items.map(confirmation),
+        },
       };
 
-      const response = await abortableFetch(
-        url,
-        { method: 'POST', headers, body: JSON.stringify(payload) },
-        timeoutFor('inboundDeliveryCreate', config),
-      );
-      const text = await response.text();
-      let json = {};
-      try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-
-      const { failed, message: failure, results } = bulkWriteFailure(json);
-      if (!response.ok || failed) {
-        const error = new Error(`SAP inbound delivery create POST ${path} failed for ${asn.id}: ${failure || json.raw || `${response.status} ${response.statusText}`}`);
-        error.status = response.status;
-        throw error;
-      }
+      const { json, answer } = await postConfirmation({ config, secrets, path, payload, method: 'inboundDeliveryCreate', what: `inbound delivery create for ${asn.id}` });
 
       // Success without a number is a failure — the same rule poAssetCreate
-      // applies to PO_NUMBER, for the same reason.
+      // applies to PO_NUMBER, for the same reason. zasn/post answered exactly
+      // this before the ABAP change was asked for: the delivery existed in
+      // SAP, but the portal could neither show nor cancel it.
       const delivery = String(json.DELIVERY || '').trim();
       if (!delivery) {
-        const error = new Error(`SAP inbound delivery create POST ${path} reported success but returned no DELIVERY: ${json.MESSAGE || text}`);
-        error.status = response.status;
+        const error = new Error(`SAP inbound delivery create POST ${path} reported success but returned no DELIVERY: ${json.MESSAGE || ''}`);
+        error.logPayload = { request: payload, response: json };
         throw error;
       }
 
       return {
-        data: { created: true, delivery, message: json.MESSAGE || null },
+        data: { created: true, delivery, message: json.MESSAGE || null, warnings: answer.warnings },
         log: {
           vendorId: vendor.vendorId,
-          payload: { request: payload, response: { TYPE: json.TYPE, MESSAGE: json.MESSAGE, DELIVERY: delivery, RESULTS: results } },
+          payload: { request: payload, response: { TYPE: json.TYPE, MESSAGE: json.MESSAGE, DELIVERY: delivery, MESSAGES: answer.messages } },
           status: 'SUCCESS',
           documentRef: delivery,
         },
@@ -2035,32 +2130,16 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
       if (!path) return { data: { cancelled: false, reason: 'not_configured' } };
       if (!asn?.sapInboundDelivery) throw new Error('inboundDeliveryCancel: asn.sapInboundDelivery is required');
 
-      const base = String(config.baseUrl || '').replace(/\/$/, '');
-      const url = `${base}${path}${config.sapClient ? `?sap-client=${encodeURIComponent(config.sapClient)}` : ''}`;
-      const headers = { ...baseHeaders(config, secrets), 'Content-Type': 'application/json' };
-      const payload = { DELIVERY: asn.sapInboundDelivery, PORTAL_ASN: asn.id };
-
-      const response = await abortableFetch(
-        url,
-        { method: 'POST', headers, body: JSON.stringify(payload) },
-        timeoutFor('inboundDeliveryCancel', config),
-      );
-      const text = await response.text();
-      let json = {};
-      try { json = text ? JSON.parse(text) : {}; } catch { json = { raw: text }; }
-
-      const { failed, message: failure, results } = bulkWriteFailure(json);
-      if (!response.ok || failed) {
-        const error = new Error(`SAP inbound delivery delete POST ${path} failed for ${asn.sapInboundDelivery}: ${failure || json.raw || `${response.status} ${response.statusText}`}`);
-        error.status = response.status;
-        throw error;
-      }
+      // zasn/cancel (ADR-0050): deletes the delivery, and with it the LA rows
+      // it made on the order; the AB rows of an acknowledgement stay.
+      const payload = { portal_asn: asn.id, delivery: asn.sapInboundDelivery };
+      const { json, answer } = await postConfirmation({ config, secrets, path, payload, method: 'inboundDeliveryCancel', what: `inbound delivery delete for ${asn.sapInboundDelivery}` });
 
       return {
-        data: { cancelled: true, delivery: asn.sapInboundDelivery },
+        data: { cancelled: true, delivery: asn.sapInboundDelivery, warnings: answer.warnings },
         log: {
           vendorId: vendorId || asn.vendorId,
-          payload: { request: payload, response: { TYPE: json.TYPE, MESSAGE: json.MESSAGE, RESULTS: results } },
+          payload: { request: payload, response: { TYPE: json.TYPE, MESSAGE: json.MESSAGE, MESSAGES: answer.messages } },
           status: 'SUCCESS',
           documentRef: asn.sapInboundDelivery,
         },
@@ -2326,12 +2405,15 @@ module.exports = {
     { name: 'poDetailPath', label: 'Single order/RFQ detail path (custom Z REST — the source of each PO line\'s INV_PLANNO, and confirmed live for RFQ document numbers too)', type: 'text', default: '/zpo_grn/Detail' },
     { name: 'assetPoCreatePath', label: 'Asset purchase order create path (custom Z REST, ME21N with account assignment A — the one document the portal creates in SAP)', type: 'text', default: '/zasset_po/create' },
     { name: 'assetPoDocType', label: 'Purchasing document type (BSART) for an asset PO', type: 'text', default: 'NB' },
-    // No defaults, on purpose: blank is "off" (ADR-0049). Set these only once
-    // the endpoints in docs/abap-requests/inbound-delivery.md exist and have
-    // been checked against this system.
-    { name: 'inboundDeliveryCreatePath', label: 'Inbound delivery create path (custom Z REST, VL31N) — blank keeps shipments portal-only', type: 'text' },
+    // No defaults, on purpose: blank is "off" (ADR-0049, ADR-0050). Set these
+    // only once the endpoints in docs/abap-requests/po-confirmations.md exist
+    // and have been checked against this system. poAcknowledgePath and
+    // inboundDeliveryCreatePath are expected to name the same endpoint
+    // (zasn/post); they are separate so either can be switched on alone.
+    { name: 'poAcknowledgePath', label: 'PO acknowledgement path (custom Z REST, zasn/post with an acknowledgement block — AB confirmations) — blank keeps acknowledgements portal-only', type: 'text' },
+    { name: 'inboundDeliveryCreatePath', label: 'Inbound delivery create path (custom Z REST, zasn/post with a shipment block — VL31N) — blank keeps shipments portal-only', type: 'text' },
     { name: 'inboundDeliveryChangePath', label: 'Inbound delivery change path (custom Z REST, VL32N) — needed to change a shipment SAP already has a delivery for', type: 'text' },
-    { name: 'inboundDeliveryCancelPath', label: 'Inbound delivery delete path (custom Z REST, VL32N) — needed to cancel a shipment SAP already has a delivery for', type: 'text' },
+    { name: 'inboundDeliveryCancelPath', label: 'Inbound delivery delete path (custom Z REST, zasn/cancel — VL32N) — needed to cancel a shipment SAP already has a delivery for', type: 'text' },
     { name: 'invoicePlanPath', label: 'Invoicing plan display path (custom Z REST, FPLA/FPLT — confirmed live)', type: 'text', default: '/zinv_milestone/plan' },
     { name: 'invoicePlanUpdatePath', label: 'Invoicing plan update path (custom Z REST, FPLA/FPLT — confirmed live)', type: 'text', default: '/zinv_plan/update' },
     // Invoicing-plan customizing (IMG values, per SAP client — see

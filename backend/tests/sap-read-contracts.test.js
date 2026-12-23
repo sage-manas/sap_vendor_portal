@@ -1120,6 +1120,7 @@ describe('zpo_grn_vendor/Detail — the live contract (order parties)', () => {
       vendorCode: '1120250081',
       vendorGstin: '27AAECK4821M1Z6',
       buyerGstin: '07AAACC1206D2ZJ',
+      docType: 'NB',
     });
   });
 });

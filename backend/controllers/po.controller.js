@@ -2,6 +2,7 @@ const { prisma, rawPrisma } = require('../db/prisma');
 const ApiError = require('../utils/ApiError');
 const asyncHandler = require('../utils/asyncHandler');
 const { getSapAdapterForClient } = require('../sap');
+const { SapDriverError } = require('../sap/contract');
 const { EVENTS, emitToVendor, emitToProcurement } = require('../utils/socketEmitter');
 const { recordAudit } = require('../utils/audit');
 const { AUDIT_ACTIONS } = require('../config/auditActions');
@@ -31,6 +32,9 @@ const { markPending } = require('../jobs/syncState');
 const { ASN_STATUS, ASN_CANCELLABLE, ASN_WITHDRAWN, PO_STATUS } = require('../config/statuses');
 const { settingValue } = require('../config/tenantSettings');
 const {
+  acknowledgeShippedLines,
+  releaseAcknowledgedLines,
+  withSapDelivery,
   ASN_INCLUDE,
   formatAsn,
   sapLinesOf,
@@ -44,10 +48,11 @@ const {
   withShippableQuantities,
 } = require('../services/asn.service');
 
-// An order can take a shipment once acknowledged, and keeps taking them
+// An order can take a shipment from the start (its first one acknowledges it,
+// ADR-0051), and keeps taking them
 // (partial shipments) while it is Dispatched. Delivered means every line is
 // in; the open-quantity check would refuse anything anyway.
-const SHIPPABLE_PO_STATUSES = [PO_STATUS.ACKNOWLEDGED, PO_STATUS.DISPATCHED];
+const SHIPPABLE_PO_STATUSES = [PO_STATUS.OPEN, PO_STATUS.ACKNOWLEDGED, PO_STATUS.DISPATCHED];
 
 // A random 6-digit suffix on a per-tenant-unique id — see createWithUniqueId's
 // header for why this needs a retry rather than a plain `create`.
@@ -242,14 +247,23 @@ const getSapPoDetail = asyncHandler(async (req, res, next) => {
   res.json({ order, source });
 });
 
-// @desc    Acknowledge PO — a portal-only record. The supplier is telling the
-//          buying team, here; nothing is written to SAP and no SAP call is
-//          logged. (It used to PATCH an extension field on the SAP order when
-//          one was configured.)
+// @desc    Acknowledge PO (ADR-0050). The supplier accepts the order and may
+//          say what they promise per line — a delivery date and a quantity —
+//          and give their own reference (EKPO-LABNR).
+//
+//          Where the buyer's SAP connection can take it (poAcknowledgePath),
+//          this is written to the order SAP holds as AB confirmations, and SAP
+//          goes first: the order is Acknowledged in the portal only once SAP
+//          has accepted it, the same ordering as the invoice-plan write. A
+//          refusal leaves the order Open and tells the supplier SAP's reason.
+//
+//          Where it cannot — no path, a driver that does not implement it, an
+//          order the portal awarded and SAP has not numbered yet — this is the
+//          portal record it always was, and says so in `sap.sent`.
 // @route   PUT /api/pos/:id/acknowledge
-// @access  Public
+// @access  Supplier (po:acknowledge), own orders only
 const acknowledgePO = asyncHandler(async (req, res, next) => {
-  const po = await prisma.purchaseOrder.findFirst({ where: scopedWhere(req, { id: req.params.id }) });
+  const po = await prisma.purchaseOrder.findFirst({ where: scopedWhere(req, { id: req.params.id }), include: PO_INCLUDE });
   if (!po) {
     return next(ApiError.notFound('Purchase Order not found'));
   }
@@ -258,12 +272,90 @@ const acknowledgePO = asyncHandler(async (req, res, next) => {
     return next(ApiError.badRequest(`Purchase Order cannot be acknowledged in '${po.status}' state`));
   }
 
-  await prisma.purchaseOrder.update({ where: { pk: po.pk }, data: { acknowledgedAt: new Date() } });
-  const updated = await syncPoStatus(prisma, po.pk);
+  const { acknowledgementNo, lines = [] } = req.body || {};
+
+  // Each confirmed line is a line of this order, promises no more than it
+  // orders, and is not already late. SAP would accept a past date with a
+  // warning; a promise to deliver yesterday is not one a buyer can plan on.
+  const itemByLine = new Map(po.items.map((item) => [item.line, item]));
+  const today = new Date().toISOString().slice(0, 10);
+  for (const confirmed of lines) {
+    const item = itemByLine.get(confirmed.line);
+    if (!item) {
+      return next(ApiError.badRequest(`Order ${po.id} has no line ${confirmed.line}.`));
+    }
+    if (milli(confirmed.quantity) > milli(item.quantity)) {
+      return next(ApiError.badRequest(`Line ${confirmed.line}: you can confirm at most ${toQty(item.quantity)} ${item.uom}, the quantity ordered.`));
+    }
+    if (confirmed.deliveryDate < today) {
+      return next(ApiError.badRequest(`Line ${confirmed.line}: the delivery date cannot be in the past.`));
+    }
+  }
+
+  // SAP first. Only an order SAP holds, from a supplier SAP knows, can carry
+  // a confirmation; anything else is acknowledged in the portal alone.
+  const sapResult = { sent: false, warnings: [] };
+  const vendor = po.sapPoNumber
+    ? await prisma.vendor.findFirst({ where: { vendorId: po.vendorId } })
+    : null;
+  if (po.sapPoNumber && vendor?.sapVendorCode) {
+    const sap = await getSapAdapterForClient(req.clientId);
+    let result;
+    try {
+      result = await sap.poAcknowledge({ po: formatPo(po), vendor, acknowledgementNo, lines });
+    } catch (error) {
+      // A driver that has no acknowledgement write (ecc_rfc today) is the
+      // same as a connection with no path: a portal record.
+      if (error.code === 'not_implemented') {
+        result = { acknowledged: false, reason: 'not_implemented' };
+      } else if (error.code === 'sap_circuit_open') {
+        return next(new ApiError(503, 'Your buyer\'s SAP is not answering right now, so the order has not been acknowledged. Try again in a few minutes.', { reason: 'sap_unavailable' }));
+      } else if (error instanceof SapDriverError) {
+        // SAP's own sentence is meant for a person; the rest of the driver's
+        // message (our endpoint path, the HTTP status) stays in the SAP log.
+        const said = error.cause?.sapMessage;
+        return next(new ApiError(
+          502,
+          `SAP did not accept the acknowledgement${said ? `: "${said}"` : ''}. The order is still open; nothing was changed.`,
+          { reason: 'sap_po_acknowledge_refused' },
+        ));
+      } else {
+        throw error;
+      }
+    }
+    if (result?.reason === 'no_lines') {
+      return next(ApiError.badRequest(
+        'Your buyer\'s SAP records the delivery you commit to. Give a delivery date and quantity for each line you confirm.',
+        { reason: 'confirmation_lines_required' },
+      ));
+    }
+    sapResult.sent = Boolean(result?.acknowledged);
+    sapResult.warnings = result?.warnings || [];
+  }
+
+  const updated = await prisma.$transaction(async (tx) => {
+    await tx.purchaseOrder.update({
+      where: { pk: po.pk },
+      data: { acknowledgedAt: new Date(), acknowledgementNo: acknowledgementNo ?? null },
+    });
+    for (const confirmed of lines) {
+      await tx.purchaseOrderItem.update({
+        where: { pk: itemByLine.get(confirmed.line).pk },
+        data: {
+          confirmedDeliveryDate: new Date(`${confirmed.deliveryDate}T00:00:00Z`),
+          confirmedQuantity: confirmed.quantity,
+        },
+      });
+    }
+    return syncPoStatus(tx, po.pk);
+  });
 
   res.json({
     message: 'Purchase Order acknowledged successfully',
     po: formatPo(updated),
+    // `warnings` are SAP's own W messages ("Delivery date: next workday is
+    // 21.12.2026") — accepted, but worth the supplier reading.
+    sap: sapResult,
   });
 });
 
@@ -377,9 +469,7 @@ const prepareShipment = async (req, defaultPoId, body, { asnId } = {}) => {
       throw ApiError.badRequest(`Order ${po.id} has been deleted in SAP. Nothing can be shipped against it.`);
     }
     if (!SHIPPABLE_PO_STATUSES.includes(po.status)) {
-      throw ApiError.badRequest(po.status === PO_STATUS.OPEN
-        ? `Acknowledge order ${po.id} before you send shipment details.`
-        : `Cannot send shipment details for order ${po.id} with status '${po.status}'.`);
+      throw ApiError.badRequest(`Cannot send shipment details for order ${po.id} with status '${po.status}'.`);
     }
   }
 
@@ -392,7 +482,7 @@ const prepareShipment = async (req, defaultPoId, body, { asnId } = {}) => {
     if (!poItem) {
       throw ApiError.badRequest(`Item with line number ${asnItem.line} does not exist on ${nameOrders ? po.id : 'this Purchase Order'}`);
     }
-    if (isServiceLine(poItem)) {
+    if (isServiceLine(poItem, po)) {
       throw ApiError.badRequest(`Line ${asnItem.line}${where} is a service line. Services are confirmed by a service entry sheet in SAP, not shipped.`);
     }
     return {
@@ -516,10 +606,25 @@ const shipmentHeader = (body, prepared) => ({
   grossWeightKg: body.grossWeightKg ?? null,
 });
 
-const lineRows = (clientId, prepared) => prepared.shippedItems.map(({ plant: _plant, ...item }) => ({ clientId, ...item }));
+// `acknowledged`: the lines this shipment is the first to carry (ADR-0051).
+const lineRows = (clientId, prepared, acknowledged) => prepared.shippedItems.map(({ plant: _plant, ...item }) => ({
+  clientId, ...item, acknowledges: acknowledged.has(`${item.poId}:${item.line}`),
+}));
+
+// SAP takes one order per call and makes one delivery of it (ADR-0050), so a
+// shipment carries lines of one order. Shipments across several exist from
+// before this rule; those can still be changed, received and cancelled, but
+// not extended to another order.
+const assertOneOrder = (prepared, alreadyOn = []) => {
+  const ids = prepared.pos.map((po) => po.id);
+  if (ids.length > 1 && ids.some((id) => !alreadyOn.includes(id))) {
+    throw ApiError.badRequest('One shipment carries lines of one purchase order. Send a separate ASN for each order.', { reason: 'multiple_orders' });
+  }
+};
 
 const createAsn = async (req, defaultPoId, body, { inTransaction } = {}) => {
   const prepared = await prepareShipment(req, defaultPoId, body);
+  assertOneOrder(prepared);
   const { vendorId, pos, documentIds, lockOrder } = prepared;
   const { clientId } = req;
   const approvalRequired = settingValue(req.client, 'shipments.asnApprovalRequired');
@@ -534,18 +639,23 @@ const createAsn = async (req, defaultPoId, body, { inTransaction } = {}) => {
       await lockOrders(tx, clientId, lockOrder);
       await checkShipmentInTx(tx, { clientId, prepared, body });
 
+      const header = shipmentHeader(body, prepared);
+      const acknowledged = await acknowledgeShippedLines(tx, {
+        pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
+      });
+
       const created = await tx.aSN.create({
         data: {
           id: asnId,
           vendorId,
-          ...shipmentHeader(body, prepared),
+          ...header,
           // Held for the tenant admin when the workspace requires it; SAP
           // hears of it only once approved (approveAsn).
           status: approvalRequired ? ASN_STATUS.PENDING_APPROVAL : ASN_STATUS.SUBMITTED,
           // Filled by jobs/handlers/createInboundDelivery.js once SAP has
           // created the delivery (ADR-0049) — never here, and never invented.
           sapInboundDelivery: null,
-          items: { create: lineRows(clientId, prepared) },
+          items: { create: lineRows(clientId, prepared, acknowledged) },
         },
       });
 
@@ -613,6 +723,7 @@ const updateAsn = asyncHandler(async (req, res) => {
   }
 
   const prepared = await prepareShipment(req, null, body, { asnId: before.id });
+  assertOneOrder(prepared, before.items.map((item) => item.poId));
   const key = (item) => `${item.poId}:${item.line}`;
   const approvalRequired = settingValue(req.client, 'shipments.asnApprovalRequired');
   const resubmitted = before.status === ASN_STATUS.REJECTED;
@@ -652,11 +763,16 @@ const updateAsn = asyncHandler(async (req, res) => {
     }
     await checkShipmentInTx(tx, { clientId, prepared, body, excludeAsnId: before.id });
 
+    const header = shipmentHeader(body, prepared);
+    await releaseAcknowledgedLines(tx, before.pk);
+    const acknowledged = await acknowledgeShippedLines(tx, {
+      pos: prepared.pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
+    });
     await tx.asnItem.deleteMany({ where: { asnPk: before.pk } });
     await tx.aSN.update({
       where: { pk: before.pk },
       data: {
-        ...shipmentHeader(body, prepared),
+        ...header,
         ...(resubmitted ? {
           status: approvalRequired ? ASN_STATUS.PENDING_APPROVAL : ASN_STATUS.SUBMITTED,
           rejectedAt: null,
@@ -665,7 +781,7 @@ const updateAsn = asyncHandler(async (req, res) => {
         } : {}),
         ...(reapproval ? { status: ASN_STATUS.PENDING_APPROVAL, approvedAt: null, approvedBy: null } : {}),
         ...(sapChanged ? { sapLines: sapLinesOf(prepared.shippedItems) } : {}),
-        items: { create: lineRows(clientId, prepared) },
+        items: { create: lineRows(clientId, prepared, acknowledged) },
       },
     });
 
@@ -805,6 +921,7 @@ const cancelAsnFor = async (req, asnId, { poId } = {}) => {
 
     const current = await tx.aSN.findFirst({ where });
     assertCancellable(current);
+    await releaseAcknowledgedLines(tx, current.pk);
 
     const updated = await tx.aSN.update({
       where: { pk: current.pk },
@@ -954,6 +1071,7 @@ const rejectAsn = asyncHandler(async (req, res) => {
     if (!count) {
       throw ApiError.badRequest(`Only a shipment waiting for approval can be rejected; this one is '${before.status}'.`);
     }
+    await releaseAcknowledgedLines(tx, before.pk);
     for (const po of pos) {
       await syncPoStatus(tx, po.pk, { shipmentWithdrawn: true });
     }
@@ -986,7 +1104,7 @@ const getASNForPO = asyncHandler(async (req, res, next) => {
   // Every shipment with a line on this order, including one shared with
   // the supplier's other orders.
   const asns = await prisma.aSN.findMany({ where: { items: { some: { poId: req.params.id } } }, include: ASN_INCLUDE, orderBy: { createdAt: 'desc' } });
-  res.json(await withPoNumbers(asns.map(formatAsn)));
+  res.json(await withPoNumbers(await withSapDelivery(req.clientId, asns.map(formatAsn))));
 });
 
 // @desc    Get all ASNs for current vendor
@@ -1026,7 +1144,7 @@ const getASNs = asyncHandler(async (req, res, next) => {
 
   res.json({
     // Each shipment's orders by SAP's number (utils/poNumbers.js).
-    asns: await withPoNumbers(asns.map(formatAsn)),
+    asns: await withPoNumbers(await withSapDelivery(req.clientId, asns.map(formatAsn))),
     pagination: {
       total,
       page,

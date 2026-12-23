@@ -32,7 +32,7 @@ const NOT_A_LIST = new Set([
   'GET /vendors/profile', 'GET /vendors/sap-reference-data', 'GET /vendors/performance', 'GET /vendors/:id', 'GET /vendors/:id/approval-preview',
   'GET /workspace/overview', 'GET /workspace/settings',
   'GET /users/roles', 'GET /users/:id',
-  'GET /rfqs/:id', 'GET /rfqs/:id/evaluate', 'GET /rfqs/:id/export',
+  'GET /rfqs/:id', 'GET /rfqs/:id/evaluate', 'GET /rfqs/:id/export', 'GET /rfqs/:id/pdf',
   'GET /pos/:id', 'GET /pos/:id/invoice-plan', 'GET /pos/:id/asn',
   // One order's detail, read live from SAP: its lines, not a collection.
   'GET /pos/:id/sap-detail',

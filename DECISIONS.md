@@ -5,6 +5,102 @@ Each entry: the call, why, and what it costs.
 
 ---
 
+## ADR-0051 — The first shipment acknowledges the order; there is no separate acknowledgement step
+
+**Purchase orders · 2026-12-21 · Accepted**
+
+**Context.** ADR-0050 kept acknowledging an order and shipping it as two supplier actions,
+and noted that one `zasn/post` call could carry both. The product owner decided on
+2026-12-21 that suppliers will not acknowledge separately.
+
+**Decision.**
+
+- **One call.** An ASN's `zasn/post` carries the `shipment` block and, for the lines no
+  earlier shipment acknowledged, the `acknowledgement` block (`AsnItem.acknowledges`
+  records which). SAP replaces a line's AB rows, so a second shipment of a line sends
+  `shipment` only: acknowledging the smaller remainder would overwrite the first promise.
+- **One order per ASN.** `zasn/post` takes one order. A new ASN with lines of several is
+  refused (`multiple_orders`); one sent before this rule can still be changed, not extended.
+- **What the supplier sees** comes from one module, `purchase-order/orderStage.js`:
+  nothing shipped is "To acknowledge" (Confirm and ship); some shipped is "Acknowledged ·
+  Partially shipped" (Send shipment); all shipped is "Acknowledged · Fully shipped". The
+  stored statuses do not change. A stored `Acknowledged` with nothing shipped (from before
+  this rule, or after its only ASN was cancelled) reads "To acknowledge".
+- **SAP's answer is shown beside the status.** The call is made by a job after submit, so
+  the order can read "Acknowledged" before SAP has agreed. `GET /asns` returns
+  `sapDelivery` (sending, confirmed, refused with SAP's reason, awaiting approval), and
+  `asn:sap_updated` refreshes it.
+- **`acknowl_no` is optional.** Given with the first shipment, kept on the order, shown on
+  later ones, sent as an empty string when blank.
+- `PUT /pos/:id/acknowledge` stays for API callers. No screen uses it.
+
+**Consequences.**
+
+1. A buyer gets no acceptance before goods are on the way. An order a supplier will ship
+   in six weeks reads "To acknowledge" for six weeks.
+2. Cancelling a line's first shipment releases its acknowledgement in the portal, and the
+   next shipment sends it again. SAP keeps the AB rows in between (`zasn/cancel` removes
+   only the delivery), and the new ones replace them.
+3. An order of services only has nothing to ship, so it stays "To acknowledge" with no
+   action until its service entry in SAP moves it on.
+4. Both blocks go through or neither does, so SAP must write them in one commit
+   (`docs/abap-requests/po-confirmations.md`). Untested against the real endpoint.
+
+---
+
+## ADR-0050 — Acknowledgement and shipment both go to SAP as PO confirmations, through the SAP team's own zasn/post
+
+**SAP integration · 2026-12-21 · Accepted**
+
+**Context.** ADR-0049 built the inbound-delivery write against a contract the portal
+wrote (`docs/abap-requests/inbound-delivery.md`), and switched it off until SAP built it.
+SAP built something else first: `zasn/post`, which writes confirmation rows to a PO line
+(EKES). Tested live on 2026-12-18, LA rows from it create an inbound delivery (confirmed
+by the buyer's MM consultant), and AB rows are the standard order acknowledgement.
+Meanwhile "Acknowledge PO" was a portal-only record that SAP, MRP and the buyer never
+saw. The live endpoint returned no delivery number and had no idempotency key, no delete
+and no vendor check.
+
+**Decision.** Use the SAP team's format, and ask for what the portal needs on top of it
+(`docs/abap-requests/po-confirmations.md`).
+
+- **One endpoint, two optional blocks.** `acknowledgement` (AB rows plus EKPO-LABNR) and
+  `shipment` (LA rows, which create the delivery). They stay two separate user actions,
+  so the portal sends one block per call. Combining them in one call was considered and
+  is supported by the request shape, but has no button yet.
+- **`poAcknowledge`, a new contract method.** It is `needsLiveDocument`, so conformance
+  skips it. SAP replaces a line's AB rows rather than adding to them, so it is safe to
+  repeat. `acknowledgePO` calls SAP first and changes the order only on success; a
+  refusal leaves it Open and shows SAP's sentence. Lines are optional in the request,
+  but a connection with a path needs them (an AB row has a date, and the portal holds no
+  delivery date for a PO line), so a body-less acknowledgement there is a 400.
+- **Portal record where SAP cannot take it:** no `poAcknowledgePath`, an `ecc_rfc`
+  connection (not_implemented), an order with no SAP number yet, or a vendor with no SAP
+  code. The response says which with `sap.sent`.
+- **The inbound-delivery methods keep their ADR-0049 behaviour** and change only the
+  wire format. The idempotency key moves from `PORTAL_ASN` to `shipment.portal_asn`,
+  `DELIVERY` is still required on success, and delete goes to `zasn/cancel`.
+- **One order per delivery.** `zasn/post` takes one PO and the portal keeps one delivery
+  per shipment, so a shipment across several orders is not sent (`multiple_orders`) and
+  stays a portal record.
+- **Warnings are not failures.** This envelope reports SAP's BAPIRET2 list in `MESSAGES`,
+  with W rows on successes ("next workday is 21.12.2026"). Only E and A fail a call. W
+  text is returned to the caller.
+
+**Consequences.**
+
+1. The shipment request no longer carries the invoice number, vehicle, e-way bill or
+   bill of lading. `zasn/post` has no fields for them, so LIKP-LIFEX and the transport
+   fields stay empty unless SAP adds them. This drops ADR-0049's decision D1 until then.
+2. A delivery can't be changed through the portal: `inboundDeliveryChangePath` stays
+   blank, so the supplier cancels and resends.
+3. Re-acknowledging after the order is Acknowledged is not offered yet, although SAP's
+   replace rule would make it safe.
+4. Untested against the real endpoints, like ADR-0049. The tests pin the format SAP
+   answered with on 2026-12-18 plus the fields asked for.
+
+---
+
 ## ADR-0049 — A shipment notice becomes an inbound delivery in SAP, through an endpoint switched off until it exists
 
 **SAP integration · 2026-11-20 · Accepted**

@@ -185,10 +185,11 @@ test.describe('demo flows, through the UI', () => {
     // --- The dashboard tells the supplier there is an order to acknowledge ---
     await expect(page.getByText(new RegExp(`awaiting acknowledgement.*${po.id}`))).toBeVisible();
 
-    // --- Acknowledge, by opening the order -------------------------------------
+    // --- Open the order ---------------------------------------------------------
     await page.goto('/pos');
     await page.getByPlaceholder('PO number or material').fill(po.id);
     await page.getByRole('button', { name: `Open ${po.id}` }).click();
+    await page.getByRole('button', { name: 'View full order' }).click();
 
     // --- The awarded PO downloads under the name the server chose --------------
     // CORS has to expose Content-Disposition for the browser to read it at all
@@ -204,18 +205,14 @@ test.describe('demo flows, through the UI', () => {
     ]).then(([d]) => d);
     expect(download.suggestedFilename()).toBe(`${po.id}.csv`);
 
-    // Opening the order acknowledged it — there is no button to press.
-    await expect(page.getByRole('button', { name: 'Acknowledge purchase order' })).toHaveCount(0);
-    // The reference header carries the order number as the heading and the
-    // status as a badge beside it, so the badge is read from the same section.
-    const poHeader = page.getByRole('heading', { name: po.id }).locator('xpath=ancestor::section[1]');
-    await expect(poHeader.getByText('Acknowledged', { exact: true })).toBeVisible();
-
-    // --- Ship -------------------------------------------------------------------
-    // The order's Send shipment tab leads to the ASN module's wizard, with this
-    // order's open line already chosen.
-    await page.getByRole('tab', { name: 'Send shipment' }).click();
-    await page.getByRole('button', { name: 'Create ASN for this order' }).click();
+    // --- Confirm and ship ---------------------------------------------------------
+    // There is no separate acknowledgement: the first shipment is it (ADR-0051).
+    // The button leads to the ASN wizard with this order's open line chosen.
+    // The page header carries the order number as the heading and the
+    // status as a badge beside it, so the badge is read from the same header.
+    const poHeader = page.getByRole('heading', { name: po.id }).locator('xpath=ancestor::header[1]');
+    await expect(poHeader.getByText('To acknowledge', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Confirm and ship' }).first().click();
     await expect(page).toHaveURL(new RegExp(`/asn\\?new=1&po=${po.id}`));
     await expect(page.getByRole('heading', { name: 'Create ASN', level: 1 })).toBeVisible();
 
@@ -259,7 +256,7 @@ test.describe('demo flows, through the UI', () => {
     // invoice on their behalf (PROJECT_CONTEXT.md §5.6), so the story ends once
     // the goods receipt they can act on has arrived.
     await page.goto('/pos');
-    await page.getByRole('tab', { name: /Delivery receipts/ }).click();
+    await page.getByRole('button', { name: /Delivery receipts/ }).click();
     // By SAP's material document number, which is what the receipt is called
     // once SAP has confirmed it — not the portal's own GRN- reference.
     await expect(page.getByText(shownNumber(grn, grn.sapMigoDoc)).first()).toBeVisible({ timeout: 30_000 });

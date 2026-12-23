@@ -309,6 +309,7 @@ const createMockDriver = ({ config = {} } = {}) => {
             shipToCity: null,
             shipToState: null,
             companyCode: po.companyCode || behaviour.companyCode,
+            docType: po.docType || null,
             currency: po.currency,
             netAmount: po.items.reduce((sum, item) => sum + item.netValue, 0),
             grossAmount: po.items.reduce((sum, item) => sum + item.netValue, 0),
@@ -790,6 +791,35 @@ const createMockDriver = ({ config = {} } = {}) => {
       },
     }),
 
+    // --- Purchase order acknowledgement ------------------------------------
+
+    // Mirrors zasn/post's acknowledgement block (ADR-0050): SAP replaces the
+    // line's AB confirmations, so the same acknowledgement twice is the same
+    // answer. A real SAP warns about a date in the past or on a non-working
+    // day; the simulator has no factory calendar, so it warns about neither.
+    //
+    // Where it differs on purpose: an acknowledgement with no lines. The real
+    // driver, once its path is set, refuses one ('no_lines' — an AB row needs
+    // a date). The simulator keeps it as a portal record instead, so the
+    // one-click acknowledgement the demo tenants and most test suites use
+    // still works; tests/po-acknowledge.test.js covers the refusal against
+    // the S/4 driver.
+    poAcknowledge: async ({ po, vendor, acknowledgementNo, lines = [] }) => {
+      if (!lines.length) return { data: { acknowledged: false, reason: 'portal_only' } };
+      return {
+        data: { acknowledged: true, message: 'PO Confirmation Updated Successfully', warnings: [] },
+        log: {
+          vendorId: vendor?.vendorId,
+          payload: {
+            po_number: po.sapPoNumber,
+            acknowledgement: { acknowl_no: acknowledgementNo || '', confirmations: lines.length },
+          },
+          status: 'SUCCESS',
+          documentRef: po.sapPoNumber,
+        },
+      };
+    },
+
     // --- Delivery and goods receipt ---------------------------------------
 
     // Mirrors the contract docs/abap-requests/inbound-delivery.md asks the
@@ -803,7 +833,7 @@ const createMockDriver = ({ config = {} } = {}) => {
         data: { created: true, delivery, existing: Boolean(existing) },
         log: {
           vendorId: vendor?.vendorId || asn.vendorId,
-          payload: { PORTAL_ASN: asn.id, INVOICE_NO: asn.invoiceReference, PO_NUMBER: po.sapPoNumber, DELIVERY: delivery, ITEMS: (asn.items || []).length },
+          payload: { PORTAL_ASN: asn.id, INVOICE_NO: asn.invoiceReference, PO_NUMBER: po.sapPoNumber, DELIVERY: delivery, ITEMS: (asn.items || []).length, ACKNOWLEDGED: (asn.items || []).filter((item) => item.acknowledges).length },
           status: 'SUCCESS',
           documentRef: delivery,
         },

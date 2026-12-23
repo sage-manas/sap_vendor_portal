@@ -521,9 +521,8 @@ model PurchaseOrder {
   // order (sweepPurchaseOrders.js). `plant` is deliberately NOT here: a PO
   // can span several plants across its lines, so it lives on
   // PurchaseOrderItem instead — see the note there. `docType` (SAP's BSART,
-  // e.g. 'NB') stays null for now: the Z endpoint this portal reads for a
-  // discovered order (zpo_grn_vendor/Detail) does not return it, and a
-  // portal-awarded order has no SAP document yet to have a type.
+  // e.g. 'NB', or 'ZSER' for a service order) is read from SAP's ledger by the
+  // sweep. A portal-awarded order has none until SAP holds the document.
   companyCode     String?
   purchasingOrg   String?
   purchasingGroup String?
@@ -536,6 +535,10 @@ model PurchaseOrder {
   status          PoStatus  @default(Open)
   createdDate     DateTime  @default(now())
   acknowledgedAt  DateTime?
+  // EKPO-LABNR: the supplier's own reference for this order (often their
+  // sales order number), given when they acknowledge it. SAP holds it per
+  // line; the portal sends the one value to every line it confirms (ADR-0050).
+  acknowledgementNo String?
 
   fromRfqId String?
   fromRfq   RFQ?    @relation(fields: [clientId, fromRfqId], references: [clientId, id])
@@ -597,6 +600,12 @@ model PurchaseOrderItem {
   // received.
   quantity     Decimal @db.Decimal(13, 3)
   grnQuantity  Decimal @default(0) @db.Decimal(13, 3)
+  // What the supplier promised when they acknowledged the order: the AB
+  // confirmation written to SAP (EKES, category AB) where the connection can
+  // write one (ADR-0050). Null on a line they did not confirm, and on every
+  // line of an order acknowledged before this existed.
+  confirmedDeliveryDate DateTime?
+  confirmedQuantity     Decimal?  @db.Decimal(13, 3)
   unitPrice    Decimal @db.Decimal(14, 2)
   netValue     Decimal @db.Decimal(14, 2)
   uom          String  @default("EA")
@@ -875,6 +884,11 @@ model AsnItem {
   // from shippedQuantity on a short or excess delivery — the API reports the
   // difference rather than this column storing it twice.
   receivedQuantity Decimal? @db.Decimal(13, 3)
+  // This shipment is the first to carry the PO line, so it also acknowledges
+  // it (ADR-0051): SAP gets an AB confirmation for the line with this
+  // shipment, and later shipments of the line send none. Cleared when the
+  // shipment is cancelled or rejected.
+  acknowledges     Boolean  @default(false)
 
   @@index([clientId, poId])
   @@map("asn_items")

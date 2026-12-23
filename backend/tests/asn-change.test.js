@@ -186,10 +186,13 @@ describe('a shipment SAP holds an inbound delivery for', () => {
     const { supplier } = await setup({ sapPoNumber: '4500022828' });
     const asn = await delivered(supplier);
 
-    const res = await change(supplier.token, asn.id, [line('PO-2026-CH1', 10, 7), line('PO-2026-CH2', 10, 1)]);
+    // Taken off the delivery first, so SAP no longer has line 20.
+    expect((await change(supplier.token, asn.id, [line('PO-2026-CH1', 10, 7)])).status).toBe(200);
+
+    const res = await change(supplier.token, asn.id, [line('PO-2026-CH1', 10, 7), line('PO-2026-CH1', 20, 1)]);
 
     expect(res.status).toBe(400);
-    expect(res.body.error).toMatch(/cannot take new lines \(PO-2026-CH2:10\)/);
+    expect(res.body.error).toMatch(/cannot take new lines \(PO-2026-CH1:20\)/);
   });
 
   it('is refused, with nothing changed, when the connection cannot change it', async () => {

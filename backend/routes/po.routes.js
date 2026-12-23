@@ -26,6 +26,7 @@ const { PERMISSIONS } = require('../config/permissions');
 const { asnCreateSchema, asnCancelSchema } = require('../validators/asn.validator');
 const { invoicePlanSchema, invoicePlanLineBlockSchema, rejectInvoicePlanChangeSchema } = require('../validators/invoicePlan.validator');
 const { assetPoSchema } = require('../validators/assetPo.validator');
+const { poAcknowledgeSchema } = require('../validators/poAcknowledge.validator');
 const { paginationSchema } = require('../validators/pagination.validator');
 
 router.get('/', requirePermission(PERMISSIONS.PO_READ), validateQuery(paginationSchema), getPOs);
@@ -59,7 +60,7 @@ router.put('/:id/items/:line/invoice-plan/lines/:lineNumber/block', requirePermi
 router.put('/:id/items/:line/invoice-plan/propose', requirePermission(PERMISSIONS.PO_INVOICE_PLAN_PROPOSE), validate(invoicePlanSchema), proposeInvoicePlanChange);
 router.put('/:id/items/:line/invoice-plan/propose/approve', requirePermission(PERMISSIONS.PO_MANAGE), validate(noBody), approveInvoicePlanChange);
 router.put('/:id/items/:line/invoice-plan/propose/reject', requirePermission(PERMISSIONS.PO_MANAGE), validate(rejectInvoicePlanChangeSchema), rejectInvoicePlanChange);
-router.put('/:id/acknowledge', requirePermission(PERMISSIONS.PO_ACKNOWLEDGE), validate(noBody), acknowledgePO);
+router.put('/:id/acknowledge', requirePermission(PERMISSIONS.PO_ACKNOWLEDGE), validate(poAcknowledgeSchema), acknowledgePO);
 // No PUT /:id/status: PurchaseOrder.status is derived, never written directly
 // (issue #60) — see db/poHelpers.js's syncPoStatus.
 router.post('/:id/asn', requirePermission(PERMISSIONS.ASN_CREATE), validate(asnCreateSchema), submitASN);

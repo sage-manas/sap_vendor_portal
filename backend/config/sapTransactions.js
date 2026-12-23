@@ -22,9 +22,13 @@ const SAP_TRANSACTIONS = {
   // is SAP's own, and an awarded order reaches a buyer's MM team through the
   // export bridge. One outbound call: the narrow creation exception (ADR-0042)
   // — an asset PO, where SAP issues the document and reports its real number
-  // back. A supplier's acknowledgement is portal-only and never reaches SAP
-  // (RFC_PO_ACKNOWLEDGE rows in an older SapLog predate that decision).
+  // back.
   PO_ASSET_CREATE:    { code: 'ZASSET_PO_CREATE',          type: 'OData', direction: 'OUTBOUND', label: 'Create asset purchase order' },
+
+  // A supplier's acknowledgement, as AB confirmations on the order SAP holds
+  // (ADR-0050). RFC_PO_ACKNOWLEDGE rows in an older SapLog are from the
+  // simulator this replaced, which wrote nothing.
+  PO_ACKNOWLEDGE:     { code: 'ZPO_ACKNOWLEDGE',           type: 'OData', direction: 'OUTBOUND', label: 'Confirm purchase order (order acknowledgement)' },
 
   // Invoicing plan (ME22N item → Invoicing Plan; FPLA header + FPLT dates).
   // The second write the portal makes to an order SAP already owns.

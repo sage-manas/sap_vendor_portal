@@ -10,6 +10,8 @@ const EVENTS = {
   ASN_APPROVED:     'asn:approved',
   ASN_REJECTED:     'asn:rejected',
   ASN_CHANGED:      'asn:changed',
+  // SAP answered about a shipment's inbound delivery: created, or refused.
+  ASN_SAP_UPDATED:  'asn:sap_updated',
   PAYMENT_CLEARED:  'payment:cleared',
   RFQ_AWARDED:      'rfq:awarded',
   BID_RECEIVED:     'rfq:bid_received',

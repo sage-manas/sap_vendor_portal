@@ -66,13 +66,14 @@ const formatPlan = (plan) => (!plan ? { enabled: false } : {
 });
 
 const formatPoItem = (item) => {
-  const { pk, clientId, poPk, invoicePlan, unitPrice, netValue, quantity, grnQuantity, ...rest } = item;
+  const { pk, clientId, poPk, invoicePlan, unitPrice, netValue, quantity, grnQuantity, confirmedQuantity, ...rest } = item;
   return {
     ...rest,
     unitPrice: toNumber(unitPrice),
     netValue: toNumber(netValue),
     quantity: toQty(quantity),
     grnQuantity: toQty(grnQuantity),
+    confirmedQuantity: confirmedQuantity == null ? null : toQty(confirmedQuantity),
     invoicePlan: formatPlan(invoicePlan),
   };
 };

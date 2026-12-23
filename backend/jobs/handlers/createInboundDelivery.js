@@ -1,7 +1,9 @@
 const { prisma } = require('../../db/prisma');
 const { PO_INCLUDE, formatPo } = require('../../db/poHelpers');
 const { ASN_STATUS } = require('../../config/statuses');
-const { sapLinesOf } = require('../../services/asn.service');
+const { sapLinesOf, SAP_REFUSED } = require('../../services/asn.service');
+const { EVENTS } = require('../../utils/socketEmitter');
+const { notifyVendor } = require('../notify');
 const logger = require('../../utils/logger');
 
 // Turns a submitted shipment notice into an inbound delivery in SAP —
@@ -60,13 +62,35 @@ module.exports = async ({ job, adapter }) => {
   if (!vendor?.sapVendorCode) return { done: false };
 
   const formatted = pos.map(formatPo);
-  const result = await adapter.inboundDeliveryCreate({
-    asn,
-    po: formatted.find((po) => po.id === asn.poId) || formatted[0],
-    pos: formatted,
-    vendor,
-  });
-  if (!result?.created) return { done: true };
+  let result;
+  try {
+    result = await adapter.inboundDeliveryCreate({
+      asn,
+      po: formatted.find((po) => po.id === asn.poId) || formatted[0],
+      pos: formatted,
+      vendor,
+    });
+  } catch (error) {
+    // SAP answered and said no: keep its own sentence, for the supplier to
+    // read on the shipment (services/asn.service.js's withSapDelivery).
+    const said = error.cause?.sapMessage;
+    if (said) {
+      // Once, on the first refusal: the retries say the same thing.
+      if (!job.lastError) notifyVendor(job.clientId, asn.vendorId, EVENTS.ASN_SAP_UPDATED, { asnId: asn.id, state: 'refused' });
+      throw new Error(`${SAP_REFUSED}${said}`, { cause: error });
+    }
+    throw error;
+  }
+  if (!result?.created) {
+    // zasn/post takes one order per request and the portal holds one delivery
+    // per shipment (ADR-0050), so a shipment across several orders stays a
+    // portal record. Said here, so the jobs board is not the only place it
+    // shows up as "done".
+    if (result?.reason === 'multiple_orders') {
+      logger.warn(`[jobs] createInboundDelivery: ${asn.id} spans orders ${result.orders.join(', ')}; this SAP connection takes one order per delivery, so no inbound delivery was created`);
+    }
+    return { done: true };
+  }
 
   // Recorded whatever happened to the ASN meanwhile: SAP holds this delivery
   // now, and the portal saying otherwise would hide it.
@@ -75,6 +99,7 @@ module.exports = async ({ job, adapter }) => {
     // What SAP was given, so a change awaiting approval can be sent later.
     data: { sapInboundDelivery: result.delivery, sapLines: sapLinesOf(asn.items) },
   });
+  notifyVendor(job.clientId, asn.vendorId, EVENTS.ASN_SAP_UPDATED, { asnId: asn.id, state: 'confirmed' });
 
   // cancelASN found no delivery to remove while this was in flight, so it is
   // removed here. The create is idempotent on the ASN id, so a retry after a
