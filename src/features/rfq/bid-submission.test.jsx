@@ -30,6 +30,7 @@ const withRfq = (extra) => apiWithRfqs([OPEN_RFQ], extra);
 // Everything the form requires, filled the way a supplier would.
 const fillQuote = async (user) => {
   await setValue(user, unitPriceField(10), '11.5');
+  await setValue(user, field('Quote reference'), 'QT-2026-001');
   await setValue(user, field('Lead time (days)'), '5');
   await setValue(user, field('Valid until'), '2099-06-30');
 };
@@ -71,6 +72,27 @@ describe('submitting a quotation', () => {
     expect(apiMock.callsTo('POST', '/rfqs/RFQ-2026-001/bid')).toHaveLength(0);
   });
 
+  it('asks for the supplier\'s own reference before sending', async () => {
+    const user = userEvent.setup();
+    const { apiMock } = renderRfqs(withRfq());
+    await detailShown();
+
+    await fillQuote(user);
+    await setValue(user, field('Quote reference'), '');
+    await submitQuotation(user);
+
+    expect(field('Quote reference')).toHaveAttribute('aria-invalid', 'true');
+    expect(apiMock.callsTo('POST', '/rfqs/RFQ-2026-001/bid')).toHaveLength(0);
+  });
+
+  it('shows every term on the form, and a quotation date that is not the supplier\'s to change', async () => {
+    renderRfqs(withRfq());
+    await detailShown();
+
+    ['Incoterms', 'Freight / packing (₹)', 'GST rate', 'Discount (%)'].forEach((label) => expect(field(label)).toBeInTheDocument());
+    expect(field('Quotation date')).toHaveAttribute('readonly');
+  });
+
   it('refuses a validity date already in the past', async () => {
     const user = userEvent.setup();
     const { apiMock } = renderRfqs(withRfq());
@@ -93,7 +115,7 @@ describe('submitting a quotation', () => {
 
     // 100 EA × ₹11.50 = ₹1,150.00, plus 18% GST = ₹1,357.00.
     const summary = screen.getByRole('form', { name: 'Quotation' });
-    expect(within(summary).getAllByText('1,150.00').length).toBeGreaterThan(0);
+    expect(within(summary).getAllByText('₹1,150.00').length).toBeGreaterThan(0);
     expect(within(summary).getByText('₹1,357.00')).toBeInTheDocument();
   });
 
@@ -122,7 +144,7 @@ describe('submitting a quotation', () => {
     await detailShown();
 
     await fillQuote(user);
-    await user.type(field('Quote reference'), 'QT-2026-014');
+    await setValue(user, field('Quote reference'), 'QT-2026-014');
     await user.selectOptions(field('Incoterms'), 'FOB');
     await setValue(user, field('Discount (%)'), '2.5');
     await setValue(user, field('Freight / packing (₹)'), '500');

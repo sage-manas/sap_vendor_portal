@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, ViewTransition } from 'react';
 import Link from 'next/link';
 import { ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
@@ -25,6 +25,12 @@ import { PageIconContext } from './pageIcon';
 // the same left edge — and main's scrollbar, which would otherwise shift its
 // content a few pixels out of line with the header, sits inside the cap.
 const MAX_W = 'mx-auto w-full max-w-[1600px]';
+
+// Navigation from the shell's own nav is tagged 'page', and only that
+// crossfades the main area (see <ViewTransition> below and the .page-fade
+// rules in globals.css). Filters, refreshes and Suspense reveals carry no
+// type, so they never fade the page under someone mid-task.
+export const PAGE_TRANSITION = ['page'];
 
 const INLINE_LG = 4;
 const INLINE_XL = 6;
@@ -74,7 +80,7 @@ function PillItem({ item, display = 'inline-flex' }) {
     </>
   );
   const common = { className: cls, 'aria-current': item.active ? 'page' : undefined, onClick: () => item.onClick?.() };
-  return item.href ? <Link href={item.href} {...common}>{content}</Link> : <button type="button" {...common}>{content}</button>;
+  return item.href ? <Link href={item.href} transitionTypes={PAGE_TRANSITION} {...common}>{content}</Link> : <button type="button" {...common}>{content}</button>;
 }
 
 /* "More": everything the pill has no room for. Items shown inline at xl are
@@ -105,7 +111,7 @@ function MoreMenu({ items }) {
                   {separatorBefore && <div role="separator" className="my-1 h-px bg-border" />}
                   <Menu.Item
                     onClick={() => item.onClick?.()}
-                    render={item.href ? <Link href={item.href} /> : undefined}
+                    render={item.href ? <Link href={item.href} transitionTypes={PAGE_TRANSITION} /> : undefined}
                     aria-current={item.active ? 'page' : undefined}
                     className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-pill px-3 outline-none select-none data-[highlighted]:bg-subtle ${item.active ? 'bg-accent-tint font-medium text-accent-text' : 'text-fg-muted'}`}
                   >
@@ -128,7 +134,7 @@ function Identity({ surface, identity }) {
   const s = SURFACE[surface];
   const caption = identity.caption || s.label;
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-0.5 pl-1 pr-3 sm:shrink-0 ${s.header}`}>
+    <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-0.5 pl-1 pr-3 sm:shrink-0 lg:shrink ${s.header}`}>
       {/* The full lockup with its own tagline, for the light header. The file has
           a white ground, so multiply lets the header colour show through. The
           dark and platform headers have no light-on-dark version of it, so they
@@ -160,8 +166,9 @@ function Identity({ surface, identity }) {
           Intelligence with purpose
         </p>
       </div>
-      <div className="hidden min-w-0 border-l border-border pl-2.5 leading-tight sm:block">
-        <p className="text-[13px] font-semibold whitespace-nowrap" title={identity.title}>{identity.title}</p>
+      {/* Off between lg and xl, where the inline pill needs the room. */}
+      <div className="hidden min-w-0 border-l border-border pl-2.5 leading-tight sm:block lg:hidden xl:block">
+        <p className="truncate text-[13px] font-semibold" title={identity.title}>{identity.title}</p>
         <p className="identity-caption truncate text-[12px] text-fg-muted">{caption}</p>
       </div>
     </div>
@@ -194,7 +201,7 @@ function NavItem({ item, collapsed, onNavigate }) {
     onClick: () => { item.onClick?.(); onNavigate?.(); },
   };
   return item.href ? (
-    <Link href={item.href} {...common}>{content}</Link>
+    <Link href={item.href} transitionTypes={PAGE_TRANSITION} {...common}>{content}</Link>
   ) : (
     <button type="button" {...common}>{content}</button>
   );
@@ -279,7 +286,7 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
   ];
 
   return (
-    <div className={`${MAX_W} flex h-dvh flex-col overflow-hidden bg-canvas text-fg`}>
+    <div className={`${MAX_W} flex h-[calc(100dvh/var(--app-zoom))] flex-col overflow-hidden bg-canvas text-fg`}>
       {sheetOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-[var(--scrim)] animate-fade-in" onClick={() => setSheetOpen(false)} aria-hidden="true" />
@@ -311,11 +318,11 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
         </div>
       )}
 
-      <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 px-4 md:gap-3 md:px-6">
+      <header className="flex h-14 min-w-0 shrink-0 items-center gap-2 px-4 md:gap-3 md:px-6 lg:gap-5 2xl:gap-8">
         <Button ref={menuButtonRef} variant="ghost" size="icon" className="lg:hidden" onClick={() => setSheetOpen(true)} aria-label="Open navigation">
           <MenuIcon strokeWidth={1.5} />
         </Button>
-        <div className="flex min-w-0 shrink items-center lg:max-w-56 2xl:max-w-80">
+        <div className="flex min-w-0 shrink items-center lg:max-w-56 xl:max-w-72 2xl:max-w-80">
           <Identity surface={surface} identity={identity} />
         </div>
         <nav aria-label={`${s.label} navigation`} className="hidden min-w-0 flex-1 justify-center lg:flex">
@@ -326,7 +333,7 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
             <MoreMenu items={overflow} />
           </div>
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-1.5 lg:ml-0">
+        <div className="topbar-group ml-auto flex shrink-0 items-center gap-0.5 rounded-pill bg-surface p-1 shadow-float lg:ml-0">
           {topbar?.start}
           {topbar?.end}
         </div>
@@ -338,7 +345,11 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
           positioned content (sr-only table captions), which otherwise anchors
           to the page and stretches the document past the shell. */}
       <main id={mainId} className="shell-panel relative mx-2 mb-2 min-h-0 flex-1 overflow-y-auto md:mx-4 md:mb-4">
-        <PageIconContext.Provider value={activeIcon}>{children}</PageIconContext.Provider>
+        <PageIconContext.Provider value={activeIcon}>
+          <ViewTransition update={{ page: 'page-fade', default: 'none' }} default="none">
+            {children}
+          </ViewTransition>
+        </PageIconContext.Provider>
       </main>
     </div>
   );

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import StatusBadge from '@/components/ui/StatusBadge';
 import DataTable from '@/components/ui/DataTable';
 import KPICard, { KPIStrip } from '@/components/ui/KPICard';
+import EmptyState from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Page';
 import { Section } from '@/components/ui/Card';
 import { DropdownMenu, Tabs } from '@/components/ui/controls';
@@ -341,7 +342,7 @@ export default function ReportsAnalyticsView({ state }) {
                   ? <p className="py-2 text-sm text-fg-muted">Loading your order history…</p>
                   : byMonth.length
                   ? <ColumnChart data={byMonth} ariaLabel={`Order value by month: ${byMonth.map((m) => `${m.label} ${formatMoney(m.value)}`).join(', ')}`} />
-                  : <p className="py-2 text-sm text-fg-muted">Nothing to chart yet.</p>}
+                  : <EmptyState compact icon={ChartColumn} title="Nothing to chart yet." description="The chart starts with your first purchase order." />}
               </div>
             </ChartCard>
 
@@ -352,7 +353,7 @@ export default function ReportsAnalyticsView({ state }) {
                     ? <p className="py-2 text-sm text-fg-muted">Loading…</p>
                     : spendData.length
                     ? <RankedBars ariaLabel="Order value by material" data={spendData.map((r) => ({ label: r.code, title: `${r.code} — ${r.group}`, value: r.spend }))} />
-                    : <p className="py-2 text-sm text-fg-muted">Nothing ordered yet.</p>}
+                    : <EmptyState compact icon={Box} title="Nothing ordered yet." />}
                 </div>
               </ChartCard>
               <ChartCard icon={Building2} title="By plant">
@@ -361,7 +362,7 @@ export default function ReportsAnalyticsView({ state }) {
                     ? <p className="py-2 text-sm text-fg-muted">Loading…</p>
                     : plantData.length
                     ? <RankedBars ariaLabel="Order value by plant" data={plantData} />
-                    : <p className="py-2 text-sm text-fg-muted">Nothing ordered yet.</p>}
+                    : <EmptyState compact icon={Box} title="Nothing ordered yet." />}
                 </div>
               </ChartCard>
             </div>
@@ -375,7 +376,7 @@ export default function ReportsAnalyticsView({ state }) {
                 rows={spendData}
                 getRowId={(r) => r.code}
                 maxHeight="420px"
-                empty={po ? 'No purchase orders yet.' : 'Loading your orders…'}
+                empty={po ? <EmptyState compact icon={Layers} title="No purchase orders yet." /> : 'Loading your orders…'}
                 totals={spendData.length > 1 ? {
                   label: `${spendData.length} materials`,
                   spend: <span className="mono">{formatAmount(po?.totalValue)}</span>,
@@ -420,7 +421,7 @@ export default function ReportsAnalyticsView({ state }) {
                 rows={apAgingData}
                 getRowId={(r) => r.ref}
                 maxHeight="420px"
-                empty="No invoices submitted yet."
+                empty={<EmptyState compact icon={FileText} title="No invoices submitted yet." />}
               />
             </Section>
 
@@ -461,7 +462,7 @@ export default function ReportsAnalyticsView({ state }) {
               <div className="card p-4">
                 {chronological.length > 1
                   ? <StepLineChart ariaLabel="Ledger balance over time" data={chronological.map((r) => ({ label: displayDate(r.date), value: r.balance }))} />
-                  : <p className="py-2 text-sm text-fg-muted">Not enough activity to chart yet.</p>}
+                  : <EmptyState compact icon={ChartColumn} title="Not enough activity to chart yet." description="The line starts once two invoices or payments are recorded." />}
               </div>
             </Section>
 
@@ -472,7 +473,7 @@ export default function ReportsAnalyticsView({ state }) {
                 rows={ledgerData}
                 getRowId={(r, i) => `${r.doc}-${i}`}
                 maxHeight="480px"
-                empty="No invoices or payments yet."
+                empty={<EmptyState compact icon={Receipt} title="No invoices or payments yet." />}
               />
             </Section>
           </div>

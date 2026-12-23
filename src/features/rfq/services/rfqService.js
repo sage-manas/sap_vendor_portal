@@ -1,5 +1,18 @@
 import { apiClient } from '../../../lib/api-client';
 
+const saveFile = async (endpoint) => {
+  const { blob, filename } = await apiClient.getBlob(endpoint);
+  if (typeof window === 'undefined') return;
+  const url = window.URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.URL.revokeObjectURL(url);
+};
+
 export const rfqService = {
   async getRFQs(params = {}) {
     const qs = new URLSearchParams({ all: 'true', ...params }).toString();
@@ -30,21 +43,17 @@ export const rfqService = {
     return apiClient.put(`/rfqs/${rfqId}/cancel`, {});
   },
 
+  /** The request itself, as a PDF. */
+  async downloadRfqPdf(rfqId) {
+    return saveFile(`/rfqs/${rfqId}/pdf`);
+  },
+
   /**
    * The export bridge (Phase 5.2): a downloadable file for the awarded PO —
    * csv | xlsx | json | idoc — for the buyer's own team to import into SAP
    * on their own schedule. Not a live SAP write.
    */
   async downloadPoExport(rfqId, format = 'csv') {
-    const { blob, filename } = await apiClient.getBlob(`/rfqs/${rfqId}/export?format=${format}`);
-    if (typeof window === 'undefined') return;
-    const url = window.URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    window.URL.revokeObjectURL(url);
+    return saveFile(`/rfqs/${rfqId}/export?format=${format}`);
   }
 };

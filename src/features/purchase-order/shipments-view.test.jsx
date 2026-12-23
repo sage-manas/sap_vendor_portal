@@ -68,6 +68,7 @@ describe('cancelling a shipment from the order', () => {
     });
 
     await user.click(await row('PO-2026-0001'));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await user.click(await screen.findByRole('tab', { name: 'Delivery status' }));
     await user.click(within(await row('ASN-100001')).getByRole('button', { name: 'Cancel' }));
 
@@ -87,6 +88,7 @@ describe('cancelling a shipment from the order', () => {
     renderLedger([po()], [asn({ sapInboundDelivery: '0180000123' }), asn({ id: 'ASN-100002' })]);
 
     await user.click(await row('PO-2026-0001'));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await user.click(await screen.findByRole('tab', { name: 'Delivery status' }));
 
     expect(within(await row('ASN-100001')).getByText('0180000123')).toBeInTheDocument();
@@ -98,6 +100,7 @@ describe('cancelling a shipment from the order', () => {
     renderLedger([po()], [asn({ status: 'Received', items: [{ line: 10, shippedQuantity: 40, receivedQuantity: 38, receiptVariance: -2 }] })]);
 
     await user.click(await row('PO-2026-0001'));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await user.click(await screen.findByRole('tab', { name: 'Delivery status' }));
 
     expect(within(await row('ASN-100001')).queryByRole('button', { name: 'Cancel' })).not.toBeInTheDocument();
@@ -128,6 +131,7 @@ describe('a shipment across several orders', () => {
     })]);
 
     await user.click(await row('PO-2026-0002'));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await user.click(await screen.findByRole('tab', { name: 'Delivery status' }));
 
     const shipmentRow = await row('ASN-100001');

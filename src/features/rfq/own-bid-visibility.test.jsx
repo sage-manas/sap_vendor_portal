@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import {
-  apiWithRfqs, renderRfqs, field, unitPriceField, detailShown, showList, selectRfq,
+  apiWithRfqs, renderRfqs, field, unitPriceField, detailShown, selectRfq,
   submitQuotation, confirmSend, setValue, waitForBid,
 } from './rfqScreen.testutil';
 
@@ -33,7 +33,7 @@ const OPEN_RFQ = {
   bids: [],
 };
 
-// Closed before this supplier quoted: listed under All, never under To quote.
+// Closed before this supplier quoted: listed, but not counted as waiting.
 const CLOSED_RFQ = {
   id: 'RFQ-2026-004', description: 'Valve spares', status: 'Closed', deadlineDate: '2026-09-01T00:00:00.000Z',
   currency: 'INR', rfqType: 'AN', createdDate: '2026-08-20T00:00:00.000Z',
@@ -45,26 +45,17 @@ const listedNumbers = () => within(screen.getByRole('list', { name: /RFQs/i }))
   .getAllByRole('button')
   .map((b) => b.textContent);
 
-describe('the All, To quote and Quoted lists', () => {
-  it('lists each request under the right sub-tab, with counts', async () => {
-    const user = userEvent.setup();
+describe('the list of requests', () => {
+  it('lists every request, the one still to quote first, and counts what is waiting', async () => {
     renderRfqs(apiWithRfqs([QUOTED_RFQ, OPEN_RFQ, CLOSED_RFQ]));
     await detailShown();
 
-    expect(screen.getByRole('tab', { name: /^All\s*3$/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /^To quote\s*1$/ })).toBeInTheDocument();
-    expect(screen.getByRole('tab', { name: /^Quoted\s*1$/ })).toBeInTheDocument();
-
-    // All: the request still to quote first.
+    expect(screen.getByText('1 waiting for your quotation · 1 quoted')).toBeInTheDocument();
     const all = listedNumbers();
     expect(all).toHaveLength(3);
     expect(all[0]).toContain('RFQ-2026-006');
-
-    await showList(user, 'To quote');
-    expect(listedNumbers()).toEqual([expect.stringContaining('RFQ-2026-006')]);
-
-    await showList(user, 'Quoted');
-    expect(listedNumbers()).toEqual([expect.stringContaining('6000000072')]);
+    // What was quoted, beside the request it was quoted for.
+    expect(all.find((text) => text.includes('6000000072'))).toContain('₹11,800.00');
   });
 
   it('offers no form on a request that closed before the supplier quoted', async () => {
@@ -85,10 +76,10 @@ describe('a supplier can see, and revise, the quotation they sent', () => {
     const user = userEvent.setup();
     renderRfqs(apiWithRfqs([QUOTED_RFQ, OPEN_RFQ]));
     await detailShown();
-    await showList(user, 'Quoted');
+    await selectRfq(user, '6000000072');
 
     expect(screen.getByText(/QT-2026-001/)).toBeInTheDocument();
-    expect(screen.getByText(/lead time 7 days/)).toBeInTheDocument();
+    expect(screen.getByText('Lead time').closest('div')).toHaveTextContent('7 days');
     expect(screen.getByText(/EXW - Ex Works/)).toBeInTheDocument();
     // The price as sent, not an input.
     expect(screen.getAllByText('1,000.00').length).toBeGreaterThan(0);

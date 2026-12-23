@@ -3,6 +3,7 @@
 // Ledger controls built on @base-ui/react. Each one is unstyled behaviour from
 // Base UI (focus, keyboard, ARIA) plus the design system's tokens.
 
+import { useLayoutEffect, useRef, useState } from 'react';
 import { Tabs as BaseTabs } from '@base-ui/react/tabs';
 import { Menu } from '@base-ui/react/menu';
 import { Tooltip as BaseTooltip } from '@base-ui/react/tooltip';
@@ -18,14 +19,14 @@ const cx = (...c) => c.filter(Boolean).join(' ');
 export function Tabs({ items, value, defaultValue, onValueChange, children, className = '', 'aria-label': ariaLabel }) {
   return (
     <BaseTabs.Root value={value} defaultValue={defaultValue ?? items?.[0]?.value} onValueChange={onValueChange} className={className}>
-      <BaseTabs.List aria-label={ariaLabel} className="relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card no-scrollbar">
+      <BaseTabs.List aria-label={ariaLabel} className="tabs-list relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card no-scrollbar">
         {items.map((item) => (
           <BaseTabs.Tab
             key={item.value}
             value={item.value}
-            className="group flex h-9 shrink-0 items-center gap-2 rounded-pill px-4 text-sm font-medium whitespace-nowrap text-fg outline-none transition-colors
-              hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)]
-              data-[active]:bg-accent-solid data-[active]:text-accent-fg data-[active]:shadow-card cursor-pointer"
+            className="group relative z-[1] flex h-9 shrink-0 items-center gap-2 rounded-pill px-4 text-sm font-medium whitespace-nowrap text-fg outline-none transition-colors
+              not-data-[active]:hover:bg-subtle focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)]
+              data-[active]:text-accent-fg cursor-pointer"
           >
             {item.label}
             {item.count != null && (
@@ -35,6 +36,10 @@ export function Tabs({ items, value, defaultValue, onValueChange, children, clas
             )}
           </BaseTabs.Tab>
         ))}
+        {/* The active pill, drawn once under the tabs and slid between them. */}
+        <BaseTabs.Indicator
+          className="tabs-indicator absolute top-0 left-0 z-0 h-[var(--active-tab-height)] w-[var(--active-tab-width)] translate-x-[var(--active-tab-left)] translate-y-[var(--active-tab-top)] rounded-pill bg-accent-solid shadow-card transition-[translate,width] duration-[var(--duration-base)] ease-[var(--ease-out)]"
+        />
       </BaseTabs.List>
       {children}
     </BaseTabs.Root>
@@ -47,9 +52,37 @@ export const TabPanel = ({ value, children, className = '' }) => (
 /* ── Segmented control: 2–4 mutually exclusive views ───────────────────────
    tone: 'solid' (the accent, as the tabs) or 'soft' (an accent tint — for a
    control inside a card, where a solid pill would outweigh the content). */
-export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md', tone = 'solid' }) {
+export function SegmentedControl({ options, value, onChange, 'aria-label': ariaLabel, size = 'md', tone = 'solid', className = '' }) {
+  // The selected pill is one element slid to the checked segment. Until it has
+  // been measured (server render, first paint) the segment paints its own
+  // background, so the selection never flickers in.
+  const groupRef = useRef(null);
+  const [pill, setPill] = useState(null);
+  useLayoutEffect(() => {
+    const group = groupRef.current;
+    if (!group) return undefined;
+    const measure = () => {
+      const el = group.querySelector('[aria-checked="true"]');
+      setPill(el && el.offsetWidth ? { x: el.offsetLeft, y: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight } : null);
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const ro = new ResizeObserver(measure);
+    ro.observe(group);
+    for (const child of group.children) ro.observe(child);
+    return () => ro.disconnect();
+  }, [value, options.length]);
+
+  const selectedBg = tone === 'soft' ? 'bg-accent-tint' : 'bg-accent-solid shadow-card';
   return (
-    <div role="radiogroup" aria-label={ariaLabel} className="inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card">
+    <div ref={groupRef} role="radiogroup" aria-label={ariaLabel} className={cx('relative inline-flex max-w-full gap-1 overflow-x-auto rounded-pill border border-border bg-surface p-1 shadow-card', className)}>
+      {pill && (
+        <span
+          aria-hidden="true"
+          className={cx('pointer-events-none absolute top-0 left-0 z-0 rounded-pill transition-[translate,width] duration-[var(--duration-base)] ease-[var(--ease-out)]', selectedBg)}
+          style={{ width: pill.w, height: pill.h, translate: `${pill.x}px ${pill.y}px` }}
+        />
+      )}
       {/* Segments keep their label on one line; on a narrow screen the group
           scrolls sideways rather than wrapping into uneven two-line buttons. */}
       {options.map((opt) => {
@@ -62,12 +95,12 @@ export function SegmentedControl({ options, value, onChange, 'aria-label': ariaL
             aria-checked={on}
             onClick={() => onChange?.(opt.value)}
             className={cx(
-              'shrink-0 whitespace-nowrap rounded-pill px-4 text-sm font-medium transition-colors cursor-pointer',
+              'relative z-[1] shrink-0 whitespace-nowrap rounded-pill px-4 text-sm font-medium transition-colors cursor-pointer',
               size === 'sm' ? 'h-7 px-3 text-xs' : size === 'lg' ? 'h-11 px-6 text-[15px]' : 'h-9',
               on
                 // Anything inside the label (a count, say) takes the selected
                 // colour: a muted grey would vanish on the solid accent.
-                ? (tone === 'soft' ? 'bg-accent-tint text-accent-text [&_*]:text-accent-text!' : 'bg-accent-solid text-accent-fg shadow-card [&_*]:text-accent-fg/80!')
+                ? cx(!pill && selectedBg, tone === 'soft' ? 'text-accent-text [&_*]:text-accent-text!' : 'text-accent-fg [&_*]:text-accent-fg/80! [&_.count-pill]:bg-white/20 [&_.count-pill]:text-accent-fg!')
                 : 'text-fg hover:bg-subtle',
             )}
           >
@@ -198,7 +231,7 @@ export function Checkbox({ checked, indeterminate, onCheckedChange, disabled, 'a
       aria-label={ariaLabel}
       className="grid size-4 shrink-0 place-items-center rounded-[4px] border border-input-border bg-surface text-accent-fg outline-none
         data-[checked]:border-accent-solid data-[checked]:bg-accent-solid data-[indeterminate]:border-accent-solid data-[indeterminate]:bg-accent-solid
-        data-[disabled]:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)] cursor-pointer"
+        data-[disabled]:cursor-not-allowed data-[disabled]:opacity-45 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--accent-solid)] cursor-pointer"
     >
       <BaseCheckbox.Indicator>
         {indeterminate ? <Minus className="size-3" strokeWidth={2.5} /> : <Check className="size-3" strokeWidth={2.5} />}
@@ -238,12 +271,37 @@ function pageWindow(page, count) {
   return out;
 }
 
-export function Pagination({ page, pageCount, total, pageSize, onPageChange }) {
+// `pageSizes` with `onPageSizeChange` adds a "rows per page" choice.
+// `variant="steps"`: Previous and Next buttons instead of page numbers (the
+// supplier list screens' design).
+export function Pagination({ page, pageCount, total, pageSize, onPageChange, pageSizes, onPageSizeChange, variant = 'pages' }) {
   const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
   const to = Math.min(total, page * pageSize);
+  if (variant === 'steps') {
+    return (
+      <nav aria-label="Pagination" className="flex flex-wrap items-center gap-2.5 px-4 py-3 text-sm text-fg-muted">
+        <span>Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+        {onPageSizeChange && (
+          <select aria-label="Rows per page" value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} className="h-9! w-auto! rounded-pill! text-sm!">
+            {pageSizes.map((n) => <option key={n} value={n}>{n} rows</option>)}
+          </select>
+        )}
+        <span className="flex-1" />
+        <button type="button" className="btn btn-o h-9! px-4!" disabled={page <= 1} onClick={() => onPageChange(page - 1)}>Previous</button>
+        <button type="button" className="btn btn-o h-9! px-4!" disabled={page >= pageCount} onClick={() => onPageChange(page + 1)}>Next</button>
+      </nav>
+    );
+  }
   return (
     <nav aria-label="Pagination" className="flex items-center gap-3 px-3 py-2 text-sm text-fg-muted">
-      <span className="flex-1">Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+      <span className={onPageSizeChange ? '' : 'flex-1'}>Showing <span className="num">{from}–{to}</span> of <span className="num">{total}</span></span>
+      {onPageSizeChange && (
+        <span className="flex-1">
+          <select aria-label="Rows per page" value={pageSize} onChange={(e) => onPageSizeChange(Number(e.target.value))} className="w-auto! text-sm!">
+            {pageSizes.map((n) => <option key={n} value={n}>{n} rows</option>)}
+          </select>
+        </span>
+      )}
       <button type="button" className="pager-btn" disabled={page <= 1} onClick={() => onPageChange(page - 1)} aria-label="Previous page">
         <ChevronLeft className="size-4" strokeWidth={1.5} />
       </button>

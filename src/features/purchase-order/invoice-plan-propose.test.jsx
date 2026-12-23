@@ -85,7 +85,8 @@ describe('a supplier proposing a change to their own invoicing plan', () => {
       },
     });
 
-    await user.dblClick(await screen.findByText('PO-2026-0001'));
+    await user.click(await screen.findByText('PO-2026-0001'));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await user.click(await screen.findByRole('tab', { name: /Invoicing plan/i }));
 
     const proposeButton = await screen.findByRole('button', { name: /Propose a change/i });

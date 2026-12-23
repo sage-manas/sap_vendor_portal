@@ -6,6 +6,7 @@ import StatusBadge from '@/components/ui/StatusBadge';
 import Drawer from '@/components/ui/Drawer';
 import DataTable from '@/components/ui/DataTable';
 import TableSkeleton from '@/components/ui/TableSkeleton';
+import EmptyState from '@/components/ui/EmptyState';
 import { PageHeader } from '@/components/ui/Page';
 import Card, { Section } from '@/components/ui/Card';
 import { SegmentedControl, Tabs, TabPanel } from '@/components/ui/controls';
@@ -20,6 +21,7 @@ import { paymentInvoiceLabel } from '@/lib/paymentInvoiceLabel';
 import { formatAmount, formatMoney } from '@/lib/money';
 import { poNumber, poNumberOf, rfqNumber, grnNumber } from '@/lib/docNumbers';
 import { isOpenForQuote } from '@/features/rfq/openForQuote';
+import { isToAcknowledge, orderStage, stageText } from '@/features/purchase-order/orderStage';
 
 // Amounts arrive as Decimal strings from the API (utils/money.js on the server).
 const money = (value) => Number(value) || 0;
@@ -61,7 +63,7 @@ const flowRows = (flow, months) => (flow || []).slice(-months).map((row) => ({
 const MEASURE_ICONS = { deliveryOTIF: Clock, qualityAcceptance: Award, invoiceAccuracy: FileText };
 
 // What a task's dot means: waiting on you, or something to look at.
-const TASK_TONE = { warning: 'bg-warning', acknowledge: 'bg-accent-solid', invoice: 'bg-accent-solid', ship: 'bg-accent-solid', rfq: 'bg-accent-solid' };
+const TASK_TONE = { warning: 'bg-warning', acknowledge: 'bg-accent-solid', invoice: 'bg-accent-solid', rfq: 'bg-accent-solid' };
 
 export default function DashboardView({ state, setActiveTab }) {
   const portal = usePortal();
@@ -114,9 +116,9 @@ export default function DashboardView({ state, setActiveTab }) {
     // read "Open orders" — and so did the Reports page's, over a wider group
     // (PO_NOT_INVOICED), so one supplier read two different "open orders"
     // numbers on two tabs (issue #288). Each is now labelled by its group.
-    awaitingYou: summary.pos.awaitingSupplierCount,
-    toAcknowledge: summary.pos.awaitingAcknowledgement,
-    toShip: summary.pos.byStatus.Acknowledged,
+    // The first shipment is what acknowledges an order (ADR-0051), so every
+    // order nothing has shipped against is one to acknowledge.
+    toAcknowledge: summary.pos.awaitingSupplierCount,
     toInvoice: summary.grns.awaitingInvoice,
     unpaidCount: summary.invoices.openCount,
     // What is actually still owed: open invoices only (a rejected one is not
@@ -131,8 +133,7 @@ export default function DashboardView({ state, setActiveTab }) {
   };
 
   // Sample ids for the alert lines. The counts beside them are the server's.
-  const toAcknowledgeRows = pos.filter(p => p.status === 'Open');
-  const toShipRows = pos.filter(p => p.status === 'Acknowledged');
+  const toAcknowledgeRows = pos.filter(isToAcknowledge);
   const pendingInvoiceRows = (state.grns || []).filter(g => !g.invoiceSubmitted);
   const matchWarningRows = invoices.filter(inv => inv.status === 'Match Warning');
   const openRfqRows = (state.rfqs || []).filter(rfq => isOpenForQuote(rfq, profile.vendorId));
@@ -177,8 +178,8 @@ export default function DashboardView({ state, setActiveTab }) {
     alerts.push({
       type: 'acknowledge',
       title: `${plural(figures.toAcknowledge, 'purchase order')} awaiting acknowledgement (${listIds(toAcknowledgeRows, poNumber, figures.toAcknowledge)})`,
-      desc: 'Confirm you accept the order so the buyer knows it is in hand.',
-      actionText: 'Acknowledge',
+      desc: 'Sending the first shipment acknowledges the order.',
+      actionText: 'Confirm and ship',
       tab: 'pos',
     });
   }
@@ -188,15 +189,6 @@ export default function DashboardView({ state, setActiveTab }) {
       title: `${plural(figures.toInvoice, 'goods receipt')} awaiting invoice (${listIds(pendingInvoiceRows, grnNumber, figures.toInvoice)})`,
       desc: 'Submit your invoice against these goods receipts so payment can be processed.',
       actionText: 'Submit invoice',
-      tab: 'pos',
-    });
-  }
-  if (figures?.toShip > 0) {
-    alerts.push({
-      type: 'ship',
-      title: `${plural(figures.toShip, 'acknowledged order')} ready to ship (${listIds(toShipRows, poNumber, figures.toShip)})`,
-      desc: 'Send the shipment notice when goods leave your dock, so the goods receipt can be matched.',
-      actionText: 'Send shipment',
       tab: 'pos',
     });
   }
@@ -210,30 +202,13 @@ export default function DashboardView({ state, setActiveTab }) {
     });
   }
 
-  // Selection is shared across the PO and Invoice lists, so each branch below only
-  // acts on the ids that actually match its own dataset and skips the rest.
   const handleBulkAction = async (action) => {
     if (selectedItemIds.length === 0) return;
 
     let successCount = 0;
     let failCount = 0;
 
-    if (action === 'Acknowledge') {
-      for (const id of selectedItemIds) {
-        const po = (state.pos || []).find(p => p.id === id);
-        if (!po) {
-          failCount++;
-          continue;
-        }
-        const result = await portal.poHook.acknowledgePO(id);
-        if (result?.success) successCount++;
-        else failCount++;
-      }
-      portal.addToast(
-        failCount === 0 ? 'success' : (successCount === 0 ? 'error' : 'info'),
-        `Acknowledged ${successCount} of ${selectedItemIds.length} selected purchase order(s)${failCount ? ` — ${failCount} could not be acknowledged` : ''}.`
-      );
-    } else if (action === 'Download') {
+    if (action === 'Download') {
       const baseUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:5000/api';
       const headers = {};
       const token = localStorage.getItem('jwt_token');
@@ -271,9 +246,7 @@ export default function DashboardView({ state, setActiveTab }) {
     setSelectedItemIds([]);
   };
 
-  // The two lists share one selection, so each table only sees its own ids.
   const invoiceKey = (inv) => inv.invoiceNumber || inv.no;
-  const poIds = new Set(pos.map((p) => p.id));
   const invoiceKeys = new Set(invoices.map(invoiceKey));
   const setSelectionWithin = (keys) => (next) =>
     setSelectedItemIds((prev) => [...prev.filter((id) => !keys.has(id)), ...next]);
@@ -283,7 +256,7 @@ export default function DashboardView({ state, setActiveTab }) {
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
-    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={row.status} variant={poStatusVariant(row.status)} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={stageText(row)} tone={orderStage(row).tone} /> },
   ];
 
   const invoiceColumns = [
@@ -355,9 +328,9 @@ export default function DashboardView({ state, setActiveTab }) {
           ) : (
             <Card className="grid grid-cols-1 divide-y divide-border rounded-[20px] px-1 py-3 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
               <FigureColumn
-                value={figures.awaitingYou}
+                value={figures.toAcknowledge}
                 label="Awaiting you"
-                hint={figures.toAcknowledge ? `${figures.toAcknowledge} to acknowledge` : 'All acknowledged'}
+                hint={figures.toAcknowledge ? 'To confirm and ship' : 'All acknowledged'}
                 className="py-1"
               />
               <FigureColumn
@@ -389,7 +362,6 @@ export default function DashboardView({ state, setActiveTab }) {
             ) : (
               <div className="flex flex-1 flex-col gap-2">
                 <StatTile className="h-auto! min-h-10 flex-1" label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
-                <StatTile className="h-auto! min-h-10 flex-1" label="To ship" count={figures.toShip} tone="success" onClick={() => setActiveTab('pos')} />
                 <StatTile className="h-auto! min-h-10 flex-1" label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
                 <StatTile className="h-auto! min-h-10 flex-1" label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
               </div>
@@ -420,7 +392,13 @@ export default function DashboardView({ state, setActiveTab }) {
             {!summary ? (
               <TableSkeleton rows={4} cols={3} />
             ) : summary.invoices.total === 0 && summary.payments.total === 0 ? (
-              <p className="py-12 text-center text-sm text-fg-muted">Your invoices and payments will chart here once you have some.</p>
+              <EmptyState
+                compact
+                icon={ChartColumn}
+                title="Nothing to chart yet"
+                description="Your invoices and payments will chart here once you have some."
+                className="flex-1"
+              />
             ) : (
               <div className="relative min-h-[200px] flex-1">
                 <SplineChart
@@ -476,17 +454,20 @@ export default function DashboardView({ state, setActiveTab }) {
         {/* What needs doing · what has been paid. */}
         <div className="mb-6 grid gap-x-6 gap-y-8 xl:grid-cols-[minmax(0,1.9fr)_minmax(0,1fr)]">
           <div className="min-w-0">
-              <Section title="Needs your attention" icon={TriangleAlert} className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-5">
+              <Section title="Needs your attention" icon={TriangleAlert} className="card flex h-full flex-col [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-5">
                 {/* `!summary`, and nothing else: "Nothing needs your attention"
                     is a claim, and before the counts arrive there is nothing to
                     base it on. */}
                 {!summary ? (
                   <div className="p-4"><TableSkeleton rows={3} cols={2} /></div>
                 ) : alerts.length === 0 ? (
-                  <p className="flex items-center gap-2 px-5 py-4 text-sm text-fg-muted">
-                    <CheckCircle2 className="size-4 text-success" strokeWidth={1.5} aria-hidden="true" />
-                    Nothing needs your attention right now.
-                  </p>
+                  <EmptyState
+                    compact
+                    icon={CheckCircle2}
+                    title="Nothing needs your attention right now."
+                    description="Orders to acknowledge, RFQs to quote and other tasks show up here."
+                    className="flex-1"
+                  />
                 ) : (
                   <ul className="divide-y divide-border">
                     {alerts.map((alert) => (
@@ -509,7 +490,7 @@ export default function DashboardView({ state, setActiveTab }) {
           <aside className="min-w-0">
               <Section
                 title="Recent payments" icon={Coins}
-                className="card [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-6"
+                className="card flex h-full flex-col [&>div:first-child]:mb-0 [&>div:first-child]:border-b [&>div:first-child]:border-border [&>div:first-child]:py-4 [&>div:first-child]:px-6"
                 actions={<Button variant="link" className="link-arrow" onClick={() => setActiveTab('payments')}>All payments</Button>}
               >
                 {/* state.payments is null until usePayments' first fetch answers
@@ -526,9 +507,13 @@ export default function DashboardView({ state, setActiveTab }) {
                      buyer's behalf (issue #289). Payment terms are agreed per
                      order (PurchaseOrder.paymentTerms) and vary, so the one
                      place to read them is the order. */
-                  <p className="px-6 py-4 text-sm text-fg-muted">
-                    No payments yet. A payment appears here once your buyer releases one against an approved invoice; when it is due is set by the payment terms on the order.
-                  </p>
+                  <EmptyState
+                    compact
+                    icon={Coins}
+                    title="No payments yet"
+                    description="A payment appears here once your buyer releases one against an approved invoice; when it is due is set by the payment terms on the order."
+                    className="flex-1"
+                  />
                 ) : (
                   <div>
                     <ul className="divide-y divide-border">
@@ -564,9 +549,6 @@ export default function DashboardView({ state, setActiveTab }) {
         {selectedItemIds.length > 0 && (
               <div className="sticky top-2 z-20 flex flex-wrap items-center gap-2 rounded-lg border border-border bg-surface px-3 py-2 text-sm shadow-popover" role="region" aria-label="Selection">
                 <span className="mr-auto text-fg">{selectedItemIds.length} selected</span>
-                <Button variant="secondary" size="sm" onClick={() => handleBulkAction('Acknowledge')}>
-                  <CheckCircle2 strokeWidth={1.5} /> Acknowledge
-                </Button>
                 <Button variant="secondary" size="sm" onClick={() => handleBulkAction('Download')}>
                   <Download strokeWidth={1.5} /> Download PDF
                 </Button>
@@ -596,16 +578,15 @@ export default function DashboardView({ state, setActiveTab }) {
                   columns={orderColumns}
                   rows={pos.slice(0, 5)}
                   loading={ordersLoading}
-                  selectable
-                  selected={selectedItemIds.filter((id) => poIds.has(id))}
-                  onSelectedChange={setSelectionWithin(poIds)}
                   onRowClick={(row) => setDrawerContent({ type: 'PO', data: row })}
                   rowLabel={poNumber}
                   empty={(
-                    <span>
-                      No purchase orders have been issued to your company yet.{' '}
-                      <Button variant="link" onClick={handleFetchPOs}>Check for new orders</Button>
-                    </span>
+                    <EmptyState
+                      compact
+                      icon={Layers}
+                      title="No purchase orders have been issued to your company yet."
+                      action={<Button variant="secondary" size="sm" onClick={handleFetchPOs}>Check for new orders</Button>}
+                    />
                   )}
                 />
             </TabPanel>
@@ -622,7 +603,14 @@ export default function DashboardView({ state, setActiveTab }) {
                   onSelectedChange={setSelectionWithin(invoiceKeys)}
                   onRowClick={(row) => setDrawerContent({ type: 'Invoice', data: row })}
                   rowLabel={invoiceKey}
-                  empty="No invoices yet — once your buyer’s finance team posts one against a delivery, it appears here."
+                  empty={(
+                    <EmptyState
+                      compact
+                      icon={FileText}
+                      title="No invoices yet"
+                      description="Once your buyer’s finance team posts one against a delivery, it appears here."
+                    />
+                  )}
                 />
             </TabPanel>
           </Tabs>
@@ -646,8 +634,8 @@ export default function DashboardView({ state, setActiveTab }) {
         {drawerContent && (
           <div className="space-y-6">
             <DocumentHero
-              status={drawerContent.data.status}
-              statusVariant={drawerContent.type === 'PO' ? poStatusVariant(drawerContent.data.status) : invoiceStatusVariant(drawerContent.data.status)}
+              status={drawerContent.type === 'PO' ? stageText(drawerContent.data) : drawerContent.data.status}
+              statusVariant={drawerContent.type === 'PO' ? poStatusVariant(isToAcknowledge(drawerContent.data) ? 'Open' : drawerContent.data.status) : invoiceStatusVariant(drawerContent.data.status)}
               id={drawerContent.type === 'PO' ? poNumber(drawerContent.data) : (drawerContent.data.invoiceNumber || drawerContent.data.no)}
               age={displayDate(drawerContent.type === 'PO' ? drawerContent.data.createdDate : drawerContent.data.invoiceDate)}
               amount={formatMoney(drawerContent.type === 'PO' ? poTotal(drawerContent.data) : drawerContent.data.totalAmount)}

@@ -64,6 +64,7 @@
 
   --duration-fast: 120ms;
   --duration-base: 180ms;
+  --duration-slow: 240ms; /* overlays only: dialogs and drawers */
   --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
 
   /* The accent, from tenant branding. Default: the design's violet #6C2CF2
@@ -379,7 +380,15 @@
     @apply border-border outline-ring/50;
   }
 
+  /* The whole app renders at 90% — what the browser's own 90% zoom gives —
+     from the sm breakpoint up; phones stay at 100%. Viewport units are scaled
+     by zoom too, so anything sized to the window divides by --app-zoom
+     (e.g. h-[calc(100dvh/var(--app-zoom))]) to keep filling it. */
+  :root { --app-zoom: 1; }
+  @media (min-width: 40rem) { :root { --app-zoom: 0.9; } }
+
   html {
+    zoom: var(--app-zoom);
     font-size: 16px;
     max-width: 100%;
     overflow-x: hidden;
@@ -534,8 +543,10 @@
     border-radius: var(--radius-pill);
     border: 1px solid transparent;
     font: 500 14px/20px var(--font-sans);
-    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out);
+    transition: background-color var(--duration-fast) var(--ease-out), color var(--duration-fast) var(--ease-out), border-color var(--duration-fast) var(--ease-out), scale var(--duration-fast) var(--ease-out);
   }
+  /* Press feedback: a 2% give, nothing that reads as a bounce. */
+  .btn:active:not(:disabled):not([aria-disabled="true"]) { scale: 0.98; }
   .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.45; cursor: not-allowed; }
   .btn[data-loading] { opacity: 1; cursor: progress; }
   /* primary */
@@ -583,10 +594,17 @@
   /* A count beside a tab or filter chip's label. */
   .count-pill {
     display: inline-grid; place-items: center; min-width: 22px; height: 20px; padding: 0 7px;
-    border-radius: var(--radius-pill); background: var(--subtle); color: var(--fg-muted);
+    border-radius: var(--radius-pill); background: var(--accent-tint); color: var(--accent-text);
     font-size: 12px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums;
   }
-  [aria-checked="true"] .count-pill { background: var(--surface); }
+
+  /* The supplier list screens' toolbar (orders, ASN, invoices): white fields
+     with a hairline border, rather than the borderless grey ones. */
+  .toolbar-outlined input:not(:focus), .toolbar-outlined select:not(:focus) { border-color: var(--border); }
+  .toolbar-outlined input, .toolbar-outlined select { background-color: var(--surface); }
+
+  /* A status pill without its dot (the orders list and panel). */
+  .status-badge.status-badge-plain::before { display: none; }
 
   /* Pagination: 34px number buttons; the current page in the accent. */
   .pager-btn {
@@ -625,6 +643,10 @@
     color: var(--fg-muted);
   }
   .topbar-btn:hover, .topbar-btn[data-popup-open] { color: var(--fg); background-color: var(--hover); }
+  /* Grouped in the shell's utility pill, the buttons share its surface and
+     shadow instead of each floating on its own. */
+  .topbar-group .topbar-btn { box-shadow: none; background-color: transparent; }
+  .topbar-group .topbar-btn:hover, .topbar-group .topbar-btn[data-popup-open] { background-color: var(--hover); }
 
   /* A meter's fill grows in from the left on first paint. */
   .meter-fill { animation: meter-grow 900ms var(--ease-out) both; }
@@ -642,6 +664,10 @@
   /* A page that fills the shell and scrolls inside its own panes on wide screens. */
   @media (min-width: 1024px) {
     main > div:has(> .fill-page) { height: 100%; }
+    /* A page that is at least as tall as the shell, and scrolls as a whole once
+       it is longer: its last box (DataTable `grow`) takes the spare room. */
+    main > div:has(> .grow-page) { min-height: 100%; display: flex; flex-direction: column; }
+    .grow-page { flex: 1 0 auto; display: flex; flex-direction: column; min-width: 0; }
   }
   .metric-panel {
     @apply flex flex-col gap-1;
@@ -682,6 +708,8 @@
     color: var(--fg-muted);
     background: var(--subtle);
     border-radius: var(--radius-pill);
+    /* A status that changes in place (Open → Confirmed) eases to its new tone. */
+    transition: color var(--duration-base) var(--ease-out), background-color var(--duration-base) var(--ease-out);
   }
   .status-badge::before {
     content: '';
@@ -875,7 +903,7 @@ textarea:focus-visible {
     --art-lift: color-mix(in oklab, var(--accent) 80%, #1a1040);
     position: relative;
     display: grid;
-    min-height: 100dvh;
+    min-height: calc(100dvh / var(--app-zoom));
     background: var(--auth-main-bg);
   }
   @media (min-width: 1024px) { .auth-split { grid-template-columns: 1fr 1fr; } }
@@ -884,7 +912,7 @@ textarea:focus-visible {
     display: none;
     position: sticky;
     top: 0;
-    height: 100dvh;
+    height: calc(100dvh / var(--app-zoom));
     overflow: hidden;
     clip-path: url(#auth-art-clip);
     color: #fff;
@@ -1055,3 +1083,61 @@ textarea:focus-visible {
 ::view-transition-old(root), ::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
 ::view-transition-old(root) { z-index: 1; }
 ::view-transition-new(root) { z-index: 2; }
+
+/* ── Motion ───────────────────────────────────────────────────────────────
+   Quiet, short, and only where it says something: a page arriving, a dialog
+   opening, a row that just changed. Opacity and small movement only; the
+   reduced-motion block above flattens all of it, and the view-transition
+   rule at the end of this section covers what `*` cannot reach. */
+
+/* Page change inside the shell (AppShell wraps the main area in a React
+   <ViewTransition>; nav items tag their navigation 'page'). The header and
+   the nav do not move: root swaps instantly (see the theme rules above), and
+   only the content fades across. */
+::view-transition { pointer-events: none; }
+::view-transition-group(.page-fade) { animation: none; }
+::view-transition-image-pair(.page-fade) { isolation: auto; }
+::view-transition-old(.page-fade) { animation: 90ms var(--ease-out) both vt-out; mix-blend-mode: normal; }
+::view-transition-new(.page-fade) { animation: 180ms var(--ease-out) 50ms both vt-in; mix-blend-mode: normal; }
+@keyframes vt-out { to { opacity: 0; } }
+@keyframes vt-in { from { opacity: 0; translate: 0 4px; } }
+
+/* Dialog: scrim fades, panel settles from 98%. Exit mirrors entry, faster. */
+.modal-scrim { animation: fadeOnly var(--duration-base) var(--ease-out) both; }
+.modal-panel { animation: modal-in var(--duration-slow) var(--ease-out) backwards; }
+/* Exit keyframes are separate names: flipping only animation-direction on a
+   finished animation does not restart it. */
+.modal-scrim[data-closing] { animation: fadeOut var(--duration-fast) var(--ease-out) both; pointer-events: none; }
+.modal-scrim[data-closing] .modal-panel { animation: modal-out var(--duration-fast) var(--ease-out) both; }
+@keyframes fadeOnly { from { opacity: 0; } }
+@keyframes fadeOut { to { opacity: 0; } }
+@keyframes modal-in { from { opacity: 0; scale: 0.98; translate: 0 4px; } }
+@keyframes modal-out { to { opacity: 0; scale: 0.98; } }
+
+/* Table: rows fade in when they replace the skeleton, and a row whose record
+   changed under the person (a live SAP update) washes with the accent once.
+   No fill mode on the wash, so the row's own state (selected, hover) is what
+   it settles back to. */
+.table-reveal { animation: fadeOnly var(--duration-base) var(--ease-out) backwards; }
+.row-flash > td, li.row-flash { animation: row-flash 1.6s var(--ease-out); }
+@keyframes row-flash { from { background-color: var(--accent-tint); } }
+
+/* Wizard steps: the next step comes in from the direction of travel. */
+.step-forward { animation: step-forward var(--duration-base) var(--ease-out) backwards; }
+.step-back { animation: step-back var(--duration-base) var(--ease-out) backwards; }
+@keyframes step-forward { from { opacity: 0; translate: 8px 0; } }
+@keyframes step-back { from { opacity: 0; translate: -8px 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  ::view-transition-old(*), ::view-transition-new(*), ::view-transition-group(*) {
+    animation-duration: 0s !important;
+    animation-delay: 0s !important;
+  }
+}
+
+/* Tabs: until Base UI has measured and shown the sliding indicator (it stays
+   [hidden] before hydration), the active tab paints its own pill. */
+.tabs-list:not(:has(> .tabs-indicator:not([hidden]))) > [data-active] {
+  background-color: var(--accent-solid);
+  box-shadow: var(--shadow-card);
+}

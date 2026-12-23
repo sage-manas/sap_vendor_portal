@@ -8,6 +8,11 @@
 //   'D'   service line
 //   blank an ordinary material/stock line
 //
+// The document type (EKKO-BSART) comes before it. A service order raised as
+// ZSER carries category K, which says only where its cost is posted, so the
+// category alone read it as a cost-centre order. An NB order with category K
+// is not a service and keeps that label.
+//
 // Invoicing is a separate axis, not a fourth kind: a line carries an invoicing
 // plan when SAP gives it an `INV_PLANNO` (FPLA-FPLNR), and an order of any
 // category may or may not have one. So a PO is described by a category *and*
@@ -20,6 +25,11 @@
 export const CATEGORY_ASSET = 'A';
 export const CATEGORY_SERVICE = 'D';
 export const CATEGORY_COST_CENTRE = 'K';
+
+// This SAP system's own document type for service orders. Compared exactly: a
+// type not listed here says nothing about what the order is for.
+const SERVICE_DOC_TYPES = new Set(['ZSER']);
+export const isServiceOrder = (docType) => SERVICE_DOC_TYPES.has(String(docType || '').trim().toUpperCase());
 
 const CATEGORIES = {
   [CATEGORY_ASSET]: {
@@ -67,9 +77,18 @@ const MIXED = {
  * quietly becoming "Material": SAP has more categories than the four seen here
  * (F order, P project, …), and calling one of them a stock line would be a
  * wrong answer where "category X, whatever that is" is a true one.
+ *
+ * `docType` is the order's document type. On a service order the category is
+ * kept as the hint's second half, since it still says where the cost goes.
  */
-export const lineKind = (item) => {
+export const lineKind = (item, docType) => {
   const code = String(item?.accountAssignmentCategory || '').trim().toUpperCase();
+  if (isServiceOrder(docType)) {
+    const service = CATEGORIES[CATEGORY_SERVICE];
+    return code === CATEGORY_COST_CENTRE
+      ? { ...service, hint: `${service.hint} Its cost is charged to a cost centre.` }
+      : service;
+  }
   if (!code) return STANDARD;
   return CATEGORIES[code] || {
     key: 'other',
@@ -87,7 +106,7 @@ export const lineKind = (item) => {
 export const poKind = (po) => {
   const lines = (po?.items || []).filter(Boolean);
   if (!lines.length) return STANDARD;
-  const [first, ...rest] = lines.map(lineKind);
+  const [first, ...rest] = lines.map((line) => lineKind(line, po.docType));
   return rest.every(kind => kind.key === first.key) ? first : MIXED;
 };
 

@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Check, CheckCircle2, ClipboardList, Download, Info, Loader2, PenLine, Search, Send } from 'lucide-react';
+import { Check, ClipboardList, Download, FileText, Info, Loader2, PenLine, Search, Send } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import SkeletonLoader from '@/components/shared/SkeletonLoader';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -8,10 +8,9 @@ import EmptyState from '@/components/ui/EmptyState';
 import Modal from '@/components/ui/Modal';
 import DataTable from '@/components/ui/DataTable';
 import { PageHeader } from '@/components/ui/Page';
-import { Avatar, DropdownMenu, Tabs } from '@/components/ui/controls';
+import { Avatar, DropdownMenu } from '@/components/ui/controls';
 import FieldCard from '@/components/ui/FieldCard';
 import { displayDate } from '@/lib/displayDate';
-import { rfqStatusVariant } from '@/lib/statusColors';
 import { rfqNumber, poNumberById } from '@/lib/docNumbers';
 import { rfqService } from '../services/rfqService';
 
@@ -33,6 +32,8 @@ const formatDate = (value) => (value ? displayDate(value) : '—');
 // the reader's zone — west of Greenwich that would be the day before.
 const dateOnly = (value) => (value ? String(value).slice(0, 10) : '');
 const formatDateOnly = (value) => (value ? displayDate(dateOnly(value)) : '—');
+// "10 Dec": the stepper's short form. The full date is under the title.
+const shortDate = (value) => (value ? displayDate(value).replace(/\s\d{4}$/, '') : '');
 
 const todayKey = (ms) => {
   const now = new Date(ms);
@@ -127,6 +128,10 @@ const quoteTotals = (items, prices, { discount, freight, gstRate }) => {
   return { subtotal, discountPct, discountAmount, freightAmount, gstPct, gstAmount, total: net + gstAmount };
 };
 
+// The lines and terms, with the totals beside them where there is room.
+const QUOTE_GRID = 'grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_16rem] 2xl:grid-cols-[minmax(0,1fr)_19rem]';
+const TERMS_GRID = 'grid gap-x-3 gap-y-4 sm:grid-cols-2 xl:grid-cols-4';
+
 function QuoteSummary({ rfq, totals }) {
   const units = new Set((rfq.items || []).map((i) => i.uom));
   const row = (label, value, prefix = '') => (
@@ -151,45 +156,47 @@ function QuoteSummary({ rfq, totals }) {
   );
 }
 
-// The design's progress track: numbered nodes, a tick once done, the current
-// step ringed. Each step says only what this supplier actually knows
-// (issue #287) — a sealed tender hands them their own bid and nothing else.
+// Where the request is, on one line. Each step says only what this supplier
+// actually knows (issue #287) — a sealed tender hands them their own bid and
+// nothing else.
 function ProgressSteps({ steps }) {
   return (
-    <ol className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 xl:gap-0">
+    <ol className="flex flex-col gap-3 md:flex-row md:flex-wrap md:items-start md:gap-x-3">
       {steps.map((step, i) => (
-        <li
-          key={step.label}
-          aria-current={step.active ? 'step' : undefined}
-          className="relative min-w-0 px-3 text-center"
-        >
-          {/* From just past this node to just short of the next (centred
-              under each node). */}
-          {i < steps.length - 1 && (
-            <span
-              aria-hidden="true"
-              className={`absolute top-3.5 left-[calc(50%+24px)] w-[calc(100%-48px)] hidden h-0.5 rounded-full xl:block ${step.done ? 'bg-success' : 'bg-border-strong'}`}
-            />
-          )}
-          {/* The design's palette: green once done, the accent ringed in an
-              18% halo for the current step, a quiet outline for what is to come. */}
+        <li key={step.label} aria-current={step.active ? 'step' : undefined} className="flex min-w-0 items-start gap-2.5">
           <span
             aria-hidden="true"
-            className={`relative z-10 mx-auto mb-2.5 grid size-7 place-items-center rounded-full border-2 text-xs font-semibold ${
+            className={`grid size-7 shrink-0 place-items-center rounded-full border text-[13px] font-semibold ${
               step.done
                 ? 'border-success bg-success text-white'
                 : step.active
-                  ? 'border-accent-solid bg-surface text-accent-text shadow-[0_0_0_4px_color-mix(in_srgb,var(--accent-solid)_18%,transparent)]'
-                  : 'border-border-strong bg-surface text-fg-muted'}`}
+                  ? 'border-accent-solid bg-surface text-accent-text'
+                  : 'border-border bg-surface text-fg-muted'}`}
           >
-            {step.done ? <Check className="size-4" strokeWidth={3} /> : i + 1}
+            {step.done ? <Check className="size-4" strokeWidth={2.5} /> : i + 1}
           </span>
-          <span className={`block text-sm font-semibold ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.label}</span>
-          <span className={`mt-0.5 block text-sm ${step.done || step.active ? 'text-fg' : 'text-fg-muted'}`}>{step.value}</span>
-          <span className="mt-0.5 block text-xs text-fg-muted">{step.note}</span>
+          <span className="min-w-0 pt-1 text-sm leading-5">
+            <span className={`block font-medium ${step.active ? 'text-accent-text' : step.done ? 'text-fg' : 'text-fg-muted'}`}>
+              {step.label}{step.date ? ` ${step.date}` : ''}
+            </span>
+            {step.notes?.map((note) => <span key={note} className="block text-xs text-fg-muted">{note}</span>)}
+          </span>
+          {i < steps.length - 1 && (
+            <span aria-hidden="true" className={`mt-[13px] hidden h-0.5 w-6 shrink-0 rounded-full md:block xl:w-10 ${step.done ? 'bg-success' : 'bg-border'}`} />
+          )}
         </li>
       ))}
     </ol>
+  );
+}
+
+// A value under its label: the terms of a quotation already sent.
+function Fact({ label, children }) {
+  return (
+    <div className="min-w-0">
+      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dd className="mt-0.5 break-words text-sm font-medium text-fg">{children}</dd>
+    </div>
   );
 }
 
@@ -214,9 +221,6 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
   const toQuote = rfqs.filter((r) => !ownBidFor(r) && isBiddable(r));
   const quoted = rfqs.filter((r) => ownBidFor(r));
 
-  // All · To quote · Quoted, as the design has them. "All" first: sorted
-  // with requests still to quote at the top, it opens on the most urgent one.
-  const [scope, setScope] = useState('all');
   const [listSearch, setListSearch] = useState('');
 
   const [forms, setForms] = useState({});
@@ -225,6 +229,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
   const [confirmOpen, setConfirmOpen] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [exportingFormat, setExportingFormat] = useState(null);
+  const [downloadingPdf, setDownloadingPdf] = useState(false);
   const detailRef = useRef(null);
 
   // Saved drafts, after mount: localStorage is absent during the server
@@ -245,57 +250,38 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
   }
 
   // ---- list --------------------------------------------------------------
-  const deadlineDays = (rfq) => (rfq.deadlineDate ? dayNumber(dateOnly(rfq.deadlineDate)) - dayNumber(todayKey(now)) : null);
-  const dueText = (rfq) => {
-    if (!rfq.deadlineDate) return 'No deadline';
-    if (deadlinePassed(rfq)) return 'Closed';
-    const days = deadlineDays(rfq);
-    if (days <= 0) return 'Due today';
-    return `Due in ${days} day${days === 1 ? '' : 's'}`;
-  };
   const awardedToMeFor = (rfq) => rfq.status === 'Awarded' && !!rfq.awardedVendorId && rfq.awardedVendorId === vendorId;
 
-  // One tag per request, in the list and the detail header alike.
+  // One tag per request, in the list and the detail header alike: the
+  // supplier's own standing on it. Deadlines are not part of the status.
   const rfqTag = (rfq) => {
-    if (awardedToMeFor(rfq)) return { label: 'Awarded to you', tone: 'done' };
-    if (rfq.status === 'Awarded') return { label: 'Closed', tone: 'ended' };
-    if (rfq.status !== 'Bidding Open') return { label: rfq.status, variant: rfqStatusVariant(rfq.status) };
-    if (ownBidFor(rfq)) return { label: 'Quoted', tone: 'done' };
-    if (!rfq.deadlineDate) return { label: 'No deadline', tone: 'neutral' };
-    if (deadlinePassed(rfq)) return { label: 'Closed', tone: 'ended' };
-    const days = deadlineDays(rfq);
-    return { label: dueText(rfq), tone: days <= 3 ? 'danger' : days <= 7 ? 'warn' : 'progress' };
+    if (awardedToMeFor(rfq)) return { label: 'Accepted', tone: 'done' };
+    const quoted = !!ownBidFor(rfq);
+    if (rfq.status === 'Awarded') return quoted ? { label: 'Rejected', tone: 'ended' } : { label: 'Unquoted', tone: 'neutral' };
+    if (quoted) return { label: 'Quoted', tone: 'action', plain: true };
+    return { label: 'Unquoted', tone: 'neutral' };
   };
   const tagFor = (rfq, className = '') => {
     const t = rfqTag(rfq);
-    return <StatusBadge label={t.label} tone={t.tone} variant={t.variant} className={className} />;
+    return <StatusBadge label={t.label} tone={t.tone} variant={t.variant} className={`${t.plain ? 'before:hidden' : ''} ${className}`} />;
   };
 
-  const scoped = scope === 'open' ? toQuote : scope === 'quoted' ? quoted : rfqs;
   const q = listSearch.trim().toLowerCase();
   const matchesSearch = (r) => !q
     || [rfqNumber(r), r.id, r.description].some((v) => String(v || '').toLowerCase().includes(q));
   // Requests still to quote first, then the soonest deadline; no deadline last.
   const sortKey = (r) => (r.deadlineDate ? new Date(r.deadlineDate).getTime() : Number.MAX_SAFE_INTEGER);
-  const listed = scoped.filter(matchesSearch).sort((a, b) => {
+  const listed = rfqs.filter(matchesSearch).sort((a, b) => {
     const aOpen = !ownBidFor(a) && isBiddable(a);
     const bOpen = !ownBidFor(b) && isBiddable(b);
     if (aOpen !== bOpen) return aOpen ? -1 : 1;
     return sortKey(a) - sortKey(b);
   });
 
-  // The selected request stays shown even once it leaves the current list —
-  // quoting one under "To quote" moves it to "Quoted", and the supplier should
-  // see what they just sent rather than be moved to another request.
+  // The selected request stays shown even when a search leaves it out of the
+  // list. With nothing chosen yet, it is the most urgent one still to quote.
   const activeRfq = rfqs.find((r) => r.id === selectedRfqId) || listed[0] || null;
 
-  const changeScope = (next) => {
-    setScope(next);
-    setListSearch('');
-    setSelectedRfqId(null);
-    setRevisingId(null);
-    setErrors({});
-  };
   const selectRfq = (id) => {
     setSelectedRfqId(id);
     setRevisingId(null);
@@ -347,6 +333,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
       if (!(Number(form.unitPrices[item.line]) > 0)) priceErrors[item.line] = 'Enter a price above 0';
     });
     if (Object.keys(priceErrors).length) e.unitPrices = priceErrors;
+    if (!form.quoteRef.trim()) e.quoteRef = 'Enter your reference for this quotation';
     if (!form.validityDate) e.validityDate = 'Choose the date this quotation is valid until';
     else if (form.validityDate < todayKey(now)) e.validityDate = 'Choose today or a later date';
     const lead = Number(form.deliveryLeadTime);
@@ -434,37 +421,45 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
     }
   };
 
+  const handleDownloadPdf = async (rfqId) => {
+    setDownloadingPdf(true);
+    try {
+      await rfqService.downloadRfqPdf(rfqId);
+    } catch (err) {
+      addToast('error', err.message || 'Could not download this RFQ.');
+    } finally {
+      setDownloadingPdf(false);
+    }
+  };
+
   const progressSteps = activeRfq ? [
-    { label: 'Request published', value: 'Published', note: formatDate(activeRfq.createdDate), done: true },
+    { label: 'Published', date: shortDate(activeRfq.createdDate), done: true },
     {
-      label: 'Your quotation',
-      value: ownBid ? 'Submitted' : 'Not submitted',
-      note: ownBid
-        ? `Submitted ${formatDate(ownBid.submittedAt)}`
-        : `Deadline: ${activeRfq.deadlineDate ? formatDateOnly(activeRfq.deadlineDate) : 'No deadline set by buyer'}`,
+      label: ownBid ? 'Quotation sent' : 'Your quotation',
+      date: ownBid ? shortDate(ownBid.submittedAt) : '',
       done: !!ownBid,
       active: !ownBid && !isAwarded,
     },
     {
       label: 'Buyer evaluation',
-      value: isAwarded ? 'Closed' : 'In progress',
-      note: isAwarded ? 'Your buyer has decided this request' : 'Your buyer is reviewing the quotations',
       done: isAwarded,
       active: !isAwarded && !!ownBid,
     },
     {
       label: 'Outcome',
-      value: awardedToMe ? 'Awarded to you' : isAwarded ? 'Your quotation was not accepted' : 'Pending',
       // A linked purchase order is the only thing that makes "Order raised"
       // true; an award on its own does not.
-      note: awardedToMe
-        ? (hasLinkedPo ? `Order raised: ${poNumberById(activeRfq.convertedPoId, state.pos)}` : 'Order pending')
+      notes: awardedToMe
+        ? ['Awarded to you', hasLinkedPo ? `Order raised: ${poNumberById(activeRfq.convertedPoId, state.pos)}` : 'Order pending']
         : isAwarded
-          ? (ownBid ? 'This request is now closed' : 'You did not quote on this request')
-          : 'Awaiting your buyer’s decision',
+          ? (ownBid ? ['Your quotation was not accepted', 'This request is now closed'] : ['You did not quote on this request'])
+          : [],
       done: isAwarded,
     },
   ] : [];
+
+  // Days left on the quotation already sent, while it still matters.
+  const validDays = ownBid?.validityDate && !isAwarded ? dayNumber(dateOnly(ownBid.validityDate)) - dayNumber(todayKey(now)) : null;
 
   // ---- item table ----------------------------------------------------------
   const itemColumns = (mode) => {
@@ -476,9 +471,11 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
         primary: true,
         wrap: true,
         render: (item) => (
-          <span className="block min-w-0">
+          <span className="block min-w-0 leading-tight">
             <span className="block font-semibold text-fg">{item.description}</span>
-            <span className="mono block text-[11px] text-fg-subtle">Line {item.line}{item.materialCode ? ` · ${item.materialCode}` : ''}</span>
+            <span className="mono mt-1 block text-xs text-fg-muted">
+              {[activeRfq.items.length > 1 && `Line ${item.line}`, item.materialCode && `Item ${item.materialCode}`].filter(Boolean).join(' · ')}
+            </span>
           </span>
         ),
       },
@@ -505,7 +502,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
               updateForm({ unitPrices: { ...form.unitPrices, [item.line]: e.target.value } });
               if (errors.unitPrices?.[item.line]) clearError('unitPrices', item.line);
             }}
-            className="mono w-[12ch]! min-h-8! py-1! text-right"
+            className="mono w-32! text-right 2xl:w-44!"
           />
         ) : (
           <span className="mono">{prices?.[item.line] != null ? money(prices[item.line]) : '—'}</span>
@@ -513,16 +510,17 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
       },
       {
         key: 'total',
-        header: 'Total (₹)',
+        header: 'Total',
         align: 'right',
         mono: true,
-        render: (item) => <span className="font-medium">{money(Number(item.quantity || 0) * (Number(prices?.[item.line]) || 0))}</span>,
+        render: (item) => <span className="font-semibold">₹{money(Number(item.quantity || 0) * (Number(prices?.[item.line]) || 0))}</span>,
       },
     ];
   };
   const itemsTable = (mode) => (
     <DataTable
       caption={mode === 'edit' ? 'Lines to price' : 'Requested line items'}
+      className="rounded-xl! shadow-none! [&_tbody_td]:py-2.5"
       columns={itemColumns(mode)}
       rows={activeRfq.items}
       getRowId={(item) => item.line}
@@ -540,131 +538,130 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
         : null)
     : null;
 
-  const sideNote = (
-    <p className="mt-3 text-xs text-fg-subtle">
-      Your buyer compares quotations on line prices plus freight. The unit prices are what reach SAP.
-    </p>
-  );
-
   return (
     <ErrorBoundary>
-      <div className="fill-page space-y-6 pb-16 lg:flex lg:h-full lg:flex-col lg:pb-0">
+      <div className="fill-page pb-16 lg:flex lg:h-full lg:flex-col lg:pb-0">
         <PageHeader
           title="RFQs"
-          icon={ClipboardList}
-          description={(
-            <>
-              <span className="whitespace-nowrap text-fg-subtle">{toQuote.length} waiting for your quotation &middot; {quoted.length} quoted</span>
-            </>
-          )}
+          icon={FileText}
+          description={rfqs.length ? `${toQuote.length} waiting for your quotation · ${quoted.length} quoted` : undefined}
         />
 
         {rfqs.length === 0 ? (
-          <EmptyState
-            icon={ClipboardList}
-            title="No RFQs yet"
-            description="Requests your buyer invites you to quote for appear here."
-          />
+          <div className="grid place-items-center rounded-lg border border-border bg-surface lg:flex-1">
+            <EmptyState
+              icon={ClipboardList}
+              title="No RFQs yet"
+              description="Requests your buyer invites you to quote for appear here. You price the lines and send your quotation from this page."
+            />
+          </div>
         ) : (
-          <div className="grid items-start gap-6 lg:min-h-0 lg:flex-1 lg:grid-cols-[19rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
+          <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:min-h-0 lg:flex-1 lg:grid-cols-[20rem_minmax(0,1fr)] 2xl:grid-cols-[25rem_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] lg:items-stretch">
             {/* On wide screens the page fills the shell (.fill-page) and does not
                 scroll: the tile list and the detail each scroll within themselves. */}
             <div className="relative lg:min-h-0">
             <div className="lg:absolute lg:inset-0">
-            <div className="flex flex-col gap-3 rounded-lg border border-border bg-surface p-3 lg:max-h-full lg:overflow-hidden">
-              <Tabs
-                aria-label="Which RFQs to show"
-                value={scope}
-                onValueChange={changeScope}
-                className="[&>div]:flex [&>div]:w-full [&>div>button]:flex-1 [&>div>button]:justify-center [&>div>button]:px-2"
-                items={[
-                  { value: 'all', label: 'All', count: rfqs.length },
-                  { value: 'open', label: 'To quote', count: toQuote.length },
-                  { value: 'quoted', label: 'Quoted', count: quoted.length },
-                ]}
-              />
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-fg-subtle" strokeWidth={1.5} aria-hidden="true" />
+            <div className="flex flex-col overflow-hidden rounded-lg border border-border bg-surface lg:h-full">
+              <div className="p-3.5">
                 <input
                   type="search"
                   aria-label="Search RFQs"
-                  placeholder="Search by number or description"
+                  placeholder="Number or description"
                   value={listSearch}
                   onChange={(e) => setListSearch(e.target.value)}
-                  className="field-borderless w-full bg-subtle! pl-8!"
+                  className="w-full"
                 />
               </div>
-              <ul className="space-y-2 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain no-scrollbar" aria-label={scope === 'open' ? 'RFQs to quote' : scope === 'quoted' ? 'Quoted RFQs' : 'All RFQs'}>
+              <ul className="divide-y divide-border lg:min-h-0 lg:border-b lg:border-border lg:overflow-y-auto lg:overscroll-contain no-scrollbar" aria-label="RFQs">
                 {listed.map((rfq) => {
                   const on = activeRfq?.id === rfq.id;
+                  const bid = ownBidFor(rfq);
+                  const bidTotal = bid
+                    ? quoteTotals(rfq.items, bid.unitPrices, { discount: bid.discountPct, freight: bid.freight, gstRate: bid.gstRate }).total
+                    : null;
                   return (
                     <li key={rfq.id}>
                       <button
                         type="button"
                         aria-current={on ? 'true' : undefined}
                         onClick={() => selectRfq(rfq.id)}
-                        className={`block w-full cursor-pointer rounded-lg border px-4 py-3.5 text-left transition-colors ${on
-                          ? 'border-accent-solid bg-accent-solid text-accent-fg'
-                          : 'border-border bg-surface hover:border-accent-solid'}`}
+                        className={`block w-full cursor-pointer px-4 py-3 text-left transition-colors focus-visible:-outline-offset-2 ${on
+                          ? 'bg-accent-tint/50 shadow-[inset_4px_0_0_var(--accent-solid)]'
+                          : 'hover:bg-hover'}`}
                       >
                         <span className="flex items-center justify-between gap-2">
-                          <span className={`mono text-[15px] font-semibold ${on ? '' : 'text-fg'}`}>{rfqNumber(rfq)}</span>
-                          {tagFor(rfq, on ? 'bg-white/20! text-accent-fg!' : '')}
+                          <span className="mono text-[15px] font-semibold text-fg">{rfqNumber(rfq)}</span>
+                          {tagFor(rfq)}
                         </span>
-                        <span className={`mt-1 block truncate text-sm ${on ? 'opacity-90' : 'text-fg-muted'}`} title={rfq.description}>
-                          {rfq.description}
+                        <span className="mt-1.5 flex items-baseline text-sm text-fg-muted">
+                          <span className="min-w-0 truncate" title={rfq.description}>{rfq.description}</span>
+                          {bidTotal != null && <span className="shrink-0 whitespace-pre"> · <span className="mono">₹{money(bidTotal)}</span></span>}
                         </span>
                       </button>
                     </li>
                   );
                 })}
-                {listed.length === 0 && (
-                  <li className="px-1 py-4 text-sm text-fg-muted">
-                    {q
-                      ? <>No RFQs match “{listSearch}”.</>
-                      : scope === 'open'
-                        ? 'Nothing waiting for your quotation.'
-                        : scope === 'quoted'
-                          ? 'You have not quoted on any RFQ yet.'
-                          : 'No RFQs to show.'}
-                  </li>
-                )}
               </ul>
+              {listed.length === 0 ? (
+                <EmptyState
+                  compact
+                  icon={Search}
+                  title={`No RFQs match “${listSearch}”.`}
+                  action={<Button type="button" variant="secondary" size="sm" onClick={() => setListSearch('')}>Clear search</Button>}
+                  className="lg:flex-1"
+                />
+              ) : null}
             </div>
             </div>
             </div>
 
             {/* DETAIL */}
             {!activeRfq ? (
-              <EmptyState
-                icon={ClipboardList}
-                title={scope === 'open' ? 'No RFQs to quote' : scope === 'quoted' ? 'No quoted RFQs' : 'No RFQs to show'}
-                description={scope === 'open'
-                  ? 'Requests you have already quoted are under Quoted, where you can revise them while bidding is open.'
-                  : 'Requests you have quoted appear here, with your quotation and its outcome.'}
-              />
+              <div className="grid place-items-center rounded-lg border border-border bg-surface">
+                <EmptyState icon={ClipboardList} title="No RFQ selected" description="Clear the search to see your requests." />
+              </div>
             ) : (
-              <article ref={detailRef} className="min-w-0 space-y-6 scroll-mt-6 rounded-lg border border-border bg-surface p-5 md:p-6 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain no-scrollbar">
-                <header className="flex flex-wrap items-start justify-between gap-3">
+              <article ref={detailRef} className="min-w-0 scroll-mt-6 rounded-lg border border-border bg-surface p-5 lg:min-h-0 lg:overflow-y-auto lg:overscroll-contain no-scrollbar">
+                <header className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-5">
                   <div className="min-w-0">
-                    <h2 className="text-lg font-semibold text-fg">{activeRfq.description}</h2>
+                    <h2 className="text-xl font-semibold text-fg">{activeRfq.description}</h2>
                     <p className="mt-1 text-sm text-fg-muted">
                       RFQ <span className="mono">{rfqNumber(activeRfq)}</span>
-                      {' · '}Raised {formatDate(activeRfq.createdDate)}
-                      {' · '}{activeRfq.deadlineDate
-                        ? <>Closes {formatDateOnly(activeRfq.deadlineDate)}{biddable && !ownBid ? ` (${dueText(activeRfq).toLowerCase()})` : ''}</>
-                        : 'No deadline set by buyer'}
-                      {activeRfq.deliveryLocation ? <> · Deliver to {activeRfq.deliveryLocation}</> : null}
+                      {` · Raised ${formatDate(activeRfq.createdDate)}`}
+                      {activeRfq.deliveryLocation ? ` · Deliver to ${activeRfq.deliveryLocation}` : null}
                     </p>
                   </div>
-                  {tagFor(activeRfq)}
+                  <div className="flex shrink-0 flex-wrap items-center gap-3">
+                    {tagFor(activeRfq)}
+                    {/* Only a winner is told there is an order, and only a
+                        winner is offered it (issue #287). The export needs a
+                        PO, which an award does not by itself produce. */}
+                    {hasLinkedPo && (
+                      <DropdownMenu
+                        label="Download the order for SAP import"
+                        trigger={<Button variant="secondary"><Download strokeWidth={1.5} /> Export order</Button>}
+                        items={['csv', 'xlsx', 'json', 'idoc'].map((format) => ({
+                          label: exportingFormat === format ? `Preparing ${format.toUpperCase()}…` : `Download ${format.toUpperCase()}`,
+                          icon: Download,
+                          disabled: exportingFormat !== null,
+                          onClick: () => handleExportPo(activeRfq.id, format),
+                        }))}
+                      />
+                    )}
+                    <Button type="button" variant="secondary" disabled={downloadingPdf} onClick={() => handleDownloadPdf(activeRfq.id)}>
+                      {downloadingPdf
+                        ? <Loader2 className="animate-spin" strokeWidth={1.5} aria-hidden="true" />
+                        : <Download strokeWidth={1.5} aria-hidden="true" />} RFQ PDF
+                    </Button>
+                  </div>
                 </header>
 
-                <section aria-labelledby="rfq-progress-h" className="rounded-[20px] bg-hover px-5 pt-4 pb-[1.125rem]">
-                  <h3 id="rfq-progress-h" className="mb-3 text-sm font-semibold text-fg">Progress</h3>
+                <section aria-labelledby="rfq-progress-h" className="py-5">
+                  <h3 id="rfq-progress-h" className="sr-only">Progress</h3>
                   <ProgressSteps steps={progressSteps} />
                 </section>
 
+                <div className="space-y-5">
                 {/* The API withholds the invitee list from suppliers (a sealed
                     tender does not name the competition); it is only present
                     for staff. */}
@@ -691,7 +688,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                     noValidate
                     aria-label={ownBid ? 'Revise quotation' : 'Quotation'}
                     onSubmit={(e) => { e.preventDefault(); startSubmit(); }}
-                    className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]"
+                    className={QUOTE_GRID}
                   >
                     <div className="min-w-0 space-y-5">
                       {ownBid && (
@@ -705,16 +702,20 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                         <p className="text-sm text-danger">Enter a unit price above 0 for every line.</p>
                       )}
 
-                      <div className="grid gap-4 sm:grid-cols-3">
-                        <FieldCard label="Quote reference" hint="Your own reference, optional">
+                      <div className={TERMS_GRID}>
+                        <FieldCard label="Quote reference" required error={errors.quoteRef}>
                           <input
                             type="text"
                             maxLength={40}
                             placeholder="e.g. QT-2026-014"
                             value={form.quoteRef}
-                            onChange={(e) => updateForm({ quoteRef: e.target.value })}
+                            onChange={(e) => { updateForm({ quoteRef: e.target.value }); clearError('quoteRef'); }}
                             className="mono w-full"
                           />
+                        </FieldCard>
+                        {/* Not a choice: the server dates a quotation when it is sent. */}
+                        <FieldCard label="Quotation date">
+                          <input type="date" readOnly value={todayKey(now)} title="Set to the day you send the quotation" className="w-full bg-subtle!" />
                         </FieldCard>
                         <FieldCard label="Valid until" required error={errors.validityDate}>
                           <input
@@ -736,54 +737,43 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                             className="mono w-full"
                           />
                         </FieldCard>
+                        <FieldCard label="Incoterms">
+                          <select value={form.incoterms} onChange={(e) => updateForm({ incoterms: e.target.value })} className="w-full">
+                            {INCOTERMS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        </FieldCard>
+                        <FieldCard label="Freight / packing (₹)" error={errors.freight}>
+                          <input
+                            type="number"
+                            min="0"
+                            step="0.01"
+                            value={form.freight}
+                            onChange={(e) => { updateForm({ freight: e.target.value }); clearError('freight'); }}
+                            className="mono w-full"
+                          />
+                        </FieldCard>
+                        <FieldCard label="GST rate">
+                          <select value={form.gstRate} onChange={(e) => updateForm({ gstRate: e.target.value })} className="w-full">
+                            {GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
+                          </select>
+                        </FieldCard>
+                        <FieldCard label="Discount (%)" error={errors.discount}>
+                          <input
+                            type="number"
+                            min="0"
+                            max="100"
+                            step="0.01"
+                            value={form.discount}
+                            onChange={(e) => { updateForm({ discount: e.target.value }); clearError('discount'); }}
+                            className="mono w-full"
+                          />
+                        </FieldCard>
                       </div>
-
-                      <details
-                        className="group rounded-lg border border-border px-4 py-3"
-                        open={errors.freight || errors.discount ? true : undefined}
-                      >
-                        <summary className="cursor-pointer text-sm font-medium text-fg">
-                          More terms <span className="ml-1 font-normal text-fg-subtle">Incoterms, freight, GST, discount</span>
-                        </summary>
-                        <div className="mt-4 grid gap-4 sm:grid-cols-2">
-                          <FieldCard label="Incoterms">
-                            <select value={form.incoterms} onChange={(e) => updateForm({ incoterms: e.target.value })} className="w-full">
-                              {INCOTERMS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                            </select>
-                          </FieldCard>
-                          <FieldCard label="Freight / packing (₹)" error={errors.freight}>
-                            <input
-                              type="number"
-                              min="0"
-                              step="0.01"
-                              value={form.freight}
-                              onChange={(e) => { updateForm({ freight: e.target.value }); clearError('freight'); }}
-                              className="mono w-full"
-                            />
-                          </FieldCard>
-                          <FieldCard label="GST rate">
-                            <select value={form.gstRate} onChange={(e) => updateForm({ gstRate: e.target.value })} className="w-full">
-                              {GST_OPTIONS.map((o) => <option key={o.value} value={o.value}>{o.label}</option>)}
-                            </select>
-                          </FieldCard>
-                          <FieldCard label="Discount (%)" error={errors.discount}>
-                            <input
-                              type="number"
-                              min="0"
-                              max="100"
-                              step="0.01"
-                              value={form.discount}
-                              onChange={(e) => { updateForm({ discount: e.target.value }); clearError('discount'); }}
-                              className="mono w-full"
-                            />
-                          </FieldCard>
-                        </div>
-                      </details>
                     </div>
 
-                    <aside className="rounded-lg border border-border p-4 xl:sticky xl:top-6">
+                    <aside className="rounded-xl border border-border p-4">
                       <QuoteSummary rfq={activeRfq} totals={totals} />
-                      <Button type="submit" className="mt-4 w-full gap-1.5">
+                      <Button type="submit" className="mt-5 w-full gap-1.5">
                         <Send className="size-4" strokeWidth={1.5} aria-hidden="true" />
                         {ownBid ? 'Send revised quotation' : 'Submit quotation'}
                       </Button>
@@ -792,35 +782,43 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                       ) : (
                         <Button type="button" variant="secondary" className="mt-2 w-full" onClick={saveDraft}>Save draft</Button>
                       )}
-                      {sideNote}
                     </aside>
                   </form>
                 ) : ownBid ? (
-                  <>
-                    <p className="flex items-start gap-2 rounded-md bg-success-tint px-3 py-2.5 text-sm text-success">
-                      <CheckCircle2 className="mt-0.5 size-4 shrink-0" strokeWidth={1.5} aria-hidden="true" />
-                      <span>
-                        {ownBid.quoteRef
-                          ? <>Quotation <b className="mono font-semibold">{ownBid.quoteRef}</b> sent on {formatDate(ownBid.submittedAt)}.</>
-                          : <>Your quotation was sent on {formatDate(ownBid.submittedAt)}.</>}
-                        {' '}Valid until {formatDateOnly(ownBid.validityDate)}
-                        {ownBid.deliveryLeadTimeDays != null ? ` · lead time ${ownBid.deliveryLeadTimeDays} day${ownBid.deliveryLeadTimeDays === 1 ? '' : 's'}` : ''}
-                        {ownBid.incoterms ? ` · ${incotermsLabel(ownBid.incoterms)}` : ''}.
-                      </span>
-                    </p>
-                    <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_17rem]">
-                      <div className="min-w-0">{itemsTable('view')}</div>
-                      <aside className="rounded-lg border border-border p-4">
-                        <QuoteSummary rfq={activeRfq} totals={totals} />
-                        {biddable && (
-                          <Button type="button" className="mt-4 w-full gap-1.5" onClick={startRevision}>
-                            <PenLine className="size-4" strokeWidth={1.5} aria-hidden="true" /> Revise quotation
-                          </Button>
+                  <div className={QUOTE_GRID}>
+                    <div className="min-w-0 space-y-5">
+                      {itemsTable('view')}
+                      {/* Only what the quotation holds: one sent before a term
+                          had its own field does not show it. */}
+                      <dl className="grid grid-cols-2 gap-x-3 gap-y-4 px-1 xl:grid-cols-4">
+                        {ownBid.quoteRef && <Fact label="Quote reference"><span className="mono">{ownBid.quoteRef}</span></Fact>}
+                        <Fact label="Quoted on">{formatDate(ownBid.submittedAt)}</Fact>
+                        <Fact label="Valid until">
+                          {formatDateOnly(ownBid.validityDate)}
+                          {validDays != null && (
+                            <span className={`block text-xs font-normal ${validDays < 0 ? 'text-danger' : validDays <= 21 ? 'text-warning' : 'text-fg-muted'}`}>
+                              {validDays < 0 ? 'expired' : validDays === 0 ? 'last day' : `${validDays} day${validDays === 1 ? '' : 's'} left`}
+                            </span>
+                          )}
+                        </Fact>
+                        {ownBid.deliveryLeadTimeDays != null && (
+                          <Fact label="Lead time">{`${ownBid.deliveryLeadTimeDays} day${ownBid.deliveryLeadTimeDays === 1 ? '' : 's'}`}</Fact>
                         )}
-                        {sideNote}
-                      </aside>
+                        {ownBid.incoterms && <Fact label="Incoterms">{incotermsLabel(ownBid.incoterms)}</Fact>}
+                        {ownBid.freight != null && <Fact label="Freight / packing"><span className="mono">₹{money(ownBid.freight)}</span></Fact>}
+                        {ownBid.gstRate && <Fact label="GST rate">{ownBid.gstRate}</Fact>}
+                        {ownBid.discountPct != null && <Fact label="Discount">{`${ownBid.discountPct}%`}</Fact>}
+                      </dl>
                     </div>
-                  </>
+                    <aside className="rounded-xl border border-border p-4">
+                      <QuoteSummary rfq={activeRfq} totals={totals} />
+                      {biddable && (
+                        <Button type="button" className="mt-5 w-full gap-1.5" onClick={startRevision}>
+                          <PenLine className="size-4" strokeWidth={1.5} aria-hidden="true" /> Revise quotation
+                        </Button>
+                      )}
+                    </aside>
+                  </div>
                 ) : (
                   <>
                     <p className="flex items-start gap-2 rounded-md bg-subtle px-3 py-2.5 text-sm text-fg-muted">
@@ -833,23 +831,7 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                   </>
                 )}
 
-                {/* Only a winner is told there is an order, and only a winner
-                    is offered it (issue #287). The export needs a PO, which an
-                    award does not by itself produce. */}
-                {hasLinkedPo && (
-                  <footer className="flex justify-end border-t border-border pt-4">
-                    <DropdownMenu
-                      label="Download the order for SAP import"
-                      trigger={<Button variant="secondary" size="sm"><Download className="mr-1.5 size-3.5" strokeWidth={1.5} /> Export order</Button>}
-                      items={['csv', 'xlsx', 'json', 'idoc'].map((format) => ({
-                        label: exportingFormat === format ? `Preparing ${format.toUpperCase()}…` : `Download ${format.toUpperCase()}`,
-                        icon: Download,
-                        disabled: exportingFormat !== null,
-                        onClick: () => handleExportPo(activeRfq.id, format),
-                      }))}
-                    />
-                  </footer>
-                )}
+                </div>
               </article>
             )}
           </div>
@@ -877,9 +859,12 @@ export default function RfqView({ state, selectedRfqId, setSelectedRfqId, handle
                 RFQ <span className="mono">{rfqNumber(activeRfq)}</span> · valid until {formatDateOnly(form.validityDate)}
                 {ownBid ? '. This replaces the quotation you sent before.' : '.'}
               </p>
-              <div className="rounded-lg border border-border p-4">
+              <div className="rounded-tile border border-border p-4">
                 <QuoteSummary rfq={activeRfq} totals={quoteTotals(activeRfq.items, form.unitPrices, form)} />
               </div>
+              <p className="text-xs text-fg-muted">
+                Your buyer compares quotations on line prices plus freight. Only unit prices are posted to SAP.
+              </p>
             </div>
           )}
         </Modal>

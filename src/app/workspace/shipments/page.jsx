@@ -2,6 +2,8 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
+import { CircleCheck } from 'lucide-react';
+import EmptyState from '@/components/ui/EmptyState';
 import { poService } from '@/features/purchase-order/services/poService';
 import { PageHeader, Notice, Status, Table, Loading, Field, useResource, formatDate } from '@/components/console/primitives';
 import { poNumberOf } from '@/lib/docNumbers';
@@ -55,7 +57,7 @@ function Section({ title, caption, rows, columns, empty }) {
     <section aria-label={title} className="mb-6">
       <h2 className="text-lg font-semibold text-fg">{title} <span className="text-sm font-normal text-fg-subtle">({rows.length})</span></h2>
       {caption && <p className="mb-3 text-sm text-fg-muted">{caption}</p>}
-      <Table columns={columns} rows={rows.map((row) => ({ ...row, key: row.id }))} rowLabel={(row) => row.id} empty={empty} />
+      <Table columns={columns} rows={rows.map((row) => ({ ...row, key: row.id }))} rowLabel={(row) => row.id} empty={<EmptyState inline icon={CircleCheck} title={empty} className="px-4 md:px-0" />} />
     </section>
   );
 }

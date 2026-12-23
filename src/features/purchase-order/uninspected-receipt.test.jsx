@@ -40,6 +40,7 @@ const openReceipt = async (item) => {
     api: { ...EMPTY_SUPPLIER_API, 'GET /pos': listOf('pos', [po()]), 'GET /grns': listOf('grns', [grn(item)]) },
   });
   await user.click(await screen.findByRole('button', { name: /^Open PO-/ }, { timeout: 4000 }));
+  await user.click(await screen.findByRole('button', { name: 'View full order' }));
   await user.click(await screen.findByRole('tab', { name: 'Delivery status' }));
   await screen.findByRole('heading', { level: 3, name: /Items received/i });
 };

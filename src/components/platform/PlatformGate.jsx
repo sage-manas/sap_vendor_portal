@@ -280,7 +280,7 @@ export default function PlatformGate({ children }) {
 
   if (stage === STAGE.LOADING) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-canvas">
+      <div className="flex min-h-[calc(100dvh/var(--app-zoom))] items-center justify-center bg-canvas">
         <Loader2 className="size-5 animate-spin text-fg-subtle" />
       </div>
     );
@@ -288,7 +288,7 @@ export default function PlatformGate({ children }) {
 
   const Step = STEPS[stage] || SignIn;
   return (
-    <div className="auth-page-wrapper flex min-h-screen items-center justify-center px-4 py-10">
+    <div className="auth-page-wrapper flex min-h-[calc(100dvh/var(--app-zoom))] items-center justify-center px-4 py-10">
       <Step />
     </div>
   );

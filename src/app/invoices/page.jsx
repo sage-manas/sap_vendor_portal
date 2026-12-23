@@ -1,11 +1,19 @@
 'use client';
 
 import React from 'react';
+import { useRouter } from 'next/navigation';
 import { usePortal } from '@/lib/portal-context';
 import InvoiceProcessingView from '@/features/billing/components/InvoiceProcessingView';
 
 export default function InvoicesPage() {
-  const { state } = usePortal();
+  const router = useRouter();
+  const { state, setSelectedPoId } = usePortal();
 
-  return <InvoiceProcessingView state={state} />;
+  // The orders page opens whichever order is selected.
+  const openOrder = (poId) => {
+    setSelectedPoId(poId);
+    router.push('/pos');
+  };
+
+  return <InvoiceProcessingView state={state} onOpenOrder={openOrder} />;
 }

@@ -1,8 +1,10 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { Menu } from '@base-ui/react/menu';
 import { ArrowDown, ArrowUp, ChevronRight, Columns3 } from 'lucide-react';
 import { Checkbox, DropdownMenu } from './controls';
+import EmptyState from './EmptyState';
 import TableSkeleton from './TableSkeleton';
 import { useNarrow } from './useNarrow';
 
@@ -25,6 +27,26 @@ import { useNarrow } from './useNarrow';
  * maxHeight (e.g. '60dvh') makes the body scroll inside the table with a sticky
  * header — use it for long lists.
  *
+ * `isRowSelectable(row)`: false dims the row and disables its checkbox, and
+ * "Select all" leaves it alone.
+ *
+ * `empty`: a sentence, or an <EmptyState>; shown centred in the card.
+ *
+ * `fill`: on wide screens the card fits its rows, up to the height of its
+ * container, and the rows scroll between a sticky header and the pager. `scrollKey`: change it (the
+ * page number) to start again at the top.
+ * `grow`: the last box of a .grow-page. It is as tall as its rows, and the
+ * page scrolls when there are many.
+ *
+ * `header` / `footer`: a toolbar above the table and a pager below it, inside
+ * the same card. `currentId`: the row whose record is open beside the table.
+ *
+ * `changeKey(row)`: what counts as "this record changed" (default: its
+ * updatedAt, else its status). A row on screen whose key changes between two
+ * renders — a live SAP update, a refetch after an action — washes with the
+ * accent once, so the person sees what moved. Rows that arrive (a new page, a
+ * new record) are not flashed; only rows that were already there.
+ *
  * Presentation only: sorting, selection and column visibility are controlled
  * — the screen owns the state and decides what they mean.
  */
@@ -40,6 +62,7 @@ export default function DataTable({
   selectable = false,
   selected = [],
   onSelectedChange,
+  isRowSelectable = () => true,
   onRowClick,
   rowLabel = (row) => String(getRowId(row, 0)),
   inlineActions,
@@ -51,11 +74,41 @@ export default function DataTable({
   hiddenColumns = [],
   caption,
   maxHeight,
+  fill = false,
+  grow = false,
+  scrollKey,
+  header,
+  footer,
+  currentId,
+  changeKey = (row) => row.updatedAt ?? row.status,
   className = '',
 }) {
   const narrow = useNarrow();
+  const rootRef = useRef(null);
+  const seen = useRef(null);
+
+  // Flash rows whose changeKey moved since the last settled render. The DOM is
+  // touched directly: a one-off class restart is not state worth re-rendering
+  // the table for, and React rewrites className on the row's next real change.
+  useEffect(() => {
+    if (loading) return;
+    const next = new Map(rows.map((row, i) => [String(getRowId(row, i)), changeKey(row)]));
+    const prev = seen.current;
+    seen.current = next;
+    if (!prev || !rootRef.current) return;
+    for (const el of rootRef.current.querySelectorAll('[data-row-id]')) {
+      const id = el.dataset.rowId;
+      const key = next.get(id);
+      if (key == null || !prev.has(id) || prev.get(id) === key) continue;
+      el.classList.remove('row-flash');
+      void el.offsetWidth; // restart the animation if it is already running
+      el.classList.add('row-flash');
+      el.addEventListener('animationend', () => el.classList.remove('row-flash'), { once: true });
+    }
+  });
+
   const visible = columns.filter((c) => !hiddenColumns.includes(c.key));
-  const ids = rows.map(getRowId);
+  const ids = rows.map((row, i) => [row, getRowId(row, i)]).filter(([row]) => isRowSelectable(row)).map(([, id]) => id);
   const allSelected = ids.length > 0 && ids.every((id) => selected.includes(id));
   const someSelected = !allSelected && ids.some((id) => selected.includes(id));
   const hasActions = Boolean(inlineActions || rowActions || rowInfo || onRowClick);
@@ -96,16 +149,25 @@ export default function DataTable({
     );
   };
 
+  const stretch = fill || grow;
+  const isEmpty = !loading && rows.length === 0;
+  const emptyBlock = isEmpty && (
+    <div className={`grid place-items-center ${fill ? 'lg:flex-1' : ''}`}>
+      {typeof empty === 'string' ? <EmptyState compact={!stretch} title={empty} /> : empty}
+    </div>
+  );
+
   return (
-    <div className={`rounded-lg border border-border bg-surface shadow-card ${className}`}>
+    <div ref={rootRef} className={`overflow-hidden rounded-lg border border-border bg-surface shadow-card ${stretch ? `lg:flex lg:flex-col ${fill ? 'lg:max-h-full' : ''}` : ''} ${className}`}>
+      {header && <div className="border-b border-border">{header}</div>}
       {/* ≥ 768px: a real table */}
       {/* A header can only stick inside a box that scrolls vertically, so the
-          sticky header needs maxHeight; without it the page scrolls. */}
+          sticky header needs maxHeight or fill; without it the page scrolls. */}
       {!narrow && (
-      <div className="overflow-auto rounded-lg" style={maxHeight ? { maxHeight } : undefined}>
-        <table className="w-full border-collapse">
+      <div key={scrollKey} className={`relative overflow-auto ${stretch ? 'lg:flex lg:flex-col' : ''} ${fill ? 'lg:min-h-0 lg:flex-1 lg:overscroll-contain' : ''}`} style={maxHeight ? { maxHeight } : undefined}>
+        <table className={`w-full border-collapse ${stretch && !isEmpty ? '[&_tbody_tr:last-child>td]:border-b [&_tbody_tr:last-child>td]:border-border' : ''}`}>
           {caption && <caption className="sr-only">{caption}</caption>}
-          <thead className={maxHeight ? 'sticky top-0 z-10' : undefined}>
+          <thead className={maxHeight ? 'sticky top-0 z-10' : fill ? 'lg:sticky lg:top-0 lg:z-10' : undefined}>
             <tr>
               {selectable && (
                 <th className="w-10 pr-0">
@@ -125,24 +187,28 @@ export default function DataTable({
               {hasActions && <th className="w-px"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
-          <tbody>
+          {/* Keyed on loading, so real rows mount fresh and fade in over the
+              skeleton's place instead of popping. */}
+          <tbody key={loading ? 'loading' : 'rows'} className={loading ? undefined : 'table-reveal'}>
             {loading ? (
               <tr className="hover:[&>td]:bg-transparent"><td colSpan={colCount} className="p-0"><TableSkeleton rows={5} cols={Math.min(visible.length, 6)} /></td></tr>
-            ) : rows.length === 0 ? (
-              <tr className="hover:[&>td]:bg-transparent"><td colSpan={colCount} className="text-fg-muted">{empty}</td></tr>
             ) : rows.map((row, i) => {
               const id = getRowId(row, i);
               const isSel = selected.includes(id);
+              const isCurrent = currentId != null && id === currentId;
+              const locked = selectable && !isRowSelectable(row);
               return (
                 <tr
                   key={id}
+                  data-row-id={id}
                   onClick={onRowClick ? () => onRowClick(row) : undefined}
                   aria-selected={selectable ? isSel : undefined}
-                  className={`group ${onRowClick ? 'cursor-pointer' : ''} ${isSel ? '[&>td]:bg-accent-tint' : ''}`}
+                  aria-current={isCurrent ? 'true' : undefined}
+                  className={`group ${onRowClick ? 'cursor-pointer' : ''} ${locked ? '[&>td]:opacity-50' : ''} ${isSel || isCurrent ? '[&>td]:bg-accent-tint' : ''} ${isCurrent ? '[&>td:first-child]:shadow-[inset_3px_0_0_var(--accent-solid)]' : ''}`}
                 >
                   {selectable && (
                     <td className={`${rowH} w-10 pr-0`} onClick={(e) => e.stopPropagation()}>
-                      <Checkbox checked={isSel} onCheckedChange={() => toggle(id)} aria-label={`Select ${rowLabel(row)}`} />
+                      <Checkbox checked={isSel} disabled={locked} onCheckedChange={() => toggle(id)} aria-label={`Select ${rowLabel(row)}`} />
                     </td>
                   )}
                   {visible.map((col) => (
@@ -188,24 +254,24 @@ export default function DataTable({
             </tfoot>
           )}
         </table>
+        {emptyBlock}
       </div>
       )}
 
       {/* < 768px: one card per row */}
-      {narrow && (
-      <ul className="divide-y divide-border" aria-label={caption}>
+      {narrow && emptyBlock}
+      {narrow && !isEmpty && (
+      <ul key={loading ? 'loading' : 'rows'} className={`divide-y divide-border ${loading ? '' : 'table-reveal'}`} aria-label={caption}>
         {loading ? (
           <li><TableSkeleton rows={4} cols={2} /></li>
-        ) : rows.length === 0 ? (
-          <li className="px-4 py-4 text-sm text-fg-muted">{empty}</li>
         ) : rows.map((row, i) => {
           const id = getRowId(row, i);
           const primary = visible.find((c) => c.primary) || visible[0];
           const rest = visible.filter((c) => c !== primary && c.mobile !== false);
           return (
-            <li key={id} className="flex gap-3 px-4 py-3">
+            <li key={id} data-row-id={id} className="flex gap-3 px-4 py-3">
               {selectable && (
-                <div className="pt-0.5"><Checkbox checked={selected.includes(id)} onCheckedChange={() => toggle(id)} aria-label={`Select ${rowLabel(row)}`} /></div>
+                <div className="pt-0.5"><Checkbox checked={selected.includes(id)} disabled={!isRowSelectable(row)} onCheckedChange={() => toggle(id)} aria-label={`Select ${rowLabel(row)}`} /></div>
               )}
               <div
                 className={`min-w-0 flex-1 ${onRowClick ? 'cursor-pointer' : ''}`}
@@ -241,6 +307,7 @@ export default function DataTable({
         })}
       </ul>
       )}
+      {footer && <div className="shrink-0 border-t border-border">{footer}</div>}
     </div>
   );
 }
@@ -254,7 +321,7 @@ export function ColumnsMenu({ columns, hidden = [], onHiddenChange }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-50">
-          <Menu.Popup className="min-w-48 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none">
+          <Menu.Popup className="min-w-48 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
             {columns.map((col) => (
               <Menu.CheckboxItem
                 key={col.key}

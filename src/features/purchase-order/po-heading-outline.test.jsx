@@ -51,6 +51,10 @@ describe('the purchase-order detail view', () => {
   const openDetail = async (order, api) => {
     const { user } = renderLedger(order, api);
     await user.click(await screen.findByRole('button', { name: /^Open PO-/ }, { timeout: 4000 }));
+    // The list with the order's panel beside it has its own outline.
+    await screen.findByRole('heading', { level: 2, name: 'PO PO-2026-0001' });
+    expectHeadingOutline('the order panel');
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
     await screen.findByRole('heading', { level: 1, name: /PO-2026-0001/ });
     return user;
   };
@@ -95,8 +99,8 @@ describe('the purchase-order detail view', () => {
     // A call to action or an empty state may look like a heading; being one
     // puts it in a screen reader's heading list as a section to read.
     await user.click(screen.getByRole('tab', { name: 'Send shipment' }));
-    expect(await screen.findByText('Acknowledge the order first')).toBeInTheDocument();
-    expect(screen.queryByRole('heading', { name: 'Acknowledge the order first' })).not.toBeInTheDocument();
+    expect(await screen.findByText('Confirm this order by shipping it')).toBeInTheDocument();
+    expect(screen.queryByRole('heading', { name: 'Confirm this order by shipping it' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('tab', { name: 'Delivery status' }));
     expect(await screen.findByText('No delivery confirmed yet.')).toBeInTheDocument();

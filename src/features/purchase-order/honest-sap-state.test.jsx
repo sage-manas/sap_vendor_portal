@@ -75,6 +75,7 @@ describe('what the purchase-order ledger claims about SAP', () => {
     await settle();
 
     await user.click(await screen.findByRole('button', { name: 'Open 4500022828' }));
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: /4500022828/ })).toBeInTheDocument();
     expect(screen.getByText('Portal reference')).toBeInTheDocument();
@@ -191,6 +192,10 @@ describe('when the SAP cross-check cannot be reached', () => {
 
     // The unrecorded order's own row (each row has a labelled open button).
     await user.click(await screen.findByRole('button', { name: 'Open 4500000999' }));
+    // The panel beside the list offers no write either.
+    expect(await screen.findByRole('heading', { level: 2, name: 'PO 4500000999' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^(Acknowledge|Send shipment)$/ })).not.toBeInTheDocument();
+    await user.click(await screen.findByRole('button', { name: 'View full order' }));
 
     expect(await screen.findByRole('heading', { level: 1, name: /4500000999/ })).toBeInTheDocument();
     expect(screen.getByText('Flanges')).toBeInTheDocument();

@@ -58,6 +58,7 @@ const openOrder = async (api) => {
     api: { ...EMPTY_SUPPLIER_API, 'GET /pos': listOf('pos', [PO]), ...api },
   });
   await user.click(await screen.findByRole('button', { name: /^Open / }, { timeout: 4000 }));
+  await user.click(await screen.findByRole('button', { name: 'View full order' }));
   await screen.findByRole('heading', { level: 1, name: /4500022854/ });
   return user;
 };

@@ -159,7 +159,70 @@ describe('creating an ASN', () => {
     expect(await screen.findByText('Only 30 left to ship on this line')).toBeInTheDocument();
   });
 
-  it('offers only one plant\'s lines at a time', async () => {
+  it('lists every order\'s open lines, acknowledged or not, and holds a shipment to one order and plant', async () => {
+    const user = userEvent.setup();
+    const open = po('PO-2026-0001', { status: 'Open' });
+    open.items.push({ ...open.items[0], line: 20 }, { ...open.items[0], line: 30, plant: '1200' });
+    render('/asn?new=1', { pos: [
+      open,
+      po('PO-2026-0002', { status: 'Dispatched' }, { confirmedQuantity: 100, openToShipQuantity: 60 }),
+      po('PO-2026-0003', { status: 'Dispatched' }, { openToShipQuantity: 0 }),
+    ] });
+
+    const box = (name) => screen.getByRole('checkbox', { name: new RegExp(name) });
+    await screen.findByRole('table', { name: 'Open PO lines' });
+    expect(screen.queryByText('PO-2026-0003')).not.toBeInTheDocument();
+    expect(box('PO-2026-0002 line 10')).not.toHaveAttribute('aria-disabled', 'true');
+
+    await user.click(box('PO-2026-0001 line 10'));
+    expect(box('PO-2026-0001 line 20')).not.toHaveAttribute('aria-disabled', 'true');
+    expect(box('PO-2026-0001 line 30')).toHaveAttribute('aria-disabled', 'true');
+    expect(box('PO-2026-0002 line 10')).toHaveAttribute('aria-disabled', 'true');
+    expect(screen.getByText(/It is the first shipment, so it also acknowledges the order/)).toBeInTheDocument();
+
+    // "Select all" takes the rest of this order's lines for the plant, no more.
+    await user.click(box('Select all'));
+    expect(box('PO-2026-0001 line 20')).toBeChecked();
+    expect(box('PO-2026-0002 line 10')).not.toBeChecked();
+
+    await user.click(box('PO-2026-0001 line 10'));
+    await user.click(box('PO-2026-0001 line 20'));
+    expect(box('PO-2026-0002 line 10')).not.toHaveAttribute('aria-disabled', 'true');
+  });
+
+  it('sends the acknowledgement number given with an order\'s first shipment', async () => {
+    const user = userEvent.setup();
+    const { apiMock } = render('/asn?new=1&po=PO-2026-0001', {
+      pos: [po('PO-2026-0001', { status: 'Open' })],
+      api: { 'POST /uploads': invoiceUpload, 'POST /asns': { message: 'ok', asn: asn({ id: 'ASN-200001' }) } },
+    });
+    await fillToReview(user);
+    await user.type(screen.getByLabelText(/^Order acknowledgement no\./), 'SO-7781');
+    await user.upload(screen.getByRole('group', { name: 'Invoice copy' }).querySelector('input[type="file"]'), new File(['%PDF-1.4'], 'invoice.pdf', { type: 'application/pdf' }));
+    await screen.findByText('invoice.pdf');
+    await user.click(await screen.findByRole('button', { name: 'Next: review and submit' }));
+
+    expect(await screen.findByText(/Submitting acknowledges order PO-2026-0001/)).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Submit ASN' }));
+    await waitFor(() => expect(apiMock.callsTo('POST', '/asns')).toHaveLength(1));
+    expect(apiMock.lastBody('POST', '/asns')).toMatchObject({ acknowledgementNo: 'SO-7781' });
+  });
+
+  it('shows the number already given on a later shipment, and does not send it again', async () => {
+    const user = userEvent.setup();
+    const { apiMock } = render('/asn?new=1&po=PO-2026-0001', {
+      pos: [po('PO-2026-0001', { status: 'Dispatched', acknowledgementNo: 'SO-7781' })],
+      api: { 'POST /asn-drafts': { pk: '33333333-3333-4333-8333-333333333333', step: 3, payload: {}, updatedAt: '2026-11-21T06:54:00.000Z' } },
+    });
+    await fillToReview(user);
+    expect(screen.getByLabelText(/^Order acknowledgement no\./)).toHaveValue('SO-7781');
+    expect(screen.getByLabelText(/^Order acknowledgement no\./)).toHaveAttribute('readonly');
+    await user.click(screen.getByRole('button', { name: 'Save draft' }));
+    await waitFor(() => expect(apiMock.callsTo('POST', '/asn-drafts')).toHaveLength(1));
+    expect(apiMock.lastBody('POST', '/asn-drafts').payload).not.toHaveProperty('acknowledgementNo');
+  });
+
+  it('narrows the list to one plant', async () => {
     const user = userEvent.setup();
     render('/asn?new=1', { pos: [
       po('PO-2026-0001'),
@@ -244,6 +307,14 @@ describe('one shipment', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Cancel shipment' }));
 
     await waitFor(() => expect(apiMock.lastBody('POST', '/asns/ASN-100001/cancel')).toEqual({ reason: 'Vehicle did not leave' }));
+  });
+});
+
+describe('what SAP said about a shipment', () => {
+  it('shows a refusal with its reason and what to do', async () => {
+    render('/asn?id=ASN-100001', { asns: [asn({ sapDelivery: { state: 'refused', message: 'PO 4500001234 is locked.' } })] });
+    const alert = await screen.findByText(/SAP refused this shipment: PO 4500001234 is locked\. /);
+    expect(alert).toHaveTextContent('Cancel it and send a corrected ASN');
   });
 });
 

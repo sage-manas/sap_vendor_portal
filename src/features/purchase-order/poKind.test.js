@@ -41,6 +41,21 @@ describe('lineKind', () => {
   });
 });
 
+describe('the document type', () => {
+  const costCentre = line({ accountAssignmentCategory: 'K' });
+
+  it('reads a ZSER order as a service, whatever its cost is charged to', () => {
+    expect(poKind({ docType: 'ZSER', items: [costCentre] })).toMatchObject({ key: 'service', label: 'Service', orderLabel: 'Service PO' });
+    expect(poKind({ docType: ' zser ', items: [line()] }).key).toBe('service');
+    expect(poKind({ docType: 'ZSER', items: [costCentre] }).hint).toMatch(/charged to a cost centre/);
+  });
+
+  it('leaves an NB cost-centre order as one', () => {
+    expect(poKind({ docType: 'NB', items: [costCentre] }).key).toBe('cost_centre');
+    expect(poKind({ docType: null, items: [costCentre] }).key).toBe('cost_centre');
+  });
+});
+
 describe('poKind', () => {
   it('describes an order by the category its lines carry', () => {
     expect(poKind({ items: [line({ accountAssignmentCategory: 'A' })] }).orderLabel).toBe('Asset PO');

@@ -3,6 +3,7 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle2, ChevronRight, Info, Loader2, X } from 'lucide-react';
 import { PageHeader as SharedPageHeader } from '@/components/ui/Page';
+import EmptyState from '@/components/ui/EmptyState';
 import StatusBadge from '@/components/ui/StatusBadge';
 import { useLabelledControl } from '@/components/ui/FieldCard';
 import { useNarrow } from '@/components/ui/useNarrow';
@@ -66,7 +67,7 @@ export const Field = ({ label, hint, error, children, ...props }) => {
       <label className="label" htmlFor={id}>{label}</label>
       {control}
       {error && (
-        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-xs text-danger" role="alert">
+        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-xs text-danger animate-slide-down" role="alert">
           <AlertCircle className="mt-px size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />{error}
         </p>
       )}
@@ -95,6 +96,9 @@ const cellValue = (column, row) => {
   return column.mono === false ? row[column.key] : <span className="mono">{row[column.key]}</span>;
 };
 
+// A sentence is centred in the table; an element is shown as it is.
+const emptyContent = (empty) => (typeof empty === 'string' ? <EmptyState compact title={empty} /> : empty);
+
 // Below 768px a table becomes one card per row (the brief's phone layout):
 // the first column is the card's title, the rest are label/value pairs.
 const TableCards = ({ columns, rows, empty, onRowClick, rowLabel }) => {
@@ -105,7 +109,7 @@ const TableCards = ({ columns, rows, empty, onRowClick, rowLabel }) => {
   return (
     <ul className="card divide-y divide-border">
       {rows.length === 0 ? (
-        <li className="px-4 py-4 text-sm text-fg-muted">{empty}</li>
+        <li>{emptyContent(empty)}</li>
       ) : rows.map((row, index) => (
         <li key={row.key ?? index} className="flex gap-3 px-4 py-3">
           <div
@@ -229,7 +233,7 @@ const TableGrid = ({ columns, rows, empty, onRowClick, rowLabel }) => (
       </thead>
       <tbody>
         {rows.length === 0 ? (
-          <tr><td colSpan={columns.length + (onRowClick ? 1 : 0)} className="text-fg-muted">{empty}</td></tr>
+          <tr><td colSpan={columns.length + (onRowClick ? 1 : 0)} className="hover:bg-transparent!">{emptyContent(empty)}</td></tr>
         ) : rows.map((row, index) => (
           <tr
             key={row.key ?? index}

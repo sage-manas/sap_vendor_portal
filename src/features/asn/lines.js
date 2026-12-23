@@ -1,14 +1,17 @@
+import { isServiceOrder } from '@/features/purchase-order/poKind';
 import { openToShip } from './rules';
 
-// The PO lines a supplier can put on a shipment notice: on an order they have
-// acknowledged (or already shipped part of), still open, and not a service
-// line (a service is confirmed by entry sheet in SAP, never shipped). An
-// order SAP holds that the portal has not recorded yet has no row to ship
-// against, so it is left out. The API checks all of this again.
+// The PO lines a supplier can put on a shipment notice: on any order not yet
+// fully shipped, acknowledged or not (the first shipment acknowledges it,
+// ADR-0051), still open, and not a service line (a service is confirmed by
+// entry sheet in SAP, never shipped). An order SAP holds that the portal has
+// not recorded yet has no row to ship against, so it is left out. The API
+// checks all of this again.
 
-const SHIPPABLE = ['Acknowledged', 'Dispatched'];
+const SHIPPABLE = ['Open', 'Acknowledged', 'Dispatched'];
 
-const isServiceLine = (item) => item.accountAssignmentCategory === 'D'
+export const isServiceLine = (item, po) => isServiceOrder(po?.docType)
+  || item.accountAssignmentCategory === 'D'
   || (Array.isArray(item.serviceEntries) && item.serviceEntries.length > 0);
 
 export const lineKey = (poId, line) => `${poId}:${line}`;
@@ -27,7 +30,7 @@ export const plantOf = (item) => item.plant || '';
 export const shippableLines = (pos, { own = {} } = {}) => pos
   .filter((po) => po && !po.sapOnly && !po.sapDeletedAt && SHIPPABLE.includes(po.status))
   .flatMap((po) => (po.items || [])
-    .filter((item) => item && !isServiceLine(item))
+    .filter((item) => item && !isServiceLine(item, po))
     .map((item) => {
       const key = lineKey(po.id, item.line);
       // Thousandths, as the API counts, so 33.3 + 66.7 is the 100 it is.
