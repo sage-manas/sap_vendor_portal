@@ -90,6 +90,8 @@ export default function AsnWizard({
   pos, draftPk: initialDraftPk, startPoId, editAsn, submitShipment, submitAsnDraft, updateShipment, onCancel, onSubmitted,
 }) {
   const [step, setStep] = useState(1);
+  // Which way the last step change went: the new step slides in from it.
+  const [stepDir, setStepDir] = useState('forward');
   const [draftPk, setDraftPk] = useState(initialDraftPk || null);
   const [savedAt, setSavedAt] = useState(null);
   const [plant, setPlant] = useState(null);
@@ -263,11 +265,13 @@ export default function AsnWizard({
       // Quantities default to what is still open, the usual case.
       setQuantities((prev) => Object.fromEntries(chosen.map(({ key, open }) => [key, prev[key] ?? String(open)])));
     }
+    setStepDir('forward');
     setStep(step + 1);
   };
 
   const back = () => {
     setErrors({});
+    setStepDir('back');
     setStep(step - 1);
   };
 
@@ -361,6 +365,7 @@ export default function AsnWizard({
   // A finished step can be gone back to from the stepper, as with Back.
   const goTo = (n) => {
     setErrors({});
+    setStepDir(n < step ? 'back' : 'forward');
     setStep(n);
   };
 
@@ -433,7 +438,7 @@ export default function AsnWizard({
       )}
 
       {step === 1 && (
-        <section aria-label="Select PO lines" className="space-y-5">
+        <section aria-label="Select PO lines" className={`step-${stepDir} space-y-5`}>
           {!lines.length ? (
             <Note>Nothing is open to ship. An order appears here once you have acknowledged it and a line still has quantity to send.</Note>
           ) : (
@@ -480,14 +485,14 @@ export default function AsnWizard({
       )}
 
       {step === 2 && (
-        <section aria-label="Quantities" className="space-y-4">
+        <section aria-label="Quantities" className={`step-${stepDir} space-y-4`}>
           <Note>Each line starts at what is still open. Lower it for a part shipment.</Note>
           <DataTable caption="Quantities" columns={quantityColumns} rows={chosen} getRowId={(line) => line.key} rowLabel={(line) => `${poNumber(line.po)} line ${line.item.line}`} />
         </section>
       )}
 
       {step === 3 && (
-        <section aria-label="Shipment and documents" className="space-y-4">
+        <section aria-label="Shipment and documents" className={`step-${stepDir} space-y-4`}>
           <div className="grid items-stretch gap-4 xl:grid-cols-3">
             <Card icon={FileText} title="Invoice" subtitle="Invoice and financial details for this shipment.">
               <Field wide label="Invoice / challan no." required error={errors.invoiceReference} hint="Goes to SAP as the external delivery ID (LIFEX).">
@@ -611,7 +616,7 @@ export default function AsnWizard({
       )}
 
       {step === 4 && (
-        <section aria-label="Review and submit" className="space-y-4">
+        <section aria-label="Review and submit" className={`step-${stepDir} space-y-4`}>
           <Card icon={Layers} title="Lines" grid={false}>
             <ul className="divide-y divide-border text-sm">
               {chosen.map(({ key, po, item }) => (

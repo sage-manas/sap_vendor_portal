@@ -115,7 +115,7 @@ export default function FieldCard({ label, required, error, hint, className = ''
         <span id={`${id}-hint`} className="text-xs text-fg-subtle">{hint}</span>
       )}
       {error && (
-        <span id={`${id}-error`} className="flex items-start gap-1.5 text-xs text-danger">
+        <span id={`${id}-error`} className="flex items-start gap-1.5 text-xs text-danger animate-slide-down">
           <AlertCircle className="mt-px size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />
           {error}
         </span>

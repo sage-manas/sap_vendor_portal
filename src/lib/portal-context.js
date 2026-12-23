@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useContext, useState, useEffect, useRef, useSyncExternalStore } from 'react';
+import React, { addTransitionType, createContext, startTransition, useContext, useState, useEffect, useRef, useSyncExternalStore } from 'react';
 import { useShell } from '@/lib/shell-context';
 import { useProfile } from '@/features/profile/hooks/useProfile';
 import { useRFQs } from '@/features/rfq/hooks/useRFQs';
@@ -218,12 +218,13 @@ export function PortalProvider({ children }) {
   // Determine active tab from pathname
   const activeTab = pathname === '/' ? 'dashboard' : pathname.replace(/^\//, '');
 
+  // Tagged 'page' so the shell crossfades the main area (AppShell's
+  // <ViewTransition>), as the <Link>-based navs do with transitionTypes.
   const setActiveTab = (tabId) => {
-    if (tabId === 'dashboard') {
-      router.push('/');
-    } else {
-      router.push(`/${tabId}`);
-    }
+    startTransition(() => {
+      addTransitionType('page');
+      router.push(tabId === 'dashboard' ? '/' : `/${tabId}`);
+    });
   };
 
   // Legacy state object syntax mapping for component compatibility

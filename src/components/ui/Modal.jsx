@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './button';
 
@@ -33,29 +33,56 @@ export default function Modal({ open, onClose, title, children, footer, classNam
     return () => document.removeEventListener('keydown', onKeyDown);
   }, [open, onClose]);
 
-  if (!open) return null;
+  // Closing plays a short exit before the modal leaves the DOM. For that
+  // moment the last open render is kept on screen (callers often clear what
+  // the modal shows as they close it), hidden from assistive tech and inert,
+  // so it reads as gone the instant `open` turns false.
+  const [closing, setClosing] = useState(false);
+  const [wasOpen, setWasOpen] = useState(open);
+  const [last, setLast] = useState(null);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    setClosing(!open);
+  }
+  if (open && (last?.title !== title || last?.children !== children || last?.footer !== footer || last?.className !== className)) {
+    setLast({ title, children, footer, className });
+  }
+  useEffect(() => {
+    if (!closing) return undefined;
+    const t = setTimeout(() => { setClosing(false); setLast(null); }, 140); // --duration-fast, plus a frame
+    return () => clearTimeout(t);
+  }, [closing]);
+
+  if (!open && !(closing && last)) return null;
+  const shown = open ? { title, children, footer, className } : last;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)] animate-fade-in" onClick={onClose}>
+    <div
+      className="modal-scrim fixed inset-0 z-50 flex items-center justify-center bg-[var(--scrim)]"
+      data-closing={open ? undefined : ''}
+      aria-hidden={open ? undefined : true}
+      inert={!open}
+      onClick={onClose}
+    >
       <div
         ref={panelRef}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-label={shown.title}
         tabIndex={-1}
-        className={`flex w-full max-w-lg mx-4 max-h-[90dvh] flex-col outline-none rounded-xl border border-border bg-surface shadow-modal overflow-hidden ${className}`}
+        className={`modal-panel flex w-full max-w-lg mx-4 max-h-[90dvh] flex-col outline-none rounded-xl border border-border bg-surface shadow-modal overflow-hidden ${shown.className}`}
         onClick={(e) => e.stopPropagation()}
       >
-        {title && (
+        {shown.title && (
           <div className="flex items-center gap-3 px-5 pt-4 pb-3 shrink-0">
-            <h2 className="flex-1 text-lg font-semibold text-fg">{title}</h2>
+            <h2 className="flex-1 text-lg font-semibold text-fg">{shown.title}</h2>
             <Button variant="ghost" size="icon" onClick={onClose} aria-label="Close" className="-mr-1.5">
               <X strokeWidth={1.5} />
             </Button>
           </div>
         )}
-        <div className="px-5 pb-5 overflow-y-auto text-sm">{children}</div>
-        {footer && <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border shrink-0">{footer}</div>}
+        <div className="px-5 pb-5 overflow-y-auto text-sm">{shown.children}</div>
+        {shown.footer && <div className="flex items-center justify-end gap-2 px-5 py-3 border-t border-border shrink-0">{shown.footer}</div>}
       </div>
     </div>
   );
