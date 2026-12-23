@@ -66,7 +66,7 @@ export const Field = ({ label, hint, error, children, ...props }) => {
       <label className="label" htmlFor={id}>{label}</label>
       {control}
       {error && (
-        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-xs text-danger" role="alert">
+        <p id={`${id}-error`} className="mt-1.5 flex items-start gap-1.5 text-xs text-danger animate-slide-down" role="alert">
           <AlertCircle className="mt-px size-3.5 shrink-0" strokeWidth={1.5} aria-hidden="true" />{error}
         </p>
       )}

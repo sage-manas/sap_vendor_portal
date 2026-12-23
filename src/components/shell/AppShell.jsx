@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, ViewTransition } from 'react';
 import Link from 'next/link';
 import { ChevronDown, Menu as MenuIcon, X } from 'lucide-react';
 import { Menu } from '@base-ui/react/menu';
@@ -25,6 +25,12 @@ import { PageIconContext } from './pageIcon';
 // the same left edge — and main's scrollbar, which would otherwise shift its
 // content a few pixels out of line with the header, sits inside the cap.
 const MAX_W = 'mx-auto w-full max-w-[1600px]';
+
+// Navigation from the shell's own nav is tagged 'page', and only that
+// crossfades the main area (see <ViewTransition> below and the .page-fade
+// rules in globals.css). Filters, refreshes and Suspense reveals carry no
+// type, so they never fade the page under someone mid-task.
+export const PAGE_TRANSITION = ['page'];
 
 const INLINE_LG = 4;
 const INLINE_XL = 6;
@@ -74,7 +80,7 @@ function PillItem({ item, display = 'inline-flex' }) {
     </>
   );
   const common = { className: cls, 'aria-current': item.active ? 'page' : undefined, onClick: () => item.onClick?.() };
-  return item.href ? <Link href={item.href} {...common}>{content}</Link> : <button type="button" {...common}>{content}</button>;
+  return item.href ? <Link href={item.href} transitionTypes={PAGE_TRANSITION} {...common}>{content}</Link> : <button type="button" {...common}>{content}</button>;
 }
 
 /* "More": everything the pill has no room for. Items shown inline at xl are
@@ -105,7 +111,7 @@ function MoreMenu({ items }) {
                   {separatorBefore && <div role="separator" className="my-1 h-px bg-border" />}
                   <Menu.Item
                     onClick={() => item.onClick?.()}
-                    render={item.href ? <Link href={item.href} /> : undefined}
+                    render={item.href ? <Link href={item.href} transitionTypes={PAGE_TRANSITION} /> : undefined}
                     aria-current={item.active ? 'page' : undefined}
                     className={`flex h-9 cursor-pointer items-center gap-2.5 rounded-pill px-3 outline-none select-none data-[highlighted]:bg-subtle ${item.active ? 'bg-accent-tint font-medium text-accent-text' : 'text-fg-muted'}`}
                   >
@@ -194,7 +200,7 @@ function NavItem({ item, collapsed, onNavigate }) {
     onClick: () => { item.onClick?.(); onNavigate?.(); },
   };
   return item.href ? (
-    <Link href={item.href} {...common}>{content}</Link>
+    <Link href={item.href} transitionTypes={PAGE_TRANSITION} {...common}>{content}</Link>
   ) : (
     <button type="button" {...common}>{content}</button>
   );
@@ -338,7 +344,11 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
           positioned content (sr-only table captions), which otherwise anchors
           to the page and stretches the document past the shell. */}
       <main id={mainId} className="shell-panel relative mx-2 mb-2 min-h-0 flex-1 overflow-y-auto md:mx-4 md:mb-4">
-        <PageIconContext.Provider value={activeIcon}>{children}</PageIconContext.Provider>
+        <PageIconContext.Provider value={activeIcon}>
+          <ViewTransition update={{ page: 'page-fade', default: 'none' }} default="none">
+            {children}
+          </ViewTransition>
+        </PageIconContext.Provider>
       </main>
     </div>
   );
