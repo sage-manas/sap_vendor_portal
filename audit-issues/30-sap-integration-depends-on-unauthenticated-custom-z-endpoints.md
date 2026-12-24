@@ -12,7 +12,10 @@ REST services rather than standard SAP APIs:
 `/zpo_grn_vendor/Detail`, `/zmiro_display/MIRO`, `/zpayment_api/payment`,
 `/zvendor_create/VENDOR_CR`, `/zinv_milestone/plan`, `/ZME43/ME43`, `/ZCL_ME48/vendor`,
 `/ZQUOT_NETPR/QUOT_UPDPR`, `/ZREGION_CODE/REGION`, `/zpaym_term/PAY_TERM`,
-`/ZPAYM_METHOD/PAYM_METHOD`.
+`/ZPAYM_METHOD/PAYM_METHOD`, and — added 2026-12-23 — `/sap/bc/zvend_api/vend/{BUKRS}/{LIFNR}`,
+the vendor payment ledger, confirmed to answer with no credentials. Its path takes the vendor
+number directly, so anyone who can reach the gateway can step through vendor numbers and read
+every vendor's cleared payments, UTRs included.
 
 The driver documents that these are open while the standard OData gateway requires
 credentials the tenant does not have. In other words, vendor master creation, the MIRO

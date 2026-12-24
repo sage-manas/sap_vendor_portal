@@ -18,6 +18,11 @@ export function usePayments(profile) {
   // apart from "SAP has nothing for this vendor" — same convention useInvoices
   // uses for sapMiroDocuments.
   const [sapPayments, setSapPayments] = useState(null);
+  // 'loading' | 'ready' | 'error'. Without it `sapPayments === null` means
+  // both "still asking" and "the ask failed", and the SAP table and the
+  // Confirmed column spin forever when SAP cannot be read — the same fix
+  // useInvoices made for the MIRO ledger (issue #300).
+  const [sapPaymentsStatus, setSapPaymentsStatus] = useState('loading');
   // Same null-means-loading convention: a supplier with no deductions yet and a
   // supplier whose summary has not arrived are different empty states.
   const [tdsSummary, setTdsSummary] = useState(null);
@@ -52,10 +57,20 @@ export function usePayments(profile) {
 
   const refreshSapPayments = useCallback(async () => {
     if (typeof window !== 'undefined' && (!localStorage.getItem('jwt_token') || hasOwnChrome(window.location.pathname))) return;
+    setSapPaymentsStatus('loading');
     try {
       const data = await paymentService.getSapStatus();
-      if (data && Array.isArray(data.payments)) setSapPayments(data.payments);
-    } catch (_) {}
+      // null is a failed request (the service swallows it); a body without a
+      // `payments` array is a contract change. Neither is an empty ledger.
+      if (!data || !Array.isArray(data.payments)) {
+        setSapPaymentsStatus('error');
+        return;
+      }
+      setSapPayments(data.payments);
+      setSapPaymentsStatus('ready');
+    } catch (_) {
+      setSapPaymentsStatus('error');
+    }
   }, []);
 
   const refreshTdsSummary = useCallback(async () => {
@@ -90,6 +105,7 @@ export function usePayments(profile) {
   return {
     payments,
     sapPayments,
+    sapPaymentsStatus,
     tdsSummary,
     loading,
     addPayment,

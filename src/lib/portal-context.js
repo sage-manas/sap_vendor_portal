@@ -255,6 +255,8 @@ export function PortalProvider({ children }) {
     sapPaymentDetails: invoiceHook.sapPaymentDetails,
     payments: paymentHook.payments,
     sapPayments: paymentHook.sapPayments,
+    sapPaymentsStatus: paymentHook.sapPaymentsStatus,
+    retrySapPayments: paymentHook.refreshSapPayments,
     tdsSummary: paymentHook.tdsSummary,
     performance: dashboardHook.performance,
     // The server's own counts and sums — what every KPI, chart and total on

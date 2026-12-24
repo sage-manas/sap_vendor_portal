@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useEffect } from 'react';
-import { Activity, Bookmark, Building2, Calendar, CheckCircle2, CircleCheck, Coins, Copy, Download, FileText, Info, MinusCircle, Search, Wallet } from 'lucide-react';
+import { Activity, AlertCircle, Bookmark, Building2, Calendar, CheckCircle2, CircleCheck, Coins, Copy, Download, FileText, Info, MinusCircle, Search, Wallet } from 'lucide-react';
 import { Popover } from '@base-ui/react/popover';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -115,7 +115,12 @@ export default function PaymentTrackingView({ state }) {
   // null while the read is still in flight; an empty array means SAP genuinely
   // has nothing. Our rows stay the ones on screen — this is the cross-check
   // column beside them, the same arrangement the invoice registry uses.
-  const sapPayments = state?.sapPayments;
+  // 'loading' | 'ready' | 'error' — a failed read is said as such rather than
+  // left spinning. Falls back to the old null-means-loading reading for a
+  // caller that does not pass a status.
+  const sapStatus = state?.sapPaymentsStatus ?? (state?.sapPayments == null ? 'loading' : 'ready');
+  const sapPayments = sapStatus === 'ready' ? (state?.sapPayments || []) : null;
+  const retrySapPayments = state?.retrySapPayments;
 
   // A payment is "in SAP" if SAP's ledger holds a row for the same MIRO
   // document, the same clearing document, or the same UTR. Three keys rather
@@ -342,7 +347,9 @@ export default function PaymentTrackingView({ state }) {
       'Certificate request',
     );
 
-  const confirmedCell = (payment) => (sapPayments == null ? (
+  const confirmedCell = (payment) => (sapStatus === 'error' ? (
+    <span className="text-fg-muted" title="Could not reach your buyer’s payment records to check this payment. Nothing about the payment has changed.">Could not check</span>
+  ) : sapPayments == null ? (
     <Spinner size={14} label="Checking your buyer's records" />
   ) : isConfirmedBySap(payment) ? (
     <span className="inline-flex items-center gap-1.5 font-semibold text-success" title="Your buyer’s payment records confirm this payment">
@@ -519,7 +526,7 @@ export default function PaymentTrackingView({ state }) {
                 className="keep-table-size [&_th]:font-semibold [&_th]:text-[14px]! [&_th]:px-2.5 [&_td]:px-2.5 [&_:is(th,td):first-child]:pl-5"
                 columns={sapColumns}
                 rows={sapPayments || []}
-                loading={sapPayments == null}
+                loading={sapStatus === 'loading'}
                 getRowId={(row, i) => row.clearingDocument || row.miroDoc || i}
                 rowLabel={(row) => row.clearingDocument || row.miroDoc || 'payment'}
                 maxHeight="420px"
@@ -530,7 +537,17 @@ export default function PaymentTrackingView({ state }) {
                     method={row.paymentMethod}
                   />
                 )}
-                empty={<EmptyState compact icon={Building2} title="Your buyer hasn’t recorded any completed payments to your company yet." />}
+                empty={sapStatus === 'error' ? (
+                  <EmptyState
+                    compact
+                    icon={AlertCircle}
+                    title="Couldn’t reach your buyer’s payment records."
+                    description="This is not the same as no payments. Your payments above are unaffected; try again in a moment."
+                    action={retrySapPayments ? <Button variant="secondary" size="sm" onClick={retrySapPayments}>Try again</Button> : undefined}
+                  />
+                ) : (
+                  <EmptyState compact icon={Building2} title="Your buyer hasn’t recorded any completed payments to your company yet." />
+                )}
               />
             </Section>
           </div>

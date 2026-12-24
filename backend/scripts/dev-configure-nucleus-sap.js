@@ -47,6 +47,9 @@ const config = {
   assetPoCreatePath: '/zasset_po/create',
   assetPoDocType: 'NB',
   paymentDetailPath: '/zpayment_api/payment',
+  // No default in the driver: blank falls back to assembling the ledger from
+  // MIRO display + payment detail. Confirmed live 2026-12-23.
+  paymentLedgerPath: '/sap/bc/zvend_api/vend',
   regionCodePath: '/ZREGION_CODE/REGION',
   paymentTermsPath: '/zpaym_term/PAY_TERM',
 };

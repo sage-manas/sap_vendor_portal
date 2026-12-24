@@ -566,6 +566,90 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
   const poGrnCache = new Map(); // sapVendorCode -> { promise, expiresAt }
   const miroCache = new Map();
 
+  // zvend_api/vend — the vendor-keyed payment ledger, one company code at a
+  // time: GET {paymentLedgerPath}/{BUKRS}/{LIFNR}. Confirmed live 2026-12-23:
+  //
+  //   {"status":"S","count":1,"data":[{"bukrs":"SSDN","lifnr":"1120250000",
+  //     "belnr":"5120250000","gjahr":2025,"blart":"RE","augbl":"5300000010",
+  //     "augdt":20260820,"stblg":"","is_reversed":false,"gross_amount":3910.40,
+  //     "tds_deducted":0,"net_paid":3910.40,"zlsch":"","utr_number":"DFGHJK"}]}
+  //
+  // One row per invoice document (BELNR/GJAHR) with the clearing document
+  // that settled it, so an F110 run paying several invoices is several rows
+  // sharing one AUGBL; sweepPayments groups them into one Payment (issue #63).
+  //
+  // A vendor with nothing paid is NOT a 404: it is HTTP 200, status "E",
+  // count 0, "No cleared payment records found for Vendor … in Company Code …".
+  // That one message is read as empty. Any other "E" is a failure: an empty
+  // ledger reported for a vendor SAP could not read would tell a supplier they
+  // have not been paid.
+  //
+  // Not in the response, so null here, and asked of the ABAP team: currency
+  // (WAERS), the supplier's invoice reference (XBLNR) and the PO (EBELN).
+  const NO_CLEARED_PAYMENTS = /no cleared payment records found/i;
+
+  const fetchPaymentLedger = async ({ companyCode, vendorCode }) => {
+    const base = String(config.baseUrl || '').replace(/\/$/, '');
+    const path = String(config.paymentLedgerPath).replace(/\/$/, '');
+    const url = `${base}${path}/${encodeURIComponent(companyCode)}/${encodeURIComponent(vendorCode)}`
+      + (config.sapClient ? `?sap-client=${encodeURIComponent(config.sapClient)}` : '');
+
+    const response = await abortableFetch(url, { headers: baseHeaders(config, secrets) }, timeoutFor('vendorPaymentDisplay', config));
+    const text = await response.text();
+    let body;
+    try { body = text ? parseSapJson(text) : null; } catch { body = null; }
+
+    const fail = (reason) => {
+      const error = new Error(`SAP payment ledger GET ${path}/${companyCode} failed: ${reason}`);
+      error.status = response.status;
+      return error;
+    };
+    if (!response.ok) throw fail(`${response.status} ${response.statusText}`);
+    if (!body || typeof body !== 'object') throw fail('unreadable response');
+    const empty = !body.data || (Array.isArray(body.data) && body.data.length === 0);
+    if (body.status === 'E' && empty && NO_CLEARED_PAYMENTS.test(String(body.message || ''))) return [];
+    if (body.status !== 'S' || !Array.isArray(body.data)) {
+      throw fail(`status ${JSON.stringify(body.status)}: ${body.message || 'no message'}`);
+    }
+
+    // Blank is SAP's "not set"; a missing amount stays null, never 0 or NaN
+    // (sweepPayments skips a row with no gross rather than paying ₹0).
+    const textOf = (value) => String(value ?? '').trim() || null;
+    const amount = (value) => {
+      if (value === null || value === undefined || String(value).trim() === '') return null;
+      const parsed = Number(value);
+      return Number.isFinite(parsed) ? parsed : null;
+    };
+
+    const rows = body.data.filter((row) => (
+      // The endpoint promises cleared items only; checked rather than trusted.
+      textOf(row.augbl)
+      // A reversed invoice is "cleared" by its own reversal document. That
+      // clears the item in SAP's books, but nobody was paid.
+      && !row.is_reversed && !textOf(row.stblg)
+      // Scoped by the path, checked anyway, as every other read here does.
+      && String(row.bukrs ?? companyCode) === String(companyCode)
+    ));
+
+    return Promise.all(rows.map(async (row) => ({
+      miroDoc: textOf(row.belnr),
+      fiscalYear: textOf(row.gjahr),
+      poNumber: null,
+      supplierReference: null,
+      companyCode: textOf(row.bukrs) || String(companyCode),
+      currency: textOf(row.waers),
+      status: 'CLEARED',
+      grossAmount: amount(row.gross_amount),
+      tdsDeducted: amount(row.tds_deducted) ?? 0,
+      netDisbursed: amount(row.net_paid),
+      clearingDocument: textOf(row.augbl),
+      clearingDate: sapDateToIso(row.augdt),
+      postingDate: null,
+      paymentMethod: await paymentMethodLabel(row.zlsch),
+      utrReference: textOf(row.utr_number),
+    })));
+  };
+
   const withVendorCache = (cache, vendor, fetcher) => {
     const key = vendor?.sapVendorCode;
     if (!key) return fetcher();
@@ -952,8 +1036,9 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     // Every payment SAP has made to this vendor, as one list — the ledger the
     // Payment Tracking tab shows.
     //
-    // There is no vendor-keyed payment endpoint in the sandbox yet, so this is
-    // assembled from the two reads that do exist: zmiro_display/MIRO lists every
+    // With `paymentLedgerPath` set (zvend_api/vend, see fetchPaymentLedger),
+    // this is one call per company code. Without it, the ledger is
+    // assembled from two other reads: zmiro_display/MIRO lists every
     // invoice document SAP holds for the vendor, and zpayment_api/payment says
     // whether each one has cleared. Documents that have not cleared are dropped
     // — an open invoice is not a payment.
@@ -968,48 +1053,12 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
       if (!vendor?.sapVendorCode) return { data: { payments: [] } };
 
       if (config.paymentLedgerPath) {
-        const base = String(config.baseUrl || '').replace(/\/$/, '');
-        const path = config.paymentLedgerPath;
-        const url = `${base}${path}?${config.sapClient ? `sap-client=${encodeURIComponent(config.sapClient)}&` : ''}LIFNR=${encodeURIComponent(vendor.sapVendorCode)}`;
-
-        const response = await abortableFetch(url, { headers: baseHeaders(config, secrets) }, timeoutFor('vendorPaymentDisplay', config));
-        if (response.status === 404) return { data: { payments: [] } };
-
-        const text = await response.text();
-        let rows;
-        try { rows = text ? JSON.parse(text) : []; } catch { rows = null; }
-        if (Array.isArray(rows?.data)) rows = rows.data;
-
-        if (!response.ok || !Array.isArray(rows)) {
-          const error = new Error(`SAP payment ledger GET ${path} failed: ${response.status} ${response.statusText}`);
-          error.status = response.status;
-          throw error;
-        }
-
-        return {
-          data: {
-            payments: await Promise.all(rows.map(async (row) => ({
-              miroDoc: row.INV_DOC_NO || null,
-              fiscalYear: row.FISCAL_YEAR || null,
-              // REFERENCE is XBLNR, the supplier's reference, not a PO (issue
-              // #349). This ledger endpoint does not exist yet; PO_NO is the
-              // name zmiro_display/MIRO uses for the PO, so it is asked for.
-              poNumber: row.PO_NO || null,
-              supplierReference: row.REFERENCE || null,
-              companyCode: row.COM_CODE || null,
-              currency: row.CURRENCY || null,
-              status: row.STATUS || 'CLEARED',
-              grossAmount: Number(row.GROSS_AMOUNT),
-              tdsDeducted: Number(row.TDS_DEDUCTED),
-              netDisbursed: Number(row.NET_DISBURSED),
-              clearingDocument: row.CLEARING_DOCUMENT || null,
-              clearingDate: row.CLEARING_DATE || null,
-              postingDate: row.POSTING_DATE || null,
-              paymentMethod: await paymentMethodLabel(row.PAYMENT_METHOD),
-              utrReference: row.UTR_REFERENCE || null,
-            }))),
-          },
-        };
+        // One read per company code: the code is part of the path, not a
+        // filter, so a tenant spanning several asks once for each.
+        const ledgers = await Promise.all(declaredCompanyCodes(config).map((companyCode) => (
+          fetchPaymentLedger({ companyCode, vendorCode: vendor.sapVendorCode })
+        )));
+        return { data: { payments: ledgers.flat() } };
       }
 
       const { documents } = (await driver.vendorMiroDisplay({ vendor })).data;
@@ -2397,7 +2446,7 @@ module.exports = {
     { name: 'paymentMethodPath', label: 'Payment method catalogue path (custom Z REST)', type: 'text', default: '/ZPAYM_METHOD/PAYM_METHOD' },
     { name: 'miroDisplayPath', label: 'MIRO invoice display path (custom Z REST)', type: 'text', default: '/zmiro_display/MIRO' },
     { name: 'paymentDetailPath', label: 'Payment detail path (custom Z REST)', type: 'text', default: '/zpayment_api/payment' },
-    { name: 'paymentLedgerPath', label: 'Vendor payment ledger path (custom Z REST, LIFNR-keyed) — leave blank to assemble the ledger from the MIRO display instead', type: 'text' },
+    { name: 'paymentLedgerPath', label: 'Vendor payment ledger path (custom Z REST, zvend_api/vend — called as {path}/{company code}/{vendor}) — leave blank to assemble the ledger from the MIRO display instead', type: 'text', placeholder: '/sap/bc/zvend_api/vend' },
     { name: 'rfqDisplayPath', label: 'RFQ display path (custom Z REST, ME43)', type: 'text', default: '/ZME43/ME43' },
     { name: 'quotationDisplayPath', label: 'Quotation display path (custom Z REST, ME48) — returns all purchasing documents for the vendor, not only quotations', type: 'text', default: '/ZCL_ME48/vendor' },
     { name: 'quotationUpdatePricePath', label: 'Quotation net price update path (custom Z REST, ME47)', type: 'text', default: '/ZQUOT_NETPR/QUOT_UPDPR' },
