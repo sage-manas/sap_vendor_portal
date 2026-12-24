@@ -121,6 +121,31 @@ const SETTINGS = [
     hint: 'When off, suppliers can only join by invitation or by being created from the directory.',
     readBy: 'POST /api/auth/register, POST /api/vendors/profile',
   },
+  // Shipment notices and PO acknowledgement are on hold (the manager's
+  // decision, Dec 2026), so both are off unless a workspace turns them on.
+  // Off closes the endpoints that create or change something and stops the
+  // SAP writes; what already exists stays readable, and a shipment SAP has
+  // not been told about yet waits (jobs/handlers/createInboundDelivery.js).
+  {
+    key: 'features.asn',
+    path: 'featureFlags.asn',
+    group: 'features',
+    type: 'boolean',
+    default: false,
+    label: 'Shipment notices (ASN)',
+    hint: 'When off, suppliers cannot send, change or cancel an ASN and admins cannot approve or reject one; existing ASNs stay visible, read-only, and nothing new is sent to SAP.',
+    readBy: 'routes/asn.routes.js, routes/asnDraft.routes.js, routes/po.routes.js (POST /:id/asn, cancel), jobs/handlers/createInboundDelivery.js, GET /api/auth/me',
+  },
+  {
+    key: 'features.poAcknowledgement',
+    path: 'featureFlags.poAcknowledgement',
+    group: 'features',
+    type: 'boolean',
+    default: false,
+    label: 'PO acknowledgement',
+    hint: 'When off, suppliers cannot acknowledge an order and a first shipment no longer acknowledges it, in the portal or in SAP.',
+    readBy: 'PUT /api/pos/:id/acknowledge, controllers/po.controller.js (createAsn, updateAsn), GET /api/auth/me',
+  },
   {
     key: 'shipments.asnApprovalRequired',
     path: 'settings.shipments.asnApprovalRequired',

@@ -41,7 +41,12 @@ const seedClient = async ({ clientId = 'CLT-0001', slug = 'legacy', companyName 
   withoutTenantScope(async () => {
     const existing = await rawPrisma.client.findFirst({ where: { clientId } });
     if (existing) return existing;
-    return rawPrisma.client.create({ data: { clientId, slug, companyName, status: 'Active' } });
+    // Shipment notices and PO acknowledgement default to off (on hold — see
+    // config/tenantSettings.js); the suites that exercise them need them on.
+    // tests/asn-po-ack-switched-off.test.js is the suite about them being off.
+    return rawPrisma.client.create({
+      data: { clientId, slug, companyName, status: 'Active', featureFlags: { asn: true, poAcknowledgement: true } },
+    });
   });
 
 // Registration leaves a supplier in Draft, and the transacting modules stay shut

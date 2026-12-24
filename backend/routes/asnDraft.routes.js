@@ -7,6 +7,11 @@ const { noBody } = require('../validators/common.validator');
 const { requirePermission } = require('../middleware/auth');
 const { PERMISSIONS } = require('../config/permissions');
 const { asnDraftSchema } = require('../validators/asn.validator');
+const requireFeature = require('../middleware/requireFeature');
+
+// A draft exists only to become a shipment notice, so with shipment notices
+// off (features.asn) the whole resource is closed.
+router.use(requireFeature('features.asn'));
 
 // Drafts are the supplier's own unfinished shipment notices. Behind
 // asn:create throughout, reads included: only a role that may raise a

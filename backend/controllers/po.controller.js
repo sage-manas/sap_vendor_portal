@@ -640,9 +640,13 @@ const createAsn = async (req, defaultPoId, body, { inTransaction } = {}) => {
       await checkShipmentInTx(tx, { clientId, prepared, body });
 
       const header = shipmentHeader(body, prepared);
-      const acknowledged = await acknowledgeShippedLines(tx, {
-        pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
-      });
+      // With PO acknowledgement off (features.poAcknowledgement) a shipment
+      // acknowledges nothing, so its lines carry no confirmation to SAP.
+      const acknowledged = settingValue(req.client, 'features.poAcknowledgement')
+        ? await acknowledgeShippedLines(tx, {
+          pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
+        })
+        : new Set();
 
       const created = await tx.aSN.create({
         data: {
@@ -764,10 +768,18 @@ const updateAsn = asyncHandler(async (req, res) => {
     await checkShipmentInTx(tx, { clientId, prepared, body, excludeAsnId: before.id });
 
     const header = shipmentHeader(body, prepared);
-    await releaseAcknowledgedLines(tx, before.pk);
-    const acknowledged = await acknowledgeShippedLines(tx, {
-      pos: prepared.pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
-    });
+    // With PO acknowledgement off, a change neither takes back what this
+    // shipment acknowledged before nor acknowledges anything new: the lines
+    // it already acknowledged keep saying so.
+    let acknowledged;
+    if (settingValue(req.client, 'features.poAcknowledgement')) {
+      await releaseAcknowledgedLines(tx, before.pk);
+      acknowledged = await acknowledgeShippedLines(tx, {
+        pos: prepared.pos, items: prepared.shippedItems, deliveryDate: header.estimatedDeliveryDate, acknowledgementNo: body.acknowledgementNo,
+      });
+    } else {
+      acknowledged = new Set(before.items.filter((item) => item.acknowledges).map(key));
+    }
     await tx.asnItem.deleteMany({ where: { asnPk: before.pk } });
     await tx.aSN.update({
       where: { pk: before.pk },

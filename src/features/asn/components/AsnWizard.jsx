@@ -17,6 +17,7 @@ import { EWAY_BILL_THRESHOLD_INR, ewayBillRequired, quantityErrors, shipmentErro
 import { lineKey, plantOf, shippableLines } from '../lines';
 import { isToAcknowledge } from '@/features/purchase-order/orderStage';
 import { poNumber } from '@/lib/docNumbers';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 
 // ASN design screens V2–V5: a shipment notice in four steps. Save draft keeps
 // the form, at any step, with no ASN number; Submit gives it one. Each step's
@@ -93,6 +94,10 @@ const ownLines = (asn) => (asn?.items || []).map((item) => ({ key: lineKey(item.
 export default function AsnWizard({
   pos, draftPk: initialDraftPk, startPoId, editAsn, submitShipment, submitAsnDraft, updateShipment, onCancel, onSubmitted,
 }) {
+  // PO acknowledgement switched off for the workspace (on hold): a shipment
+  // acknowledges nothing, so the wizard does not say it will or ask for the
+  // acknowledgement reference.
+  const { poAcknowledgement: ackOn } = useWorkspaceFeatures();
   const [step, setStep] = useState(1);
   // Which way the last step change went: the new step slides in from it.
   const [stepDir, setStepDir] = useState('forward');
@@ -312,11 +317,11 @@ export default function AsnWizard({
     { key: 'line', header: 'Line', mono: true, render: ({ item }) => item.line },
     { key: 'material', header: 'Item', wrap: true, render: ({ item }) => <span><span className="mono">{item.materialCode || '—'}</span> {item.description}</span> },
     { key: 'plant', header: 'Plant', render: ({ item }) => <span className="mono">{plantOf(item) || '—'}</span> },
-    {
+    ...(ackOn ? [{
       key: 'acknowledged',
       header: 'Acknowledged',
       render: ({ item }) => (item.confirmedQuantity != null ? 'Yes' : <span className="text-fg-muted">Not yet</span>),
-    },
+    }] : []),
     { key: 'due', header: 'Due', render: ({ item, po }) => displayDate(item.deliveryDate || po.createdDate) },
     { key: 'qty', header: 'Ordered', align: 'right', render: ({ item }) => <span className="mono font-medium">{item.quantity}</span> },
     { key: 'received', header: 'Received', align: 'right', render: ({ item }) => <span className="mono">{item.grnQuantity || 0}</span> },
@@ -495,7 +500,7 @@ export default function AsnWizard({
               </div>
               <Note>
                 {order
-                  ? `This ASN is for order ${poNumber(order)}${plantOf(chosen[0].item) ? `, plant ${plantOf(chosen[0].item)}` : ''}. Clear its lines to choose another order.${firstShipment ? ' It is the first shipment, so it also acknowledges the order.' : ''}`
+                  ? `This ASN is for order ${poNumber(order)}${plantOf(chosen[0].item) ? `, plant ${plantOf(chosen[0].item)}` : ''}. Clear its lines to choose another order.${firstShipment && ackOn ? ' It is the first shipment, so it also acknowledges the order.' : ''}`
                   : 'Each ASN carries lines of one order, for one plant. The first line you choose sets both.'}
               </Note>
               <DataTable
@@ -547,7 +552,7 @@ export default function AsnWizard({
             </Card>
 
             <Card icon={Truck} title="Delivery" subtitle="Dispatch and delivery details.">
-              {!editAsn && (
+              {!editAsn && ackOn && (
                 <Field
                   wide
                   label="Order acknowledgement no."
@@ -665,7 +670,7 @@ export default function AsnWizard({
 
       {step === 4 && (
         <section aria-label="Review and submit" className={`step-${stepDir} space-y-4`}>
-          {firstShipment && (
+          {firstShipment && ackOn && (
             <Note>
               {`Submitting acknowledges order ${poNumber(order)} and sends this shipment of ${chosen.length} ${chosen.length === 1 ? 'line' : 'lines'}.`}
             </Note>

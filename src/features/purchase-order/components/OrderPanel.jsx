@@ -51,7 +51,7 @@ const sameParty = (a, b) => ['name', 'street', 'street2', 'city', 'state', 'gsti
 
 export default function OrderPanel({
   po, lines, plants, kindLabel, status, sapState, sapOrder, sapDetailStatus,
-  canShip, shipLabel, sapDelivery, onShip, onOpenFull, onClose,
+  canShip, shipLabel, sapDelivery, onShip, onOpenFull, onClose, acknowledgesOnShip = true,
 }) {
   const currency = sapOrder?.currency || po.currency || 'INR';
   const net = lines.reduce((sum, line) => sum + (Number(line?.netValue) || 0), 0);
@@ -91,7 +91,7 @@ export default function OrderPanel({
             View full order <ArrowUpRight className="size-4" strokeWidth={1.5} aria-hidden="true" />
           </Button>
         </div>
-        {isToAcknowledge(po) && !po.sapOnly && (
+        {acknowledgesOnShip && isToAcknowledge(po) && !po.sapOnly && (
           <p className="mt-2 text-xs text-fg-muted">
             {canShip
               ? 'Sending the first shipment also acknowledges the order.'

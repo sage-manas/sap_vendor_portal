@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { usePortal } from '@/lib/portal-context';
 import AsnDashboard from './AsnDashboard';
 import AsnWizard from './AsnWizard';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import AsnDetail from './AsnDetail';
 import AsnSlip from './AsnSlip';
 
@@ -45,6 +46,9 @@ export default function AsnView() {
   const params = useSearchParams();
   const { state, poHook } = usePortal();
   const [view, setView] = useState(() => viewFrom(params));
+  // Shipment notices switched off for the workspace: the ones that exist
+  // are shown, read-only, and nothing opens the wizard.
+  const { asn: asnOn } = useWorkspaceFeatures();
 
   // A URL change the page did not make itself (back, forward, a link) moves
   // the view with it — adjusted during render, React's pattern for state that
@@ -61,7 +65,7 @@ export default function AsnView() {
     router.push(urlFor(next));
   };
 
-  if (view.name === 'wizard' && view.editId) {
+  if (view.name === 'wizard' && view.editId && asnOn) {
     const editAsn = (state.asns || []).find((asn) => asn.id === view.editId);
     // The form starts from the shipment, so it waits for the list to load.
     if (!editAsn) return <p className="text-sm text-fg-muted">Loading {view.editId}…</p>;
@@ -77,7 +81,7 @@ export default function AsnView() {
     );
   }
 
-  if (view.name === 'wizard') {
+  if (view.name === 'wizard' && asnOn) {
     return (
       <AsnWizard
         key={view.draftPk || view.poId || 'new'}
@@ -103,8 +107,8 @@ export default function AsnView() {
       <AsnDetail
         asn={(state.asns || []).find((asn) => asn.id === view.id)}
         asnId={view.id}
-        cancelShipment={poHook.cancelShipment}
-        onChange={() => go({ name: 'wizard', editId: view.id })}
+        cancelShipment={asnOn ? poHook.cancelShipment : null}
+        onChange={asnOn ? () => go({ name: 'wizard', editId: view.id }) : null}
         onPrint={() => go({ name: 'slip', id: view.id })}
         onBack={() => go({ name: 'list' })}
       />
@@ -115,6 +119,7 @@ export default function AsnView() {
     <AsnDashboard
       pos={state.pos || []}
       asns={state.asns || []}
+      frozen={!asnOn}
       onCreate={() => go({ name: 'wizard' })}
       onResume={(draft) => go({ name: 'wizard', draftPk: draft.pk })}
       onOpen={(asn) => go({ name: 'detail', id: asn.id })}

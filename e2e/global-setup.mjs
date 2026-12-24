@@ -39,6 +39,29 @@ export default async function globalSetup() {
   });
 
   await zeroTheMockSapDelays(root);
+  await switchOnShipmentsAndAcknowledgement(root);
+}
+
+/**
+ * Turns shipment notices and PO acknowledgement on for the demo tenant.
+ *
+ * Both are on hold and default to off (backend/config/tenantSettings.js), and
+ * seed-demo leaves them that way so a demo shows what production has. The
+ * specs walk the ASN flow, so they need them on. Merged into the flags the
+ * tenant already has, never replacing them.
+ */
+async function switchOnShipmentsAndAcknowledgement(root) {
+  const { createRequire } = await import('node:module');
+  const require = createRequire(path.join(root, 'backend', 'package.json'));
+  const { rawPrisma } = require('./db/prisma');
+
+  const client = await rawPrisma.client.findFirst({ where: { clientId: 'CLT-0001' }, select: { pk: true, featureFlags: true } });
+  await rawPrisma.client.update({
+    where: { pk: client.pk },
+    data: { featureFlags: { ...(client.featureFlags ?? {}), asn: true, poAcknowledgement: true } },
+  });
+
+  await rawPrisma.$disconnect();
 }
 
 /**

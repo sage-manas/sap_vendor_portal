@@ -23,6 +23,7 @@ import { DropdownMenu, Pagination, SegmentedControl, Tabs } from '@/components/u
 import { describeSyncState } from '@/lib/syncState';
 import { poKind, lineKind, lineHasInvoicePlan, hasInvoicePlan as poHasInvoicePlan, hasPendingInvoicePlanChange, invoicePlanNumbers, invoicePlanLabel, poTypeLabel, poPlants } from '@/features/purchase-order/poKind';
 import { useWhoami } from '@/lib/whoami';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import { rfqService } from '@/features/rfq/services/rfqService';
 import InvoicePlanPanel from './InvoicePlanPanel';
 import OrderPanel from './OrderPanel';
@@ -298,6 +299,15 @@ export default function PurchaseOrdersView({
   // as it did before this feature. The buying organisation's own staff see the
   // tab on every order, because they are the ones who switch planning ON.
   const { permissions } = useWhoami();
+  // Shipment notices and PO acknowledgement can be switched off for the
+  // workspace (both on hold). Off, nothing here offers to ship or cancel a
+  // shipment, and nothing speaks of acknowledging an order.
+  // The portal acknowledges an order only by its first shipment (ADR-0051),
+  // so "to acknowledge" means something only while both are on.
+  const { asn: asnOn, poAcknowledgement: ackSwitch } = useWorkspaceFeatures();
+  const ackOn = ackSwitch && asnOn;
+  const shipAllowed = (po) => asnOn && canShip(po);
+  const savedViews = ackOn ? SAVED_VIEWS : SAVED_VIEWS.filter((view) => view.value !== 'ack');
   const canManagePlans = (permissions || []).includes('po:manage');
   const canProposePlan = (permissions || []).includes('po:invoice-plan:propose');
   // An order read straight from SAP carries its plan as a bare INV_PLANNO;
@@ -316,7 +326,7 @@ export default function PurchaseOrdersView({
   // must not survive onto it.
   const activeDetailTab = activePoIsSapOnly
     ? 'po_detail'
-    : (detailTab === 'invoice_plan' && !showInvoicePlanTab ? 'po_detail' : detailTab);
+    : ((detailTab === 'invoice_plan' && !showInvoicePlanTab) || (detailTab === 'create_asn' && !asnOn) ? 'po_detail' : detailTab);
 
   // Fetch unique plants and buyers from actual PO list for filters
   // A PO with no plant or buyer has nothing to filter by, so it adds no option.
@@ -390,12 +400,12 @@ export default function PurchaseOrdersView({
       });
   };
 
-  const filteredPOs = getFilteredPOs().filter((po) => SAVED_VIEWS.find((v) => v.value === savedView).match(po));
+  const filteredPOs = getFilteredPOs().filter((po) => (savedViews.find((v) => v.value === savedView) || savedViews[0]).match(po));
   const totalPages = Math.max(1, Math.ceil(filteredPOs.length / itemsPerPage));
   // Clamped: a refresh can shorten the list under the page being shown.
   const pageShown = Math.min(currentPage, totalPages);
   const paginatedPOs = filteredPOs.slice((pageShown - 1) * itemsPerPage, pageShown * itemsPerPage);
-  const viewCount = (value) => allPOs.filter((po) => SAVED_VIEWS.find((v) => v.value === value).match(po)).length;
+  const viewCount = (value) => allPOs.filter((po) => (savedViews.find((v) => v.value === value) || savedViews[0]).match(po)).length;
 
   // Status Chip formatting
   const renderStatusChip = (po) => {
@@ -779,8 +789,8 @@ export default function PurchaseOrdersView({
           <PageHeader
             title="Purchase orders"
             icon={ShoppingCart}
-            description={`${allPOs.length} ${allPOs.length === 1 ? 'order' : 'orders'} · ${viewCount('ack')} to acknowledge · ${viewCount('delivery')} in delivery`}
-            primary={<Button onClick={() => router.push('/asn?new=1')}>Create ASN</Button>}
+            description={`${allPOs.length} ${allPOs.length === 1 ? 'order' : 'orders'}${ackOn ? ` · ${viewCount('ack')} to acknowledge` : ''} · ${viewCount('delivery')} in delivery`}
+            primary={asnOn ? <Button onClick={() => router.push('/asn?new=1')}>Create ASN</Button> : undefined}
           >
             <Button variant="secondary" onClick={handleExportList} disabled={!filteredPOs.length}>
               <Download strokeWidth={1.5} /> Export
@@ -837,7 +847,7 @@ export default function PurchaseOrdersView({
                 className="shadow-none!"
                 value={savedView}
                 onChange={(view) => { setSavedView(view); setCurrentPage(1); }}
-                options={SAVED_VIEWS.map((view) => ({
+                options={savedViews.map((view) => ({
                   value: view.value,
                   label: <span className="inline-flex items-center gap-1.5">{view.label} <span className="count-pill">{viewCount(view.value)}</span></span>,
                 }))}
@@ -896,7 +906,7 @@ export default function PurchaseOrdersView({
                   currentId={activePo?.id}
                   rowLabel={(po) => poNumber(po)}
                   // The panel carries the same step for the open order.
-                  inlineActions={activePo ? undefined : (po) => (canShip(po)
+                  inlineActions={activePo ? undefined : (po) => (shipAllowed(po)
                     ? <Button size="sm" variant="secondary" onClick={() => openAsnWizard(po)}>{shipLabel(po)}</Button>
                     : null)}
                   empty={allPOs.length ? (
@@ -909,7 +919,7 @@ export default function PurchaseOrdersView({
                     <EmptyState
                       icon={ShoppingCart}
                       title="No purchase orders yet"
-                      description="They appear here as soon as your buyer issues one to your company. Your first shipment acknowledges it."
+                      description={`They appear here as soon as your buyer issues one to your company.${ackOn ? ' Your first shipment acknowledges it.' : ''}`}
                     />
                   )}
                   footer={filteredPOs.length > 0 && (
@@ -938,7 +948,8 @@ export default function PurchaseOrdersView({
                     sapState={sapStateOf(activePo).label}
                     sapOrder={sapOrder}
                     sapDetailStatus={sapDetailStatus}
-                    canShip={canShip(activePo)}
+                    canShip={shipAllowed(activePo)}
+                    acknowledgesOnShip={ackOn}
                     shipLabel={shipLabel(activePo)}
                     sapDelivery={renderSapDelivery(activePo, { className: 'mt-1' })}
                     onShip={() => openAsnWizard(activePo)}
@@ -1035,7 +1046,7 @@ export default function PurchaseOrdersView({
                     >
                       Read-only — not recorded in this portal yet
                     </span>
-                  ) : canShip(activePo) ? (
+                  ) : shipAllowed(activePo) ? (
                     <Button onClick={() => openAsnWizard(activePo)}>{shipLabel(activePo)}</Button>
                   ) : null}
                 />
@@ -1115,7 +1126,7 @@ export default function PurchaseOrdersView({
                 ? [{ value: 'po_detail', label: 'Order details' }]
                 : [
                   { value: 'po_detail', label: 'Order details' },
-                  { value: 'create_asn', label: 'Send shipment' },
+                  ...(asnOn ? [{ value: 'create_asn', label: 'Send shipment' }] : []),
                   { value: 'grn_status', label: 'Delivery status' },
                   ...(showInvoicePlanTab ? [{ value: 'invoice_plan', label: 'Invoicing plan' }] : []),
                 ]}
@@ -1212,13 +1223,13 @@ export default function PurchaseOrdersView({
               )}
 
               {/* TAB 2: Send shipment */}
-              {activeDetailTab === 'create_asn' && (
+              {activeDetailTab === 'create_asn' && asnOn && (
                 canShip(activePo) ? (
                   <NoticeCard
                     icon={Truck}
-                    title={isToAcknowledge(activePo) ? 'Confirm this order by shipping it' : 'Send the rest of this order'}
+                    title={isToAcknowledge(activePo) ? (ackOn ? 'Confirm this order by shipping it' : 'Ship this order') : 'Send the rest of this order'}
                     text={isToAcknowledge(activePo)
-                      ? 'Your first shipment also acknowledges the order. Its open lines start selected.'
+                      ? (ackOn ? 'Your first shipment also acknowledges the order. Its open lines start selected.' : 'Its open lines start selected.')
                       : 'The lines still open on this order start selected.'}
                     action={<Button onClick={() => openAsnWizard(activePo)}>Create ASN for this order</Button>}
                   />
@@ -1295,7 +1306,7 @@ export default function PurchaseOrdersView({
                           rows={poAsns}
                           getRowId={(asn) => asn.id}
                           rowLabel={(asn) => asn.id}
-                          inlineActions={(asn) => (cancelASN && (asn.status === 'Submitted' || asn.status === 'In Transit') ? (
+                          inlineActions={(asn) => (asnOn && cancelASN && (asn.status === 'Submitted' || asn.status === 'In Transit') ? (
                             <Button size="sm" variant="ghost" onClick={() => setCancellingAsn(asn)}>Cancel</Button>
                           ) : null)}
                         />
