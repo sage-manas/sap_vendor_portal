@@ -139,7 +139,7 @@ export default function WorkspaceShipmentsPage() {
       <Notice tone="error">{monitor.error || all.error}</Notice>
       {!asnOn && (
         <Notice tone="info">
-          Shipment notices are switched off for this workspace (Settings → Features). The shipments below are frozen as they are: nothing can be approved, rejected or retried, and nothing new is sent to SAP.
+          Shipment notices are switched off for this workspace. Your platform operator turns them back on. The shipments below are frozen as they are: nothing can be approved, rejected or retried, and nothing new is sent to SAP.
         </Notice>
       )}
 

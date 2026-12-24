@@ -1,7 +1,8 @@
 const request = require('supertest');
 const buildTestApp = require('./testApp');
-const { prisma } = require('../db/prisma');
-const { registerVendor, createTenantUser, asTenant, setTenantSettings, gstinFor } = require('./helpers');
+const { prisma, rawPrisma } = require('../db/prisma');
+const { registerVendor, createTenantUser, createOperatorSession, asTenant, setTenantSettings, gstinFor } = require('./helpers');
+const { withoutTenantScope } = require('../utils/tenantContext');
 const { settingValue } = require('../config/tenantSettings');
 const { getSapAdapterForClient } = require('../sap');
 const createInboundDelivery = require('../jobs/handlers/createInboundDelivery');
@@ -160,5 +161,38 @@ describe('what a signed-in screen is told', () => {
     const me = await request(app).get('/api/auth/me').set(auth(supplier.token));
 
     expect(me.body.workspace.features).toMatchObject({ asn: false, poAcknowledgement: true });
+  });
+});
+
+// The hold is the platform's to lift (ADR-0052): a workspace admin can neither
+// see the switches on the settings screen nor set them through its API.
+describe('who can switch them', () => {
+  it('is not the workspace: its settings screen does not list them and its save refuses them', async () => {
+    await setup();
+    const admin = await createTenantUser({ role: ROLES.CLIENT_ADMIN, email: 'hold-settings@example.com' });
+
+    const screen = await request(app).get('/api/workspace/settings').set(auth(admin.token));
+    const keys = screen.body.groups.flatMap((group) => group.settings.map((setting) => setting.key));
+    expect(keys).not.toContain('features.asn');
+    expect(keys).not.toContain('features.poAcknowledgement');
+
+    const res = await request(app).patch('/api/workspace/settings').set(auth(admin.token))
+      .send({ settings: { 'features.asn': false, 'features.poAcknowledgement': false } });
+    expect(res.status).toBe(400);
+    expect(Object.keys(res.body.errors)).toEqual(expect.arrayContaining(['features.asn', 'features.poAcknowledgement']));
+  });
+
+  it('is a platform operator, through the tenant configuration, and it is audited', async () => {
+    const { supplier } = await setup();
+    await setTenantSettings({ 'features.asn': false });
+    const { token } = await createOperatorSession();
+
+    const res = await request(app).put('/api/platform/tenants/CLT-0001').set(auth(token)).send({ featureFlags: { asn: true } });
+
+    expect(res.status).toBe(200);
+    expect(res.body.tenant.featureFlags).toMatchObject({ asn: true, poAcknowledgement: true });
+    expect((await ship(supplier.token)).status).toBe(201);
+    const audit = await withoutTenantScope(() => rawPrisma.auditLog.findFirst({ where: { action: 'tenant.updated' }, orderBy: { at: 'desc' } }));
+    expect(JSON.stringify(audit.meta)).toMatch(/featureFlags/);
   });
 });

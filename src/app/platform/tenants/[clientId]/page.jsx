@@ -25,6 +25,24 @@ const LIFECYCLE = {
 const limitValue = (value) => (String(value).trim() === '' ? null : Number(value));
 const showLimit = (value) => (value == null ? 'Unlimited' : value);
 
+// Modules on hold (ADR-0052). Off by default and the platform's alone to
+// switch: the workspace's own settings screen does not offer them. Stored in
+// Client.featureFlags; an absent flag is off.
+const HELD_MODULES = [
+  {
+    flag: 'asn',
+    label: 'Shipment notices (ASN)',
+    on: 'Suppliers can send, change and cancel ASNs; admins approve them; inbound deliveries are created in SAP.',
+    off: 'Existing ASNs are read-only and frozen; nothing new is sent to SAP.',
+  },
+  {
+    flag: 'poAcknowledgement',
+    label: 'PO acknowledgement',
+    on: 'A supplier\'s first shipment acknowledges the order, in the portal and in SAP.',
+    off: 'Orders are not acknowledged; nothing is sent to SAP for them.',
+  },
+];
+
 const CONFIRM = {
   suspend: 'Suspend this workspace? Its users will not be able to sign in.',
   terminate: 'Terminate this workspace? Nobody will be able to sign in. Data is retained and can still be exported.',
@@ -71,6 +89,15 @@ export default function TenantDetailPage({ params }) {
     URL.revokeObjectURL(url);
     return { message: 'Export downloaded. The download is recorded in the audit trail.' };
   });
+
+  const switchModule = (module, turnOn) => {
+    const consequence = turnOn ? module.on : module.off;
+    if (!window.confirm(`Turn ${module.label} ${turnOn ? 'on' : 'off'} for this workspace?\n\n${consequence}`)) return;
+    act(
+      () => platformApi.updateTenant(clientId, { featureFlags: { [module.flag]: turnOn } }),
+      `${module.label} is ${turnOn ? 'on' : 'off'} for this workspace.`,
+    );
+  };
 
   const saveEdit = (event) => {
     event.preventDefault();
@@ -252,6 +279,31 @@ export default function TenantDetailPage({ params }) {
           </dl>
         </section>
       </div>
+
+      <section className="mt-6 border-t border-border pt-5" aria-labelledby="held-modules">
+        <h2 id="held-modules" className="mb-1 text-base font-semibold text-fg">Modules on hold</h2>
+        <p className="mb-3 text-sm text-fg-muted">Off by default. Only the platform switches these; the workspace cannot.</p>
+        <ul className="divide-y divide-border text-sm">
+          {HELD_MODULES.map((module) => {
+            const on = tenant.featureFlags?.[module.flag] === true;
+            return (
+              <li key={module.flag} className="flex flex-wrap items-center justify-between gap-3 py-2.5">
+                <div className="min-w-0">
+                  <span className="font-medium text-fg">{module.label}</span>
+                  <span className={`ml-2 mono text-xs ${on ? 'text-success' : 'text-fg-subtle'}`}>{on ? 'On' : 'Off'}</span>
+                  <p className="text-fg-muted">{on ? module.on : module.off}</p>
+                </div>
+                {can('tenant:manage') && (
+                  <button type="button" className={`btn ${on ? 'btn-r' : 'btn-g'} h-7 text-xs`} disabled={busy}
+                    onClick={() => switchModule(module, !on)}>
+                    {on ? 'Turn off' : 'Turn on'}
+                  </button>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      </section>
 
       <section className="mt-6 border-t border-border pt-5">
         <h2 className="mb-3 text-base font-semibold text-fg">Administrators</h2>

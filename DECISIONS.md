@@ -17,8 +17,12 @@ data.
 **Decision.**
 
 - **Two settings, off by default.** `features.asn` and `features.poAcknowledgement` in
-  `config/tenantSettings.js` (stored in `Client.featureFlags`), each set per workspace
-  under Settings → Features.
+  `config/tenantSettings.js` (stored in `Client.featureFlags`), set per workspace.
+- **The platform's to switch, not the workspace's.** Both are `platformOnly`: the
+  workspace settings screen does not list them and its PATCH refuses them. An operator
+  with `tenant:manage` switches them on the console's tenant page ("Modules on hold"),
+  through `PUT /api/platform/tenants/:clientId` `featureFlags`, which is audited
+  (`tenant.updated`).
 - **Off closes the API, not just the screen** (ADR-0023's `requireFeature`, 404). ASN off:
   create, change, cancel, approve, reject, retry and drafts. Acknowledgement off:
   `PUT /pos/:id/acknowledge`, and a shipment no longer acknowledges its lines, so no
@@ -28,7 +32,7 @@ data.
   instead of calling SAP, and the workspace's Retry sends it once ASN is on again. The
   goods-receipt watch and the SAP sweeps keep running, so PO stages still follow SAP.
 
-**Consequences.** Lifting the hold is turning the switches on; no code or data comes back.
+**Consequences.** Lifting the hold is a platform operator turning the switches on; no code or data comes back.
 While off, an order stays Open until SAP shows a receipt. Test workspaces (`seedClient`,
 e2e setup) switch both on; `tests/asn-po-ack-switched-off.test.js` covers them off.
 
