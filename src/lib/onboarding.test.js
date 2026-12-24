@@ -74,6 +74,14 @@ describe('the supplier onboarding gate', () => {
     expect(shown.map((item) => item.id)).toEqual([ONBOARDING_MODULE]);
   });
 
+  it('drops the ASN tab while the workspace has shipment notices on hold (ADR-0052)', () => {
+    const withAsn = [...MODULES, { id: 'asn' }];
+    const approved = { isSupplier: true, profile: { status: 'Approved' } };
+    expect(modulesFor(withAsn, { ...approved, features: { asn: false } })).toEqual(MODULES);
+    expect(modulesFor(withAsn, { isSupplier: false, profile: {}, features: { asn: false } })).toEqual(MODULES);
+    expect(modulesFor(withAsn, { ...approved, features: { asn: true } })).toEqual(withAsn);
+  });
+
   it('never gates tenant staff, who have no registration to finish', () => {
     const shown = modulesFor(MODULES, { isSupplier: false, profile: { status: 'Draft' } });
     expect(shown).toEqual(MODULES);

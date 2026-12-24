@@ -91,8 +91,10 @@ export const WORKSPACE_NAV = [
 // server-verified JWT (`session.auth.plane` in workspace-session.js), not
 // anything a client could spoof, and nothing renders unless it is exactly
 // `'tenant'` — fail closed rather than trust the permission list alone.
-export const navFor = (permissions = [], plane) =>
-  (plane !== 'tenant' ? [] : WORKSPACE_NAV.filter((item) => permissions.includes(item.permission)));
+// `features` is useWorkspaceFeatures(): with shipment notices on hold
+// (ADR-0052) Shipments leaves the nav, as the supplier's ASN tab does.
+export const navFor = (permissions = [], plane, features) => (plane !== 'tenant' ? [] : WORKSPACE_NAV.filter((item) => (
+  permissions.includes(item.permission) && !(features && !features.asn && item.href === '/workspace/shipments'))));
 
 export const isActive = (item, pathname) =>
   (item.exact ? pathname === item.href : pathname.startsWith(item.href));

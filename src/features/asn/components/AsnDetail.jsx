@@ -80,11 +80,13 @@ export default function AsnDetail({ asn, asnId, cancelShipment, onChange, onPrin
     ['Packages', [asn.packages, asn.grossWeightKg != null && `${asn.grossWeightKg} kg`].filter(Boolean).join(' · ') || '—'],
   ];
 
-  const cancellable = ['Pending Approval', 'Submitted', 'In Transit'].includes(asn.status);
+  // No `cancelShipment` or `onChange`: shipment notices are switched off for
+  // the workspace, and this one is read-only.
+  const cancellable = Boolean(cancelShipment) && ['Pending Approval', 'Submitted', 'In Transit'].includes(asn.status);
   // The slip travels with the goods; a withdrawn shipment has none.
   const printable = !['Cancelled', 'Rejected'].includes(asn.status);
   // ASN design D6: anything not yet received, and a rejected one to resend.
-  const changeable = ['Pending Approval', 'Rejected', 'Submitted', 'In Transit'].includes(asn.status);
+  const changeable = Boolean(onChange) && ['Pending Approval', 'Rejected', 'Submitted', 'In Transit'].includes(asn.status);
 
   // The first step not yet reached is the current one.
   const currentStep = steps.findIndex((step) => !step.done || step.partial);

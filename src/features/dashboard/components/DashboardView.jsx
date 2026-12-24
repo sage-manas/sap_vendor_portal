@@ -22,6 +22,7 @@ import { formatAmount, formatMoney } from '@/lib/money';
 import { poNumber, poNumberOf, rfqNumber, grnNumber } from '@/lib/docNumbers';
 import { isOpenForQuote } from '@/features/rfq/openForQuote';
 import { isToAcknowledge, orderStage, stageText } from '@/features/purchase-order/orderStage';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 
 // Amounts arrive as Decimal strings from the API (utils/money.js on the server).
 const money = (value) => Number(value) || 0;
@@ -165,6 +166,10 @@ export default function DashboardView({ state, setActiveTab }) {
   // and none is shown before the server's counts arrive, since the count is
   // the whole content of the line.
   const alerts = [];
+  // An order is acknowledged by its first shipment (ADR-0051): with either
+  // switched off for the workspace (both on hold) there is nothing to ask for.
+  const features = useWorkspaceFeatures();
+  const ackOn = features.asn && features.poAcknowledgement;
   if (figures?.matchWarnings > 0) {
     alerts.push({
       type: 'warning',
@@ -174,7 +179,7 @@ export default function DashboardView({ state, setActiveTab }) {
       tab: 'invoices',
     });
   }
-  if (figures?.toAcknowledge > 0) {
+  if (ackOn && figures?.toAcknowledge > 0) {
     alerts.push({
       type: 'acknowledge',
       title: `${plural(figures.toAcknowledge, 'purchase order')} awaiting acknowledgement (${listIds(toAcknowledgeRows, poNumber, figures.toAcknowledge)})`,
@@ -256,7 +261,7 @@ export default function DashboardView({ state, setActiveTab }) {
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
-    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={stageText(row)} tone={orderStage(row).tone} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={stageText(row, { acknowledgement: ackOn })} tone={orderStage(row, { acknowledgement: ackOn }).tone} /> },
   ];
 
   const invoiceColumns = [
@@ -361,7 +366,7 @@ export default function DashboardView({ state, setActiveTab }) {
               <TableSkeleton rows={4} cols={2} />
             ) : (
               <div className="flex flex-1 flex-col gap-2">
-                <StatTile className="h-auto! min-h-10 flex-1" label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />
+                {ackOn && <StatTile className="h-auto! min-h-10 flex-1" label="To acknowledge" count={figures.toAcknowledge} tone="accent" onClick={() => setActiveTab('pos')} />}
                 <StatTile className="h-auto! min-h-10 flex-1" label="To invoice" count={figures.toInvoice} tone="accent" onClick={() => setActiveTab('pos')} />
                 <StatTile className="h-auto! min-h-10 flex-1" label="RFQs to quote" count={figures.openRfqs} tone="warn" onClick={() => setActiveTab('rfqs')} />
               </div>
@@ -634,7 +639,7 @@ export default function DashboardView({ state, setActiveTab }) {
         {drawerContent && (
           <div className="space-y-6">
             <DocumentHero
-              status={drawerContent.type === 'PO' ? stageText(drawerContent.data) : drawerContent.data.status}
+              status={drawerContent.type === 'PO' ? stageText(drawerContent.data, { acknowledgement: ackOn }) : drawerContent.data.status}
               statusVariant={drawerContent.type === 'PO' ? poStatusVariant(isToAcknowledge(drawerContent.data) ? 'Open' : drawerContent.data.status) : invoiceStatusVariant(drawerContent.data.status)}
               id={drawerContent.type === 'PO' ? poNumber(drawerContent.data) : (drawerContent.data.invoiceNumber || drawerContent.data.no)}
               age={displayDate(drawerContent.type === 'PO' ? drawerContent.data.createdDate : drawerContent.data.invoiceDate)}

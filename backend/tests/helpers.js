@@ -41,7 +41,12 @@ const seedClient = async ({ clientId = 'CLT-0001', slug = 'legacy', companyName 
   withoutTenantScope(async () => {
     const existing = await rawPrisma.client.findFirst({ where: { clientId } });
     if (existing) return existing;
-    return rawPrisma.client.create({ data: { clientId, slug, companyName, status: 'Active' } });
+    // Shipment notices and PO acknowledgement default to off (on hold — see
+    // config/tenantSettings.js); the suites that exercise them need them on.
+    // tests/asn-po-ack-switched-off.test.js is the suite about them being off.
+    return rawPrisma.client.create({
+      data: { clientId, slug, companyName, status: 'Active', featureFlags: { asn: true, poAcknowledgement: true } },
+    });
   });
 
 // Registration leaves a supplier in Draft, and the transacting modules stay shut
@@ -238,9 +243,11 @@ const profileFormPayload = (profile) =>
 // A tenant's settings, applied through the same validation the settings API
 // uses. For a suite whose subject is not the setting itself — the tenant's
 // configuration is a precondition there, like the tenant existing.
+// Platform-only settings (features.asn, features.poAcknowledgement) included:
+// a precondition is set the way an operator would set it.
 const setTenantSettings = (patch, clientId = 'CLT-0001') => withoutTenantScope(async () => {
   const client = await seedClient({ clientId });
-  applySettings(client, patch);
+  applySettings(client, patch, { platform: true });
   return rawPrisma.client.update({
     where: { pk: client.pk },
     data: { settings: client.settings, featureFlags: client.featureFlags },

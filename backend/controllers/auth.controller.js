@@ -378,7 +378,19 @@ const getMe = asyncHandler(async (req, res) => {
     auth: req.auth,
     // The workspace the caller is in — the same shape the signed-out realm
     // endpoint serves, so a screen reads branding one way whoever is looking.
-    workspace: describeWorkspace(req.client),
+    // Plus the modules a signed-in screen hides when they are off. Not on the
+    // signed-out describeWorkspace: a visitor has no use for them.
+    workspace: (() => {
+      const workspace = describeWorkspace(req.client);
+      return {
+        ...workspace,
+        features: {
+          ...workspace.features,
+          asn: settingValue(req.client, 'features.asn'),
+          poAcknowledgement: settingValue(req.client, 'features.poAcknowledgement'),
+        },
+      };
+    })(),
     ...(req.vendor
       ? { vendor: formatVendorResponse(req.vendor) }
       : { user: formatUserResponse(req.user) })

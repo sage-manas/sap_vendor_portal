@@ -1,4 +1,5 @@
-import { ORDER_STEPS, orderStage, shippedShare } from '../orderStage';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
+import { orderStage, orderSteps, shippedShare } from '../orderStage';
 
 // Where an order is, created → paid, as five segments (../orderStage.js). The
 // shipping segment fills by how much has gone out, so a part shipment looks
@@ -6,7 +7,9 @@ import { ORDER_STEPS, orderStage, shippedShare } from '../orderStage';
 // `labels`: 'current' names the step reached (a list row); 'all' names every
 // step (the order panel).
 export default function OrderProgress({ po, labels = 'current' }) {
-  const stage = orderStage(po);
+  const { acknowledgement } = useWorkspaceFeatures();
+  const ORDER_STEPS = orderSteps({ acknowledgement });
+  const stage = orderStage(po, { acknowledgement });
   const finished = stage.step === ORDER_STEPS.length - 1;
   // A started step is never drawn empty, nor an unfinished one full.
   const width = (i) => {

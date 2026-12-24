@@ -121,6 +121,37 @@ const SETTINGS = [
     hint: 'When off, suppliers can only join by invitation or by being created from the directory.',
     readBy: 'POST /api/auth/register, POST /api/vendors/profile',
   },
+  // Shipment notices and PO acknowledgement are on hold (the manager's
+  // decision, Dec 2026), so both are off unless turned on for a workspace.
+  // `platformOnly`: the hold is ours to lift, not the workspace's — only a
+  // platform operator changes them (PUT /api/platform/tenants/:clientId,
+  // `featureFlags`). The workspace settings screen neither shows nor accepts
+  // them.
+  // Off closes the endpoints that create or change something and stops the
+  // SAP writes; what already exists stays readable, and a shipment SAP has
+  // not been told about yet waits (jobs/handlers/createInboundDelivery.js).
+  {
+    key: 'features.asn',
+    path: 'featureFlags.asn',
+    group: 'features',
+    type: 'boolean',
+    default: false,
+    platformOnly: true,
+    label: 'Shipment notices (ASN)',
+    hint: 'When off, suppliers cannot send, change or cancel an ASN and admins cannot approve or reject one; existing ASNs stay visible, read-only, and nothing new is sent to SAP. Set by the platform operator.',
+    readBy: 'set by PUT /api/platform/tenants/:clientId; read by routes/asn.routes.js, routes/asnDraft.routes.js, routes/po.routes.js (POST /:id/asn, cancel), jobs/handlers/createInboundDelivery.js, GET /api/auth/me',
+  },
+  {
+    key: 'features.poAcknowledgement',
+    path: 'featureFlags.poAcknowledgement',
+    group: 'features',
+    type: 'boolean',
+    default: false,
+    platformOnly: true,
+    label: 'PO acknowledgement',
+    hint: 'When off, suppliers cannot acknowledge an order and a first shipment no longer acknowledges it, in the portal or in SAP. Set by the platform operator.',
+    readBy: 'set by PUT /api/platform/tenants/:clientId; read by PUT /api/pos/:id/acknowledge, controllers/po.controller.js (createAsn, updateAsn), GET /api/auth/me',
+  },
   {
     key: 'shipments.asnApprovalRequired',
     path: 'settings.shipments.asnApprovalRequired',
@@ -525,7 +556,8 @@ const groupProblems = (client, groupKey) => Object.fromEntries(
 const describeSettings = (client) =>
   GROUPS.map((group) => ({
     ...group,
-    settings: SETTINGS.filter((setting) => setting.group === group.key).map((setting) => ({
+    // A platform-only setting is not the workspace's to see or change.
+    settings: SETTINGS.filter((setting) => setting.group === group.key && !setting.platformOnly).map((setting) => ({
       key: setting.key,
       label: setting.label,
       hint: setting.hint,
@@ -544,7 +576,10 @@ const describeSettings = (client) =>
  * Throws on an unknown key or an invalid value — a settings write is small
  * enough to reject whole rather than half-apply.
  */
-const applySettings = (client, patch = {}) => {
+//
+// `platform`: the caller is the platform plane, which alone may change a
+// `platformOnly` setting. The workspace's own PATCH never passes it.
+const applySettings = (client, patch = {}, { platform = false } = {}) => {
   const errors = {};
   const staged = [];
 
@@ -552,6 +587,12 @@ const applySettings = (client, patch = {}) => {
     const setting = BY_KEY.get(key);
     if (!setting) {
       errors[key] = 'is not a setting of this workspace';
+      continue;
+    }
+    // Keyed by the registry's own name, not the request's: the two are equal
+    // here, but only one of them came from the caller.
+    if (setting.platformOnly && !platform) {
+      errors[setting.key] = 'is set by the platform operator, not by the workspace';
       continue;
     }
     const type = TYPES[setting.type];

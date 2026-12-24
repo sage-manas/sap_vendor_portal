@@ -1,4 +1,6 @@
-const { prisma } = require('../../db/prisma');
+const { prisma, rawPrisma } = require('../../db/prisma');
+const { withoutTenantScope } = require('../../utils/tenantContext');
+const { settingValue } = require('../../config/tenantSettings');
 const { PO_INCLUDE, formatPo } = require('../../db/poHelpers');
 const { ASN_STATUS } = require('../../config/statuses');
 const { sapLinesOf, SAP_REFUSED } = require('../../services/asn.service');
@@ -48,6 +50,16 @@ module.exports = async ({ job, adapter }) => {
   // Already has one (a retry after the write landed), or SAP received the
   // goods before this ran — nothing left to announce.
   if (asn.sapInboundDelivery || asn.status !== ASN_STATUS.SUBMITTED) return { done: true };
+
+  // Shipment notices switched off for the workspace (features.asn): SAP is
+  // told nothing new. A throw, not a wait — a wait would run out as "SAP never
+  // answered", which is not what happened. The job ends failed with this
+  // reason, and the workspace's Retry (POST /api/asns/:asnId/retry) sends it
+  // once shipment notices are on again.
+  const client = await withoutTenantScope(() => rawPrisma.client.findFirst({ where: { clientId: job.clientId } }));
+  if (!settingValue(client, 'features.asn')) {
+    throw new Error('Shipment notices are switched off for this workspace, so no inbound delivery was created in SAP. Retry once they are on again.');
+  }
 
   // Every order the shipment's lines belong to: one delivery can carry lines
   // of several (ASN design V2), each line naming its own order.

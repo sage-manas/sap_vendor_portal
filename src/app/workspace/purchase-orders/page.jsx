@@ -4,6 +4,8 @@ import React from 'react';
 import { useRouter } from 'next/navigation';
 import { poService } from '@/features/purchase-order/services/poService';
 import { useWorkspaceSession } from '@/lib/workspace-session';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
+import { statusLabel } from '@/features/purchase-order/orderStage';
 import {
   PageHeader, Notice, Status, Table, Loading, ListFilters, useResource, formatDate,
 } from '@/components/console/primitives';
@@ -42,6 +44,9 @@ const SHOW = [
 export default function WorkspacePurchaseOrdersPage() {
   const router = useRouter();
   const { can } = useWorkspaceSession();
+  // Acknowledgement on hold (ADR-0052): no "Acknowledged" filter or status.
+  const { acknowledgement } = useWorkspaceFeatures();
+  const show = acknowledgement ? SHOW : SHOW.filter((option) => option.value !== 'status:Acknowledged');
   const query = useListQuery({
     pageSize: PAGE_SIZE,
     filterKeys: ['view', 'status', 'from', 'to', 'vendorId'],
@@ -67,7 +72,7 @@ export default function WorkspacePurchaseOrdersPage() {
       </PageHeader>
       <Notice tone="error">{error}</Notice>
 
-      <ListFilters query={query} show={SHOW} dateLabel="Raised" />
+      <ListFilters query={query} show={show} dateLabel="Raised" />
 
       {loading ? (
         <Loading label="Loading purchase orders" />
@@ -95,7 +100,7 @@ export default function WorkspacePurchaseOrdersPage() {
             },
             { key: 'lines', header: 'Lines', align: 'right', render: (row) => (row.items || []).length },
             { key: 'value', header: 'Value', align: 'right', render: (row) => <span className="mono">{formatMoney(orderValue(row), row.currency)}</span> },
-            { key: 'status', header: 'Status', render: (row) => <Status value={row.status} /> },
+            { key: 'status', header: 'Status', render: (row) => <Status value={statusLabel(row.status, { acknowledgement })} /> },
             // A supplier's proposed invoicing-plan change (approved/rejected
             // on the order's own detail page) was previously invisible from
             // here — nothing on this list said one was waiting, so

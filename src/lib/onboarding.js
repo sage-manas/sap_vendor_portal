@@ -40,9 +40,13 @@ export const isRegistrationComplete = (profile) => profile?.status === 'Approved
 // there"). It stays: it is their company profile — bank details, documents,
 // the record their buyer approved — and the redesign gives it a permanent
 // place at the foot of the sidebar (product decision, 2026-10-16).
-export const modulesFor = (modules, { isSupplier, profile }) => {
+//
+// `features` is useWorkspaceFeatures(): with shipment notices on hold
+// (ADR-0052) the ASN tab goes too. What was already sent stays on each order.
+export const modulesFor = (modules, { isSupplier, profile, features }) => {
   if (isSupplier && (isOnboarding(profile) || isAwaitingApproval(profile))) {
     return modules.filter((item) => item.id === ONBOARDING_MODULE);
   }
+  if (features && !features.asn) return modules.filter((item) => item.id !== 'asn');
   return modules;
 };

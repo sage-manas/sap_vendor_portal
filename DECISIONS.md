@@ -5,6 +5,39 @@ Each entry: the call, why, and what it costs.
 
 ---
 
+## ADR-0052 — Shipment notices and PO acknowledgement are on hold, behind per-workspace switches
+
+**Shipments, purchase orders · 2026-12-24 · Accepted**
+
+**Context.** The manager put the ASN module and PO acknowledgement on hold. Both reach
+deep into the order flow (PO stages, goods-receipt matching, `GRN.asnId`), and production
+already holds ASNs, so deleting the code or the tables would break other modules and lose
+data.
+
+**Decision.**
+
+- **Two settings, off by default.** `features.asn` and `features.poAcknowledgement` in
+  `config/tenantSettings.js` (stored in `Client.featureFlags`), set per workspace.
+- **The platform's to switch, not the workspace's.** Both are `platformOnly`: the
+  workspace settings screen does not list them and its PATCH refuses them. An operator
+  with `tenant:manage` switches them on the console's tenant page ("Modules on hold"),
+  through `PUT /api/platform/tenants/:clientId` `featureFlags`, which is audited
+  (`tenant.updated`).
+- **Off closes the API, not just the screen** (ADR-0023's `requireFeature`, 404). ASN off:
+  create, change, cancel, approve, reject, retry and drafts. Acknowledgement off:
+  `PUT /pos/:id/acknowledge`, and a shipment no longer acknowledges its lines, so no
+  `acknowledgement` block goes to SAP.
+- **Frozen, not removed.** Existing ASNs stay readable to the supplier and the workspace;
+  one waiting for approval stays waiting. `createInboundDelivery` fails with its reason
+  instead of calling SAP, and the workspace's Retry sends it once ASN is on again. The
+  goods-receipt watch and the SAP sweeps keep running, so PO stages still follow SAP.
+
+**Consequences.** Lifting the hold is a platform operator turning the switches on; no code or data comes back.
+While off, an order stays Open until SAP shows a receipt. Test workspaces (`seedClient`,
+e2e setup) switch both on; `tests/asn-po-ack-switched-off.test.js` covers them off.
+
+---
+
 ## ADR-0051 — The first shipment acknowledges the order; there is no separate acknowledgement step
 
 **Purchase orders · 2026-12-21 · Accepted**

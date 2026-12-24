@@ -122,7 +122,9 @@ export const SUPPLIER_SESSION = {
     permissions: ['profile:read', 'rfq:read', 'rfq:bid', 'po:read', 'invoice:read', 'payment:read'],
     mustChangePassword: false,
   },
-  workspace: { clientId: 'CLT-0001', companyName: 'Nucleus Manufacturing', branding: {} },
+  // Shipment notices and PO acknowledgement on: most screens are tested in
+  // use. A suite about them switched off overrides `features`.
+  workspace: { clientId: 'CLT-0001', companyName: 'Nucleus Manufacturing', branding: {}, features: { asn: true, poAcknowledgement: true } },
 };
 
 export const TENANT_SESSION = {
@@ -139,7 +141,7 @@ export const TENANT_SESSION = {
     mustChangePassword: false,
   },
   user: { id: 'user-1', name: 'Test Admin', email: 'admin@example.com', role: 'client_admin' },
-  workspace: { clientId: 'CLT-0001', companyName: 'Nucleus Manufacturing', branding: {}, settings: {} },
+  workspace: { clientId: 'CLT-0001', companyName: 'Nucleus Manufacturing', branding: {}, settings: {}, features: { asn: true, poAcknowledgement: true } },
 };
 
 export const OPERATOR_SESSION = {

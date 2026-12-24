@@ -39,11 +39,17 @@ const WIZARD_STEPS = ['Select PO lines', 'Quantities', 'Shipment and documents',
 const ordersOf = (asn, pos) => [...new Set([asn, ...(asn.items || [])].map((ref) => poNumberOf(ref, pos)).filter(Boolean))];
 const totalQty = (asn) => (asn.items || []).reduce((sum, item) => sum + (Number(item.shippedQuantity) || 0), 0);
 
-export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) {
+// `frozen`: shipment notices are switched off for the workspace. The ones
+// sent before stay listed; nothing can be created, and drafts are not asked for
+// (the API has closed them).
+export default function AsnDashboard({ pos, asns, frozen = false, onCreate, onResume, onOpen }) {
   const [tab, setTab] = useState('shipments');
   const [filter, setFilter] = useState('all');
   const [query, setQuery] = useState('');
-  const draftsResource = useResource(() => poService.listAsnDrafts());
+  const draftsResource = useResource(
+    () => (frozen ? Promise.resolve({ drafts: [] }) : poService.listAsnDrafts()),
+    frozen ? 'frozen' : 'open',
+  );
   const drafts = draftsResource.data?.drafts || [];
   const draftsError = draftsResource.error;
   // Read once: the clock is not something a render may depend on.
@@ -114,13 +120,21 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
       <PageHeader
         title="ASN"
         icon={Truck}
-        description="Shipment notices you have sent your buyer, and drafts you have not sent yet."
-        primary={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
+        description={frozen
+          ? 'Shipment notices you have sent your buyer.'
+          : 'Shipment notices you have sent your buyer, and drafts you have not sent yet.'}
+        primary={frozen ? undefined : <Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
       />
+
+      {frozen && (
+        <p role="status" className="mb-4 rounded-tile border border-border bg-surface px-4 py-3 text-sm text-fg-muted">
+          Your buyer has paused shipment notices in this portal. The ones you have sent are shown here; they cannot be created, changed or cancelled for now.
+        </p>
+      )}
 
       <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <StatCard featured icon={Box} label="Open PO lines" value={openLines} note="Ready to ship" />
-        <StatCard icon={FileText} label="Drafts" value={drafts.length} note="Not sent" />
+        {!frozen && <StatCard icon={FileText} label="Drafts" value={drafts.length} note="Not sent" />}
         <StatCard icon={Truck} label="On the way" value={onTheWay} note="Sent, not fully received" />
         <StatCard icon={Download} label="Received" value={receivedLately} note="Last 30 days" />
       </div>
@@ -131,7 +145,7 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
         onValueChange={setTab}
         items={[
           { value: 'shipments', label: `Shipments (${asns.length})` },
-          { value: 'drafts', label: `Drafts (${drafts.length})` },
+          ...(frozen ? [] : [{ value: 'drafts', label: `Drafts (${drafts.length})` }]),
         ]}
       />
 
@@ -173,15 +187,15 @@ export default function AsnDashboard({ pos, asns, onCreate, onResume, onOpen }) 
                   <EmptyState
                     icon={FileText}
                     title="No shipment notices yet"
-                    description="Create one when goods leave for your buyer."
-                    action={<Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
+                    description={frozen ? undefined : 'Create one when goods leave for your buyer.'}
+                    action={frozen ? undefined : <Button onClick={onCreate}><Plus className="mr-1.5 size-4" aria-hidden="true" />Create ASN</Button>}
                   />
                 )}
             />
           </>
         )}
 
-        {tab === 'drafts' && (
+        {tab === 'drafts' && !frozen && (
           <>
             {draftsError && <p className="mb-3 text-sm text-danger">{draftsError}</p>}
             <DataTable

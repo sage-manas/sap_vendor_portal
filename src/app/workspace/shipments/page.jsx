@@ -10,6 +10,7 @@ import { poNumberOf } from '@/lib/docNumbers';
 import KPICard, { KPIStrip } from '@/components/ui/KPICard';
 import { Button } from '@/components/ui/button';
 import { useWorkspaceSession } from '@/lib/workspace-session';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import RejectShipmentDialog from '@/features/asn/components/RejectShipmentDialog';
 
 // The buying organisation's shipments: the ASN monitor (ASN design screen B1)
@@ -65,7 +66,11 @@ function Section({ title, caption, rows, columns, empty }) {
 export default function WorkspaceShipmentsPage() {
   const router = useRouter();
   const { can } = useWorkspaceSession();
-  const canDecide = can('asn:approve');
+  // Shipment notices switched off for the workspace (on hold): every
+  // shipment is frozen where it is, so no one is offered approve, reject or
+  // retry — the API refuses them too.
+  const { asn: asnOn } = useWorkspaceFeatures();
+  const canDecide = asnOn && can('asn:approve');
 
   const [plant, setPlant] = useState('');
   const [date, setDate] = useState('');
@@ -132,6 +137,11 @@ export default function WorkspaceShipmentsPage() {
         caption="What suppliers have dispatched against this workspace's orders, and what each plant should expect"
       />
       <Notice tone="error">{monitor.error || all.error}</Notice>
+      {!asnOn && (
+        <Notice tone="info">
+          Shipment notices are switched off for this workspace. Your platform operator turns them back on. The shipments below are frozen as they are: nothing can be approved, rejected or retried, and nothing new is sent to SAP.
+        </Notice>
+      )}
 
       <div className="mb-4 flex flex-wrap items-end gap-4">
         <Field label="Plant">
