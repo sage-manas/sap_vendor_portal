@@ -112,14 +112,20 @@ const purchaseOrderSummary = async (where) => {
     totalValue += value;
     if (PO_NOT_INVOICED.includes(item.po.status)) notInvoicedValue += value;
 
-    const code = item.materialCode || '—';
+    // A line with no material number is a free-text item in SAP (no MATNR:
+    // typed as a description, usually charged to an asset or cost centre).
+    // Those lines share no material, so they are one group with `code: null`
+    // and no description — naming the group after whichever line came first
+    // would label "Testing Material" as "ASSET TESTING". The screen says what
+    // the group is.
+    const code = item.materialCode || null;
     const material = materials.get(code)
-      || { code, description: item.description || '—', poIds: new Set(), value: 0 };
+      || { code, description: null, poIds: new Set(), value: 0 };
     material.poIds.add(item.po.id);
     material.value += value;
     // The first non-empty description wins, so a line that happens to carry
     // none does not blank out a material's name in the table.
-    if (material.description === '—' && item.description) material.description = item.description;
+    if (code !== null && !material.description && item.description) material.description = item.description;
     materials.set(code, material);
 
     const plant = item.plant || '—';

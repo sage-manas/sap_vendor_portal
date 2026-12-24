@@ -42,6 +42,8 @@ import { poNumberOf } from '@/lib/docNumbers';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 const MSME_PAYMENT_DAYS = 45;
+const NO_MATERIAL_LABEL = 'No material code';
+const NO_MATERIAL_DESCRIPTION = 'Free-text lines — items with no material record in SAP';
 
 // Amounts arrive as Decimal strings from the API.
 const money = (value) => Number(value) || 0;
@@ -130,9 +132,13 @@ export default function ReportsAnalyticsView({ state }) {
   const inv = summary?.invoices;
   const pmt = summary?.payments;
 
+  // `code: null` is the server's group for free-text PO lines — SAP lines
+  // with no material number. They share no material, so the group is named
+  // for what it is rather than shown as a blank "—" bar.
   const spendData = (po?.byMaterial || []).map((row) => ({
     code: row.code,
-    group: row.description,
+    label: row.code ?? NO_MATERIAL_LABEL,
+    group: row.code == null ? NO_MATERIAL_DESCRIPTION : row.description || '—',
     poCount: row.poCount,
     spend: row.value,
   }));
@@ -233,7 +239,7 @@ export default function ReportsAnalyticsView({ state }) {
 
   // --- Tables ----------------------------------------------------------------
   const materialColumns = [
-    { key: 'code', header: 'Material', mono: true, primary: true },
+    { key: 'code', header: 'Material', primary: true, render: (r) => (r.code == null ? <span className="text-fg-muted">{NO_MATERIAL_LABEL}</span> : <span className="mono">{r.code}</span>) },
     { key: 'group', header: 'Description', wrap: true },
     { key: 'poCount', header: 'Orders', align: 'right', mono: true },
     { key: 'spend', header: 'Order value (₹)', align: 'right', render: (r) => <span className="mono">{formatAmount(r.spend)}</span> },
@@ -352,7 +358,7 @@ export default function ReportsAnalyticsView({ state }) {
                   {!po
                     ? <p className="py-2 text-sm text-fg-muted">Loading…</p>
                     : spendData.length
-                    ? <RankedBars ariaLabel="Order value by material" data={spendData.map((r) => ({ label: r.code, title: `${r.code} — ${r.group}`, value: r.spend }))} />
+                    ? <RankedBars ariaLabel="Order value by material" data={spendData.map((r) => ({ label: r.label, title: r.code == null ? r.group : `${r.code} — ${r.group}`, value: r.spend }))} />
                     : <EmptyState compact icon={Box} title="Nothing ordered yet." />}
                 </div>
               </ChartCard>
@@ -374,7 +380,7 @@ export default function ReportsAnalyticsView({ state }) {
                 caption="Order value by material"
                 columns={materialColumns}
                 rows={spendData}
-                getRowId={(r) => r.code}
+                getRowId={(r) => r.code ?? ''}
                 maxHeight="420px"
                 empty={po ? <EmptyState compact icon={Layers} title="No purchase orders yet." /> : 'Loading your orders…'}
                 totals={spendData.length > 1 ? {

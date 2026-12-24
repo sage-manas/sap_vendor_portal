@@ -185,6 +185,26 @@ const expected = () => runWithTenant(CLIENT, async () => {
   };
 });
 
+// Free-text lines: SAP order lines with no material number (no MATNR), typed
+// as a description and charged to an asset or cost centre. The sweep stores
+// them with an empty materialCode; seeding that row is a precondition, not a
+// way round the API.
+const seedFreeTextLines = () => runWithTenant(CLIENT, async () => {
+  for (const [i, description, netValue] of [[0, 'ASSET TESTING', 500], [1, 'Testing Material', 800]]) {
+    await prisma.purchaseOrder.create({
+      data: {
+        id: `PO-SUM-TEXT-${i}`, vendorId: VENDOR, status: 'Open', createdDate: daysAgo(5),
+        items: {
+          create: [{
+            clientId: CLIENT, line: 10, materialCode: '', description,
+            quantity: 1, unitPrice: netValue, netValue,
+          }],
+        },
+      },
+    });
+  }
+});
+
 describe('GET /api/dashboard/summary over more documents than fit in a page', () => {
   let supplier;
   let db;
@@ -257,6 +277,16 @@ describe('GET /api/dashboard/summary over more documents than fit in a page', ()
     // Months with no orders are present as real zeroes, not skipped: the
     // orders span 250 days, so there are more months than orders-per-month.
     expect(body.pos.byMonth.length).toBeGreaterThan(5);
+  });
+
+  it('groups lines with no material code as one unnamed group, not under the first line\'s description', async () => {
+    await seedFreeTextLines();
+    const body = await summary();
+
+    const freeText = body.pos.byMaterial.filter((row) => row.code === null);
+    expect(freeText).toEqual([{ code: null, description: null, poCount: 2, value: 1300 }]);
+    // No group carries the old placeholder as if it were a material code.
+    expect(body.pos.byMaterial.some((row) => row.code === '—')).toBe(false);
   });
 
   it('counts goods receipts awaiting an invoice, and sums receipt quantities', async () => {
@@ -446,6 +476,17 @@ describe('the supplier report exports cover every row', () => {
     const rows = await csv('spend-by-material');
 
     expect(rows).toHaveLength(4 + 1);
+  });
+
+  it('spend-by-material says what the lines with no material code are', async () => {
+    await seedFreeTextLines();
+    const rows = await csv('spend-by-material');
+
+    const freeText = rows.filter((row) => row.includes('No material code'));
+    expect(freeText).toHaveLength(1);
+    expect(freeText[0]).toMatch(/^"?"?,/); // empty Material cell
+    expect(freeText[0]).toContain('1300.00');
+    expect(rows.some((row) => row.includes('ASSET TESTING'))).toBe(false);
   });
 
   it('tds writes one row per settled invoice', async () => {
