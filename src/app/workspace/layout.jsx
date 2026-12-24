@@ -13,6 +13,7 @@ import UserMenu from '@/components/shell/UserMenu';
 import { roleLabel } from '@/components/shell/roleLabel';
 import { WorkspaceSessionProvider, useWorkspaceSession, STAGE } from '@/lib/workspace-session';
 import { navFor, isActive } from '@/lib/workspaceNav';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import { endSession } from '@/lib/session';
 
 // The tenant back office's chrome. It shares the design system and the
@@ -40,7 +41,8 @@ const ICONS = {
 function Chrome({ children }) {
   const pathname = usePathname();
   const { user, workspace, permissions, plane } = useWorkspaceSession();
-  const items = navFor(permissions, plane).map((item) => ({
+  const features = useWorkspaceFeatures();
+  const items = navFor(permissions, plane, features).map((item) => ({
     key: item.href,
     href: item.href,
     label: item.label,

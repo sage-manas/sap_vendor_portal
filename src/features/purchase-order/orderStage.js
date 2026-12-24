@@ -78,6 +78,14 @@ export const orderStage = (po, { acknowledgement = true } = {}) => {
   }
 };
 
+/**
+ * The stored status as the back office names it. While acknowledgement is on
+ * hold no order is called "Acknowledged" — one acknowledged before the hold
+ * still has nothing shipped against it, so it is "Open".
+ */
+export const statusLabel = (status, { acknowledgement = true } = {}) => (
+  !acknowledgement && status === 'Acknowledged' ? 'Open' : status);
+
 /** The stage as one phrase: "Acknowledged · Partially shipped". */
 export const stageText = (po, options) => {
   const { label, detail } = orderStage(po, options);

@@ -5,6 +5,8 @@ import Link from 'next/link';
 import { ArrowLeft } from 'lucide-react';
 import { poService } from '@/features/purchase-order/services/poService';
 import { useWorkspaceSession } from '@/lib/workspace-session';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
+import { statusLabel } from '@/features/purchase-order/orderStage';
 import { PageHeader, Notice, Status, Table, Loading, useResource, formatDate } from '@/components/console/primitives';
 import InvoicePlanPanel from '@/features/purchase-order/components/InvoicePlanPanel';
 import { formatMoney } from '@/lib/money';
@@ -31,6 +33,7 @@ function Section({ title, children }) {
 export default function WorkspacePurchaseOrderPage({ params }) {
   const { id } = use(params);
   const { can } = useWorkspaceSession();
+  const { acknowledgement } = useWorkspaceFeatures();
   const { data: po, error, loading } = useResource(() => poService.getPOById(id), id);
 
   if (loading) return <Loading label="Loading the order" />;
@@ -47,9 +50,9 @@ export default function WorkspacePurchaseOrderPage({ params }) {
           </Link>
         )}
         title={<span className="mono">{po.sapPoNumber || po.id}</span>}
-        caption={`${po.vendorId} · raised ${formatDate(po.createdDate)}${po.acknowledgedAt ? ` · acknowledged ${formatDate(po.acknowledgedAt)}` : ''}`}
+        caption={`${po.vendorId} · raised ${formatDate(po.createdDate)}${acknowledgement && po.acknowledgedAt ? ` · acknowledged ${formatDate(po.acknowledgedAt)}` : ''}`}
       >
-        <Status value={po.status} />
+        <Status value={statusLabel(po.status, { acknowledgement })} />
       </PageHeader>
 
       <Notice tone="error">{error}</Notice>

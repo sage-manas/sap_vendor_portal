@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { apiClient } from '@/lib/api-client';
 import { documentIdOf, openDocument } from '@/lib/open-document';
 import { useWorkspaceSession } from '@/lib/workspace-session';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import { PageHeader, Notice, Status, Table, Loading, useResource, formatDate } from '@/components/console/primitives';
 import DeclineSupplier from '@/features/profile/components/DeclineSupplier';
 import ApproveSupplier from '@/features/profile/components/ApproveSupplier';
@@ -250,6 +251,7 @@ function Verification({ label, verified }) {
 export default function SupplierDetailPage({ params }) {
   const { id } = use(params);
   const { can } = useWorkspaceSession();
+  const { asn: asnOn } = useWorkspaceFeatures();
   const { data, error, loading, reload, setError } = useResource(() => apiClient.get(`/vendors/${id}`), id);
 
   const [done, setDone] = useState('');
@@ -388,7 +390,7 @@ export default function SupplierDetailPage({ params }) {
                 ['RFQs invited to', activity.rfqInvitations],
                 ['Purchase orders', activity.purchaseOrders.total],
                 ['Ordered value', formatMoney(activity.purchaseOrders.value, currency)],
-                ['Shipments notified', activity.shipments],
+                ...(asnOn ? [['Shipments notified', activity.shipments]] : []),
                 ['Goods receipts', activity.goodsReceipts],
                 ['Invoices', activity.invoices.total],
                 // Three different true statements, and they used to be one

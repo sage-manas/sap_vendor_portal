@@ -1,11 +1,13 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest';
 import { screen, within } from '@testing-library/react';
-import { renderWithPortal, SUPPLIER_SESSION, TENANT_SESSION } from '@/test/renderWithPortal';
+import { renderWithPortal, routeParams, SUPPLIER_SESSION, TENANT_SESSION } from '@/test/renderWithPortal';
 import { EMPTY_SUPPLIER_API, EMPTY_WORKSPACE_API } from '@/test/fixtures';
 import { forgetWhoami } from '@/lib/whoami';
 import AsnPage from '@/app/asn/page';
 import WorkspaceShipmentsPage from '@/app/workspace/shipments/page';
 import PurchaseOrdersPage from '@/app/pos/page';
+import WorkspacePurchaseOrdersPage from '@/app/workspace/purchase-orders/page';
+import WorkspacePurchaseOrderPage from '@/app/workspace/purchase-orders/[id]/page';
 
 // Shipment notices and PO acknowledgement switched off for the workspace
 // (both on hold; backend/config/tenantSettings.js). What was sent stays on
@@ -109,5 +111,41 @@ describe('the orders list, with both switched off', () => {
     expect(screen.queryByText('To acknowledge')).not.toBeInTheDocument();
     expect(screen.queryByText(/Acknowledged/)).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Confirm and ship|Send shipment|Create ASN/ })).not.toBeInTheDocument();
+  });
+});
+
+describe('the back office, with both switched off', () => {
+  const acknowledged = { ...po, status: 'Acknowledged', acknowledgedAt: '2026-12-02T00:00:00.000Z' };
+
+  it('lists an order acknowledged before the hold as Open, with no Acknowledged filter', async () => {
+    renderWithPortal(<WorkspacePurchaseOrdersPage />, {
+      plane: 'workspace',
+      route: '/workspace/purchase-orders',
+      session: tenantOff,
+      api: { ...EMPTY_WORKSPACE_API, 'GET /auth/me': tenantOff, 'GET /pos': list('pos', [acknowledged]) },
+    });
+
+    const row = (await screen.findByText('PO-2026-0001', {}, { timeout: 4000 })).closest('tr');
+    expect(within(row).getByText('Open')).toBeInTheDocument();
+    expect(screen.queryByText('Acknowledged')).not.toBeInTheDocument();
+    expect(within(screen.getByRole('combobox', { name: 'Show' })).queryByRole('option', { name: 'Acknowledged' })).not.toBeInTheDocument();
+  });
+
+  it('opens that order without calling it acknowledged', async () => {
+    renderWithPortal(<WorkspacePurchaseOrderPage params={routeParams({ id: 'PO-2026-0001' })} />, {
+      plane: 'workspace',
+      route: '/workspace/purchase-orders/PO-2026-0001',
+      session: tenantOff,
+      api: {
+        ...EMPTY_WORKSPACE_API,
+        'GET /auth/me': tenantOff,
+        'GET /pos/PO-2026-0001': acknowledged,
+        'GET /pos/PO-2026-0001/invoice-plan': { plan: null, lines: [] },
+      },
+    });
+
+    expect(await screen.findByRole('heading', { name: 'PO-2026-0001', level: 1 })).toBeInTheDocument();
+    expect(screen.queryByText(/acknowledged/i)).not.toBeInTheDocument();
+    expect(screen.getByText('Open')).toBeInTheDocument();
   });
 });

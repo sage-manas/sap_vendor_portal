@@ -50,6 +50,17 @@ describe('the workspace nav registry', () => {
     }
   });
 
+  it('drops Shipments for every workspace role while shipment notices are on hold (ADR-0052)', () => {
+    for (const role of [ROLES.CLIENT_ADMIN, ROLES.BUYER, ROLES.FINANCE]) {
+      const off = navFor(permissionsFor(role), planeOf(role), { asn: false }).map((item) => item.href);
+      const on = navFor(permissionsFor(role), planeOf(role), { asn: true }).map((item) => item.href);
+      expect(off).not.toContain('/workspace/shipments');
+      expect(on.filter((href) => href !== '/workspace/shipments')).toEqual(off);
+    }
+    expect(navFor(permissionsFor(ROLES.CLIENT_ADMIN), planeOf(ROLES.CLIENT_ADMIN), { asn: true }).map((item) => item.href))
+      .toContain('/workspace/shipments');
+  });
+
   it('shows a supplier and a platform operator nothing at all, on their real plane', () => {
     expect(navFor(permissionsFor(ROLES.VENDOR), planeOf(ROLES.VENDOR))).toHaveLength(0);
     expect(navFor(permissionsFor(ROLES.SUPER_ADMIN), planeOf(ROLES.SUPER_ADMIN))).toHaveLength(0);
