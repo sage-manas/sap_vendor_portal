@@ -180,6 +180,35 @@ describe('the supplier Reports screen renders the server\'s figures', () => {
   });
 });
 
+// Free-text order lines (no material number in SAP) come back as one group
+// with `code: null`. It used to arrive as a bare "—" bar, the largest on the
+// chart, that read as an unnamed material.
+describe('the Reports material breakdown names the free-text group', () => {
+  const api = {
+    ...EMPTY_SUPPLIER_API,
+    'GET /dashboard/summary': summaryOf({
+      pos: {
+        total: 3,
+        totalValue: 2156000,
+        byMaterial: [
+          { code: null, description: null, poCount: 2, value: 2000000 },
+          { code: 'MAT-001', description: 'Hex bolts M8', poCount: 1, value: 156000 },
+        ],
+      },
+    }),
+  };
+
+  it('labels lines with no material code as such in the chart and the table', async () => {
+    renderWithPortal(<AnalyticsPage />, { plane: 'supplier', route: '/analytics', api });
+    await screen.findByRole('heading', { name: 'Reports', level: 1 });
+
+    // Once on a bar, once in the table.
+    expect((await screen.findAllByText('No material code')).length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText(/Free-text lines/)).toBeInTheDocument();
+    expect(screen.queryByText('—', { selector: '[aria-label="Order value by material"] *' })).not.toBeInTheDocument();
+  });
+});
+
 describe('a figure is not invented while the summary is still in flight', () => {
   it('shows no outstanding total until the server answers', async () => {
     const api = {

@@ -37,6 +37,8 @@ const money2 = (value) => (toNumber(value) || 0).toFixed(2);
 
 const stamp = () => new Date().toISOString().slice(0, 10);
 
+const NO_MATERIAL_DESCRIPTION = 'No material code (free-text lines)';
+
 // @desc    Order value by material, every order — not the visible page
 // @route   GET /api/reports/exports/spend-by-material
 // @access  report:read
@@ -51,14 +53,16 @@ const exportSpendByMaterial = asyncHandler(async (req, res) => {
     },
   });
 
+  // Free-text lines (no material number in SAP) are one group, left with an
+  // empty Material cell and said for what they are — see supplierSummary.
   const materials = new Map();
   for (const item of items) {
-    const code = item.materialCode || '—';
+    const code = item.materialCode || '';
     const row = materials.get(code)
-      || { code, description: item.description || '—', poIds: new Set(), value: 0 };
+      || { code, description: code ? item.description || '—' : NO_MATERIAL_DESCRIPTION, poIds: new Set(), value: 0 };
     row.poIds.add(item.po.id);
     row.value += toNumber(item.netValue) || 0;
-    if (row.description === '—' && item.description) row.description = item.description;
+    if (code && row.description === '—' && item.description) row.description = item.description;
     materials.set(code, row);
   }
 
