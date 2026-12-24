@@ -589,8 +589,10 @@ const applySettings = (client, patch = {}, { platform = false } = {}) => {
       errors[key] = 'is not a setting of this workspace';
       continue;
     }
+    // Keyed by the registry's own name, not the request's: the two are equal
+    // here, but only one of them came from the caller.
     if (setting.platformOnly && !platform) {
-      errors[key] = 'is set by the platform operator, not by the workspace';
+      errors[setting.key] = 'is set by the platform operator, not by the workspace';
       continue;
     }
     const type = TYPES[setting.type];
