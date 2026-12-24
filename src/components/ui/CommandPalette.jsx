@@ -8,6 +8,7 @@ import { usePortal } from '@/lib/portal-context';
 import { useTheme } from '@/lib/theme-context';
 import { useWhoami } from '@/lib/whoami';
 import { modulesFor } from '@/lib/onboarding';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import { poNumber, rfqNumber } from '@/lib/docNumbers';
 import { BACK_OFFICE, OVERVIEW, SUPPLIER_MODULES } from '@/components/portal/supplierModules';
 
@@ -32,6 +33,7 @@ export default function CommandPalette() {
   // that says who that is (ADR-0027) — the old check was an email suffix and a
   // role that no longer exists.
   const { isTenantStaff } = useWhoami();
+  const { asn: asnOn } = useWorkspaceFeatures();
 
   const isOpenRef = useRef(false);
   const open = useCallback(() => {
@@ -49,7 +51,7 @@ export default function CommandPalette() {
   const navItems = useMemo(() => {
     const items = [
       OVERVIEW,
-      ...modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile: state.profile }),
+      ...modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile: state.profile, features: { asn: asnOn } }),
     ];
     if (isTenantStaff) items.push(BACK_OFFICE);
     return items.map((n) => ({
@@ -61,7 +63,7 @@ export default function CommandPalette() {
       search: n.name,
       perform: () => setActiveTab(n.id),
     }));
-  }, [isTenantStaff, setActiveTab, state.profile]);
+  }, [asnOn, isTenantStaff, setActiveTab, state.profile]);
 
   // ── Action entries ─────────────────────────────────────────────────────
   const actionItems = useMemo(() => [

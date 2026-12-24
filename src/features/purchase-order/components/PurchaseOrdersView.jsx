@@ -28,7 +28,9 @@ import { rfqService } from '@/features/rfq/services/rfqService';
 import InvoicePlanPanel from './InvoicePlanPanel';
 import OrderPanel from './OrderPanel';
 import OrderProgress from './OrderProgress';
-import { ORDER_STEPS, canShip, isToAcknowledge, orderStage, shipLabel, stageText } from '@/features/purchase-order/orderStage';
+import {
+  canShip, isToAcknowledge, orderStage, orderSteps, shipLabel as shipLabelFor, stageText as stageTextFor,
+} from '@/features/purchase-order/orderStage';
 import { useSapOrderDetail } from '@/features/purchase-order/hooks/useSapOrderDetail';
 
 import { DATE_WINDOWS, inDateWindow } from '@/lib/dateWindow';
@@ -307,6 +309,10 @@ export default function PurchaseOrdersView({
   const { asn: asnOn, poAcknowledgement: ackSwitch } = useWorkspaceFeatures();
   const ackOn = ackSwitch && asnOn;
   const shipAllowed = (po) => asnOn && canShip(po);
+  // Order status in this workspace's words: no "To acknowledge" while it is on hold.
+  const wording = { acknowledgement: ackOn };
+  const stageText = (po) => stageTextFor(po, wording);
+  const shipLabel = (po) => shipLabelFor(po, wording);
   const savedViews = ackOn ? SAVED_VIEWS : SAVED_VIEWS.filter((view) => view.value !== 'ack');
   const canManagePlans = (permissions || []).includes('po:manage');
   const canProposePlan = (permissions || []).includes('po:invoice-plan:propose');
@@ -409,7 +415,7 @@ export default function PurchaseOrdersView({
 
   // Status Chip formatting
   const renderStatusChip = (po) => {
-    const { label, tone } = orderStage(po);
+    const { label, tone } = orderStage(po, wording);
     return <StatusBadge label={label} tone={tone} className="status-badge-plain w-fit" />;
   };
 
@@ -1070,11 +1076,11 @@ export default function PurchaseOrdersView({
 
             {/* Where the order is: created → paid. The ASN wizard's stepper. */}
             {(() => {
-              const steps = ORDER_STEPS;
+              const steps = orderSteps(wording);
               // Each status names a step already reached, so the current one is
               // finished too — it is only marked as the latest.
               // Shipping is the exception: part of the goods can still be here.
-              const stage = orderStage(activePo);
+              const stage = orderStage(activePo, wording);
               const currentIdx = stage.step;
               const sapLine = renderSapDelivery(activePo);
               return (

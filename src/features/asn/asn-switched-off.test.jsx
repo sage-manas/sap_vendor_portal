@@ -5,6 +5,7 @@ import { EMPTY_SUPPLIER_API, EMPTY_WORKSPACE_API } from '@/test/fixtures';
 import { forgetWhoami } from '@/lib/whoami';
 import AsnPage from '@/app/asn/page';
 import WorkspaceShipmentsPage from '@/app/workspace/shipments/page';
+import PurchaseOrdersPage from '@/app/pos/page';
 
 // Shipment notices and PO acknowledgement switched off for the workspace
 // (both on hold; backend/config/tenantSettings.js). What was sent stays on
@@ -91,5 +92,22 @@ describe('the workspace, with shipment notices switched off', () => {
     expect(within(row).queryByRole('button', { name: 'Approve' })).not.toBeInTheDocument();
     expect(within(row).queryByRole('button', { name: 'Reject' })).not.toBeInTheDocument();
     expect(screen.getByText(/switched off for this workspace/)).toBeInTheDocument();
+  });
+});
+
+describe('the orders list, with both switched off', () => {
+  it('names an unshipped order Open, not To acknowledge, and offers no shipment', async () => {
+    renderWithPortal(<PurchaseOrdersPage />, {
+      plane: 'supplier',
+      route: '/pos',
+      session: supplierOff,
+      api: { ...EMPTY_SUPPLIER_API, 'GET /pos': list('pos', [{ ...po, sapPoNumber: '4500022985' }]) },
+    });
+
+    const row = (await screen.findByText('4500022985', {}, { timeout: 4000 })).closest('tr');
+    expect(within(row).getByText('Open')).toBeInTheDocument();
+    expect(screen.queryByText('To acknowledge')).not.toBeInTheDocument();
+    expect(screen.queryByText(/Acknowledged/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Confirm and ship|Send shipment|Create ASN/ })).not.toBeInTheDocument();
   });
 });

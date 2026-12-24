@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { canShip, isToAcknowledge, orderStage, shippedShare, shipLabel, stageText } from './orderStage';
+import { canShip, isToAcknowledge, orderStage, orderSteps, shippedShare, shipLabel, stageText } from './orderStage';
 import { orderSapDelivery } from '@/features/asn/sapDelivery';
 
 const line = (quantity, openToShipQuantity, overrides = {}) => ({ line: 10, quantity, openToShipQuantity, ...overrides });
@@ -19,6 +19,21 @@ describe('an order\'s stage', () => {
   ])('%o', (order, text, step) => {
     expect(stageText(order)).toBe(text);
     expect(orderStage(order).step).toBe(step);
+  });
+
+  // ADR-0052: no shipment acknowledges anything while acknowledgement is on
+  // hold, so no order is "To acknowledge" or "Acknowledged".
+  it.each([
+    [po('Open'), 'Open', 0],
+    [po('Acknowledged'), 'Open', 0],
+    [po('Dispatched', [line(10, 6)]), 'In delivery · Partially shipped', 1],
+    [po('Dispatched', [line(10, 0)]), 'In delivery · Fully shipped', 1],
+    [po('Delivered', [line(10, 0)]), 'Received', 2],
+  ])('with acknowledgement on hold, %o', (order, text, step) => {
+    expect(stageText(order, { acknowledgement: false })).toBe(text);
+    expect(orderStage(order, { acknowledgement: false }).step).toBe(step);
+    expect(shipLabel(order, { acknowledgement: false })).toBe('Send shipment');
+    expect(orderSteps({ acknowledgement: false }).map((step) => step.label).join(' ')).not.toMatch(/Acknowledged/);
   });
 
   it('measures how much has shipped across the goods lines only', () => {

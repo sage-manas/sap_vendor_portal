@@ -261,7 +261,7 @@ export default function DashboardView({ state, setActiveTab }) {
     { key: 'material', header: 'Material', wrap: true, render: (row) => <span className="text-fg">{row.items?.[0]?.description || '—'}</span> },
     { key: 'date', header: 'Raised', render: (row) => displayDate(row.createdDate) },
     { key: 'value', header: 'Value (₹)', align: 'right', render: (row) => <span className="mono">{formatAmount(poTotal(row))}</span> },
-    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={stageText(row)} tone={orderStage(row).tone} /> },
+    { key: 'status', header: 'Status', className: '[&>*]:relative [&>*]:left-6', render: (row) => <StatusBadge label={stageText(row, { acknowledgement: ackOn })} tone={orderStage(row, { acknowledgement: ackOn }).tone} /> },
   ];
 
   const invoiceColumns = [
@@ -639,7 +639,7 @@ export default function DashboardView({ state, setActiveTab }) {
         {drawerContent && (
           <div className="space-y-6">
             <DocumentHero
-              status={drawerContent.type === 'PO' ? stageText(drawerContent.data) : drawerContent.data.status}
+              status={drawerContent.type === 'PO' ? stageText(drawerContent.data, { acknowledgement: ackOn }) : drawerContent.data.status}
               statusVariant={drawerContent.type === 'PO' ? poStatusVariant(isToAcknowledge(drawerContent.data) ? 'Open' : drawerContent.data.status) : invoiceStatusVariant(drawerContent.data.status)}
               id={drawerContent.type === 'PO' ? poNumber(drawerContent.data) : (drawerContent.data.invoiceNumber || drawerContent.data.no)}
               age={displayDate(drawerContent.type === 'PO' ? drawerContent.data.createdDate : drawerContent.data.invoiceDate)}

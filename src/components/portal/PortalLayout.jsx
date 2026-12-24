@@ -17,6 +17,7 @@ import { useWorkspaceRealm } from '@/lib/workspace-realm';
 import { modulesFor, isOnboarding, isAwaitingApproval } from '@/lib/onboarding';
 import { hasOwnChrome, isAuthPath } from '@/lib/planes';
 import { isToAcknowledge } from '@/features/purchase-order/orderStage';
+import { useWorkspaceFeatures } from '@/lib/workspaceFeatures';
 import { isOpenForQuote } from '@/features/rfq/openForQuote';
 
 const isDevEnv = process.env.NODE_ENV !== 'production';
@@ -25,6 +26,7 @@ export default function PortalLayout({ children }) {
   const pathname = usePathname();
   const { activeTab, setActiveTab, state, handleResetDatabase, logout } = usePortal();
   const { isTenantStaff } = useWhoami();
+  const features = useWorkspaceFeatures();
   const { companyName: buyerName } = useWorkspaceRealm();
 
   const isAuthPage = isAuthPath(pathname);
@@ -71,9 +73,10 @@ export default function PortalLayout({ children }) {
     : awaitingApproval
       ? `Your registration is with ${buyerName || 'your buyer'} for approval. RFQs, purchase orders, invoices and payments open once they approve it.`
       : null;
-  const modules = modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile });
+  const modules = modulesFor(SUPPLIER_MODULES, { isSupplier: !isTenantStaff, profile, features });
 
-  const openOrders = mounted ? (state.pos || []).filter(isToAcknowledge).length : 0;
+  // Orders waiting on acknowledgement: none while acknowledgement is on hold.
+  const openOrders = mounted && features.acknowledgement ? (state.pos || []).filter(isToAcknowledge).length : 0;
   // The RFQ screen's "To quote": biddable (status and deadline) and not yet quoted.
   const openRfqs = mounted ? (state.rfqs || []).filter((r) => isOpenForQuote(r, profile.vendorId)).length : 0;
   const counts = {

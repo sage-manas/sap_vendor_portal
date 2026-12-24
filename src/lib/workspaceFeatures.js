@@ -14,8 +14,14 @@ import { useWhoami } from './whoami';
 export function useWorkspaceFeatures() {
   const { workspace } = useWhoami();
   const features = workspace?.features || {};
+  const asn = features.asn === true;
+  const poAcknowledgement = features.poAcknowledgement === true;
   return {
-    asn: features.asn === true,
-    poAcknowledgement: features.poAcknowledgement === true,
+    asn,
+    poAcknowledgement,
+    // Whether a shipment acknowledges its order (ADR-0051), which takes both:
+    // with shipment notices off nothing can acknowledge an order, so no screen
+    // should ask the supplier to.
+    acknowledgement: asn && poAcknowledgement,
   };
 }
