@@ -36,26 +36,25 @@ const INLINE_LG = 4;
 const INLINE_XL = 6;
 
 const SURFACE = {
-  supplier: { label: 'Vendor Portal', header: '' },
-  workspace: { label: 'Workspace', header: '' },
-  // Operators act across every tenant; an inverted header makes the console
-  // impossible to mistake for a tenant workspace.
-  platform: { label: 'Platform console', header: 'bg-fg text-canvas [&_.identity-caption]:text-canvas/70' },
+  supplier: { label: 'Vendor Portal' },
+  workspace: { label: 'Workspace' },
+  // The console is told apart by its caption and navigation, not by an
+  // inverted header: every surface shows the same logo on the same ground.
+  platform: { label: 'Platform console' },
 };
 
 // Every surface, whichever tenant or role, carries the product's own logo —
-// the full UVIRA lockup — rather than a tenant's logo or initial. The platform
-// console's header is inverted, so it takes the opposite variant.
-function BrandLogo({ surface, className }) {
-  const inverted = surface === 'platform';
+// the full UVIRA lockup — rather than a tenant's logo or initial: the light
+// variant on the light theme, the light-on-dark one on the dark theme.
+function BrandLogo({ className }) {
   const img = (src, visibility) => (
     // eslint-disable-next-line @next/next/no-img-element -- a small static PNG; the optimiser would re-encode its gradient
     <img src={src} alt="" width={1000} height={346} className={`w-auto shrink-0 object-contain ${visibility} ${className}`} />
   );
   return (
     <>
-      {img(inverted ? '/uvira-logo-dark.png' : '/uvira-logo.png', 'dark:hidden')}
-      {img(inverted ? '/uvira-logo.png' : '/uvira-logo-dark.png', 'hidden dark:block')}
+      {img('/uvira-logo.png', 'dark:hidden')}
+      {img('/uvira-logo-dark.png', 'hidden dark:block')}
     </>
   );
 }
@@ -134,17 +133,15 @@ function Identity({ surface, identity }) {
   const s = SURFACE[surface];
   const caption = identity.caption || s.label;
   return (
-    <div className={`flex min-w-0 items-center gap-2.5 rounded-pill py-0.5 pl-1 pr-3 sm:shrink-0 lg:shrink ${s.header}`}>
-      {/* The full lockup with its own tagline, for the light header. The file has
+    <div className="flex min-w-0 items-center gap-2.5 py-0.5 pl-1 pr-3 sm:shrink-0 lg:shrink">
+      {/* The full lockup with its own tagline, for the light theme. The file has
           a white ground, so multiply lets the header colour show through. The
-          dark and platform headers have no light-on-dark version of it, so they
-          keep the separate logo and the drawn tagline below. */}
-      {surface !== 'platform' && (
-        // eslint-disable-next-line @next/next/no-img-element -- a static PNG; the optimiser would re-encode its gradient
-        <img src="/uvira-logo-full.png" alt="" width={2029} height={775} className="h-11 w-auto shrink-0 object-contain dark:hidden" style={{ mixBlendMode: 'multiply' }} />
-      )}
-      <div className={`flex w-max shrink-0 flex-col ${surface !== 'platform' ? 'hidden dark:flex' : ''}`}>
-        <BrandLogo surface={surface} className="h-10 self-start" />
+          dark theme has no light-on-dark version of it, so it takes the
+          separate logo and the drawn tagline below. */}
+      {/* eslint-disable-next-line @next/next/no-img-element -- a static PNG; the optimiser would re-encode its gradient */}
+      <img src="/uvira-logo-full.png" alt="" width={2029} height={775} className="h-11 w-auto shrink-0 object-contain dark:hidden" style={{ mixBlendMode: 'multiply' }} />
+      <div className="hidden w-max shrink-0 flex-col dark:flex">
+        <BrandLogo className="h-10 self-start" />
         {/* Starts under the ".ai" pill (32.8% in) and ends at the logo's right
             edge; justified so the line fills that width exactly. */}
         <p
@@ -211,8 +208,8 @@ function SidebarBody({ surface, identity, nav, footerNav, note, collapsed, onNav
   const s = SURFACE[surface];
   return (
     <>
-      <div className={`flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3 ${s.header}`}>
-        <BrandLogo surface={surface} className="h-7" />
+      <div className="flex h-[52px] shrink-0 items-center gap-2.5 border-b border-border px-3">
+        <BrandLogo className="h-7" />
         {!collapsed && (
           <div className="min-w-0 border-l border-border pl-2.5 leading-tight">
             <p className="text-[13px] font-semibold whitespace-nowrap" title={identity.title}>{identity.title}</p>
@@ -307,8 +304,6 @@ export default function AppShell({ surface, identity, nav, footerNav = [], note,
               collapsed={false}
               onNavigate={() => setSheetOpen(false)}
               headerAction={(
-                // Inherits the header's colour: on the platform console's
-                // inverted header a muted ghost icon would all but disappear.
                 <Button variant="ghost" size="icon" onClick={() => setSheetOpen(false)} aria-label="Close navigation" className="-mr-1 [color:inherit]! opacity-75 hover:opacity-100 hover:bg-transparent!">
                   <X strokeWidth={1.5} />
                 </Button>
