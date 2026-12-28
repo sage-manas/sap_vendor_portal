@@ -378,7 +378,9 @@ export default function PaymentTrackingView({ state }) {
       primary: true,
       render: (row) => (
         <span className="mono text-fg" style={{ fontWeight: 700 }}>
-          {row.miroDoc || '—'}
+          {/* The MIRO document when SAP pairs one; a direct FI posting has
+              none, so its accounting document is the only reference. */}
+          {row.miroDoc || row.accountingDoc || '—'}
           {row.fiscalYear && <span className="font-normal text-fg-subtle"> / {row.fiscalYear}</span>}
         </span>
       ),

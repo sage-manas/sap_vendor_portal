@@ -8,6 +8,7 @@ const { parseSapDate, sapDateToIso } = require('../mappings/dates');
 const { requireProductionCredentials } = require('./requireProductionCredentials');
 const { assertSafeTarget, literalTargetProblem } = require('../networkGuard');
 const { timeoutFor, timeoutConfigFields } = require('../timeouts');
+const { mapWithConcurrency } = require('../../utils/concurrencyPool');
 
 // S/4HANA via the OData APIs (API_BUSINESS_PARTNER, API_PURCHASEORDER_PROCESS_SRV,
 // API_INBOUND_DELIVERY_SRV, API_MATERIAL_DOCUMENT_SRV, API_SUPPLIERINVOICE_PROCESS_SRV, …).
@@ -632,7 +633,12 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     ));
 
     return Promise.all(rows.map(async (row) => ({
-      miroDoc: textOf(row.belnr),
+      // BELNR here is the accounting document (BKPF), not the MIRO document
+      // (RBKP) the portal keys invoices by — see linkLedgerToMiro, which
+      // fills miroDoc in. Never copied across: the two are different number
+      // ranges, and a BELNR read as a MIRO number matches no invoice.
+      miroDoc: null,
+      accountingDoc: textOf(row.belnr),
       fiscalYear: textOf(row.gjahr),
       poNumber: null,
       supplierReference: null,
@@ -663,6 +669,129 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
     });
     cache.set(key, { promise, expiresAt: Date.now() + vendorResponseCacheMs });
     return promise;
+  };
+
+  // zvend_api/vend names each paid invoice by its accounting document (BKPF
+  // BELNR, e.g. 5120250224). The portal knows invoices by their MIRO document
+  // (RBKP BELNR, e.g. 5105609742): that is what sweepInvoices stores as
+  // sapMiroDoc and what zpayment_api/payment is asked by. They are different
+  // number ranges, and the ledger row carries no PO either, so until this
+  // existed sweepPayments could settle nothing from the ledger — confirmed
+  // live 2026-12-25 on vendor 1120250010, whose ~140 MIRO documents include
+  // none equal to its one ledger row's BELNR.
+  //
+  // The only bridge SAP offers today is zpayment_api/payment: asked by MIRO
+  // document it answers SAP_DOC_NO, the accounting document, for open and
+  // cleared invoices alike. A parked invoice, not yet posted, is a 404.
+  //
+  // A posted invoice's accounting document never changes, so each pairing
+  // is learned once and kept for the adapter's life; a 404 is asked again
+  // after UNPOSTED_RECHECK_MS. Gross and TDS are taken from the detail
+  // response too, because the ledger reports gross after withholding with
+  // TDS 0 (live: 800 / 0 where the invoice is 1000 / 200), and a linked row
+  // is what sweepPayments now records. Those amounts are only trusted from a
+  // CLEARED detail whose net agrees with the ledger's own net_paid.
+  //
+  // A row this cannot link (a direct FI posting, blart KR, has no MIRO
+  // document at all) keeps miroDoc null, and sweepPayments leaves it alone.
+  //
+  // Asked of the ABAP team: return the MIRO document, EBELN, WAERS and XBLNR
+  // on the ledger row, and gross before withholding. That retires all this.
+  const UNPOSTED_RECHECK_MS = Number(config.unpostedInvoiceRecheckMs) || 15 * 60_000;
+  const LINK_CONCURRENCY = 4;
+  const AMOUNT_EPSILON = 0.01;
+  const miroLinks = new Map(); // `${bukrs}/${gjahr}/${accounting doc}` -> link
+  const miroAsked = new Map(); // `${miro doc}/${gjahr}` -> { recheckAt } (null: posted, never again)
+  const linkKey = (companyCode, fiscalYear, accountingDoc) => `${companyCode}/${fiscalYear}/${accountingDoc}`;
+
+  // Asks zpayment_api/payment about one MIRO document and records what it
+  // learns. Errors are logged and left unrecorded, so the next read retries.
+  const learnMiroDocument = async (doc) => {
+    const askedKey = `${doc.miroDoc}/${doc.fiscalYear}`;
+    let detail;
+    try {
+      ({ data: detail } = await driver.invoicePaymentDetail({ invoiceDocNo: doc.miroDoc, fiscalYear: doc.fiscalYear }));
+    } catch (error) {
+      logger.warn(`[sap] linking the payment ledger: MIRO ${askedKey} could not be read — ${error.message}`);
+      return;
+    }
+    if (!detail.found || !detail.accountingDocNo) {
+      miroAsked.set(askedKey, { recheckAt: Date.now() + UNPOSTED_RECHECK_MS });
+      return;
+    }
+    miroAsked.set(askedKey, { recheckAt: null });
+
+    const key = linkKey(detail.companyCode || doc.companyCode, doc.fiscalYear, detail.accountingDocNo);
+    const known = miroLinks.get(key);
+    miroLinks.set(key, {
+      miroDoc: String(doc.miroDoc),
+      poNumber: doc.poNumber ?? known?.poNumber ?? null,
+      supplierReference: doc.supplierReference ?? known?.supplierReference ?? null,
+      currency: doc.currency ?? known?.currency ?? null,
+      cleared: detail.status === 'CLEARED'
+        ? { grossAmount: detail.grossAmount, tdsDeducted: detail.tdsDeducted, netDisbursed: detail.netDisbursed }
+        : known?.cleared ?? null,
+    });
+  };
+
+  const linkLedgerToMiro = async ({ vendor, payments }) => {
+    const keyOf = (row) => linkKey(row.companyCode, row.fiscalYear, row.accountingDoc);
+    const unlinked = new Set(payments.filter((row) => row.accountingDoc && !miroLinks.has(keyOf(row))).map(keyOf));
+
+    if (unlinked.size) {
+      let documents = [];
+      try {
+        ({ documents } = (await driver.vendorMiroDisplay({ vendor })).data);
+      } catch (error) {
+        logger.warn(`[sap] linking the payment ledger: MIRO display for vendor ${vendor.sapVendorCode} failed — ${error.message}`);
+      }
+      const periods = new Set([...unlinked].map((key) => key.split('/').slice(0, 2).join('/')));
+      const now = Date.now();
+      const toAsk = documents.filter((doc) => {
+        if (!doc.miroDoc || !periods.has(`${doc.companyCode}/${doc.fiscalYear}`)) return false;
+        const asked = miroAsked.get(`${doc.miroDoc}/${doc.fiscalYear}`);
+        return !asked || (asked.recheckAt !== null && asked.recheckAt <= now);
+      });
+
+      // Every MIRO document has to be asked once before its pairing is known.
+      // Stop as soon as every ledger row has its link; the rest wait for a
+      // read that needs them.
+      await mapWithConcurrency(toAsk, LINK_CONCURRENCY, async (doc) => {
+        if (![...unlinked].some((key) => !miroLinks.has(key))) return;
+        await learnMiroDocument(doc);
+      });
+    }
+
+    // A linked invoice first learned while still OPEN has no cleared amounts
+    // yet: ask again, once, now that the ledger says it has cleared.
+    const stale = [...new Map(payments
+      .map((row) => [keyOf(row), miroLinks.get(keyOf(row))])
+      .filter(([, link]) => link && !link.cleared)).entries()];
+    await mapWithConcurrency(stale, LINK_CONCURRENCY, async ([key, link]) => {
+      await learnMiroDocument({ miroDoc: link.miroDoc, fiscalYear: key.split('/')[1], companyCode: key.split('/')[0] });
+    });
+
+    return payments.map((row) => {
+      const link = row.accountingDoc ? miroLinks.get(keyOf(row)) : null;
+      if (!link) return row;
+
+      const { cleared } = link;
+      const amountsAgree = cleared
+        && Number.isFinite(cleared.grossAmount) && Number.isFinite(cleared.tdsDeducted)
+        && row.netDisbursed !== null && Math.abs(Number(cleared.netDisbursed) - row.netDisbursed) <= AMOUNT_EPSILON;
+      if (cleared && !amountsAgree) {
+        logger.warn(`[sap] payment ledger row ${row.accountingDoc} nets ${row.netDisbursed} but MIRO ${link.miroDoc} nets ${cleared.netDisbursed} — keeping the ledger's amounts`);
+      }
+
+      return {
+        ...row,
+        miroDoc: link.miroDoc,
+        poNumber: row.poNumber ?? link.poNumber,
+        supplierReference: row.supplierReference ?? link.supplierReference,
+        currency: row.currency ?? link.currency,
+        ...(amountsAgree && { grossAmount: cleared.grossAmount, tdsDeducted: cleared.tdsDeducted }),
+      };
+    });
   };
 
   // The actual MIRO-display HTTP call and parsing — extracted so
@@ -1021,6 +1150,10 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
         data: {
           found: true,
           status: row.STATUS,
+          // The accounting document (BKPF) this MIRO document posted — the
+          // number zvend_api/vend lists it under. See linkLedgerToMiro.
+          accountingDocNo: String(row.SAP_DOC_NO || '').trim() || null,
+          companyCode: String(row.COMPANY_CODE || '').trim() || null,
           grossAmount: Number(row.GROSS_AMOUNT),
           tdsDeducted: Number(row.TDS_DEDUCTED),
           netDisbursed: Number(row.NET_DISBURSED),
@@ -1058,7 +1191,7 @@ const createS4ODataDriver = ({ config = {}, secrets = {} } = {}) => {
         const ledgers = await Promise.all(declaredCompanyCodes(config).map((companyCode) => (
           fetchPaymentLedger({ companyCode, vendorCode: vendor.sapVendorCode })
         )));
-        return { data: { payments: ledgers.flat() } };
+        return { data: { payments: await linkLedgerToMiro({ vendor, payments: ledgers.flat() }) } };
       }
 
       const { documents } = (await driver.vendorMiroDisplay({ vendor })).data;
