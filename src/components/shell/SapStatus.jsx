@@ -83,7 +83,7 @@ export default function SapStatus() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className="w-72 rounded-lg border border-border bg-surface p-4 text-[13px] text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Popover.Popup className="w-72 rounded-lg border border-border bg-surface p-4 text-[13px] text-fg shadow-popover outline-none popup-motion">
             <Popover.Title className="flex items-center gap-2 font-medium">
               <span className={`size-2 shrink-0 rounded-full ${state.dot}`} aria-hidden="true" />
               {state.label}

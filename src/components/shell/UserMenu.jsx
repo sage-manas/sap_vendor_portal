@@ -27,7 +27,7 @@ export default function UserMenu({ name, caption, items }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={6} className="z-50">
-          <Menu.Popup className="min-w-56 rounded-lg border border-border bg-surface p-1 text-[13px] shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Menu.Popup className="min-w-56 rounded-lg border border-border bg-surface p-1 text-[13px] shadow-popover outline-none popup-motion">
             <div className="px-2 pb-2 pt-1.5">
               <p className="truncate font-medium text-fg">{name}</p>
               {caption && <p className="truncate text-[12px] text-fg-subtle">{caption}</p>}

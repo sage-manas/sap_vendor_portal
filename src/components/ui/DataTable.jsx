@@ -321,7 +321,7 @@ export function ColumnsMenu({ columns, hidden = [], onHiddenChange }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="end" sideOffset={4} className="z-50">
-          <Menu.Popup className="min-w-48 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Menu.Popup className="min-w-48 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none popup-motion">
             {columns.map((col) => (
               <Menu.CheckboxItem
                 key={col.key}

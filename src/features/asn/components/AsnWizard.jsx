@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertCircle, Box, Check, CheckCircle2, ChevronDown, ChevronLeft, ChevronRight, Factory, FileText, Info, Layers,
   Loader2, Minus, PenLine, Plus, Truck,
@@ -112,6 +112,22 @@ export default function AsnWizard({
   // A changed shipment's documents already on it; kept unless removed.
   const [keptDocs, setKeptDocs] = useState(() => editAsn?.documents || []);
   const [errors, setErrors] = useState({});
+  // Bumped on every blocked Next: the effect below takes the person to what
+  // is missing instead of leaving them to hunt for the red text.
+  const [blocked, setBlocked] = useState(0);
+  const rootRef = useRef(null);
+  useEffect(() => {
+    if (!blocked || !rootRef.current) return;
+    const el = rootRef.current.querySelector('[aria-invalid="true"], [data-step-error]');
+    if (!el) return;
+    const reduce = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    el.scrollIntoView?.({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
+    if (el.matches('input, select, textarea, button')) el.focus({ preventScroll: true });
+    el.classList.remove('attention');
+    void el.offsetWidth; // restart the ring on a second blocked Next
+    el.classList.add('attention');
+    el.addEventListener('animationend', () => el.classList.remove('attention'), { once: true });
+  }, [blocked]);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
   // Read once: the clock is not something a render may depend on.
@@ -289,7 +305,10 @@ export default function AsnWizard({
   const next = () => {
     const found = checkStep(step);
     setErrors(found);
-    if (Object.keys(found).length) return;
+    if (Object.keys(found).length) {
+      setBlocked((n) => n + 1);
+      return;
+    }
     if (step === 1) {
       // Quantities default to what is still open, the usual case.
       setQuantities((prev) => Object.fromEntries(chosen.map(({ key, open }) => [key, prev[key] ?? String(open)])));
@@ -414,7 +433,7 @@ export default function AsnWizard({
     // on a short step instead of straight under the content.
     // Drawn at 90% from sm up, like the other supplier list screens; the
     // height is divided by the same factor so it still fills the window.
-    <div className="flex min-h-[calc(100dvh_/_var(--app-zoom)_-_7.5rem)] flex-col">
+    <div ref={rootRef} className="flex min-h-[calc(100dvh_/_var(--app-zoom)_-_7.5rem)] flex-col">
       <PageHeader
         title={editAsn ? `Change ${editAsn.id}` : 'Create ASN'}
         icon={Truck}
@@ -517,7 +536,7 @@ export default function AsnWizard({
                 empty="No open lines for this plant."
               />
               {errors.lines && (
-                <p className="flex items-center gap-1.5 text-sm text-danger">
+                <p data-step-error className="flex items-center gap-1.5 rounded-md text-sm text-danger">
                   <AlertCircle className="size-4 shrink-0" aria-hidden="true" />{errors.lines}
                 </p>
               )}
