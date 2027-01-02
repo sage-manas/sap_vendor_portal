@@ -170,7 +170,7 @@ export function Tooltip({ content, children, side = 'top' }) {
       <BaseTooltip.Trigger render={children} />
       <BaseTooltip.Portal>
         <BaseTooltip.Positioner side={side} sideOffset={6}>
-          <BaseTooltip.Popup className="z-50 max-w-xs rounded-md bg-fg px-2 py-1 text-xs text-canvas shadow-popover data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <BaseTooltip.Popup className="z-50 max-w-xs rounded-md bg-fg px-2 py-1 text-xs text-canvas shadow-popover popup-motion">
             {content}
           </BaseTooltip.Popup>
         </BaseTooltip.Positioner>
@@ -194,7 +194,7 @@ export function DropdownMenu({ items, trigger, label = 'More actions', align = '
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align={align} sideOffset={4} className="z-50">
-          <Menu.Popup className="min-w-44 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Menu.Popup className="min-w-44 rounded-lg border border-border bg-surface p-1 text-sm shadow-popover outline-none popup-motion">
             {items.map((item, i) => (item === 'separator' ? (
               <div key={`s${i}`} role="separator" className="my-1 h-px bg-border" />
             ) : (

@@ -1141,3 +1141,40 @@ textarea:focus-visible {
   background-color: var(--accent-solid);
   box-shadow: var(--shadow-card);
 }
+
+/* ── Feedback motion ──────────────────────────────────────────────────────
+   Confirmation that lands where the person is looking. */
+
+/* Menus and popovers open from their trigger: a 4% scale anchored where
+   Base UI says the trigger is, on top of the fade they already had. */
+.popup-motion {
+  transform-origin: var(--transform-origin);
+  transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out);
+}
+.popup-motion[data-starting-style], .popup-motion[data-ending-style] { opacity: 0; scale: 0.96; }
+
+/* Toasts: in from above, out to the side, and a hairline showing the time
+   left. The line pauses with the countdown while the toast is hovered. */
+.toast { animation: slideDown var(--duration-base) var(--ease-out) backwards; }
+.toast[data-leaving] { animation: toast-out var(--duration-fast) var(--ease-out) both; pointer-events: none; }
+@keyframes toast-out { to { opacity: 0; translate: 8px 0; } }
+.toast-timer {
+  position: absolute; inset-inline: 0; bottom: 0; height: 2px;
+  background: currentColor; opacity: 0.35; transform-origin: left;
+  animation-name: toast-timer; animation-timing-function: linear; animation-fill-mode: both;
+}
+@keyframes toast-timer { to { scale: 0 1; } }
+
+/* Copy buttons: the icon crossfades to a check for a moment. */
+.copy-icon > * { grid-area: 1 / 1; transition: opacity 150ms var(--ease-out), scale 150ms var(--ease-out); }
+.copy-icon > :last-child, .copy-icon[data-copied] > :first-child { opacity: 0; scale: 0.6; }
+.copy-icon[data-copied] > :last-child { opacity: 1; scale: 1; }
+
+/* A blocked step: one soft ring on the first thing that needs attention. No
+   fill mode, so it settles back to the field's own invalid style. */
+.attention { animation: attention 900ms var(--ease-out); }
+@keyframes attention { from { box-shadow: 0 0 0 5px color-mix(in oklab, var(--danger) 28%, transparent); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .toast-timer { display: none; }
+}

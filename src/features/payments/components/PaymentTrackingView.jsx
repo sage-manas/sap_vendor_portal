@@ -1,7 +1,7 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
-import { Activity, AlertCircle, Bookmark, Building2, Calendar, CheckCircle2, CircleCheck, Coins, Copy, Download, FileText, Info, MinusCircle, Search, Wallet } from 'lucide-react';
+import React, { useState, useEffect, useRef } from 'react';
+import { Activity, AlertCircle, Bookmark, Building2, Calendar, Check, CheckCircle2, CircleCheck, Coins, Copy, Download, FileText, Info, MinusCircle, Search, Wallet } from 'lucide-react';
 import { Popover } from '@base-ui/react/popover';
 import { Button } from '@/components/ui/button';
 import ErrorBoundary from '@/components/ErrorBoundary';
@@ -52,10 +52,47 @@ const sapRowLabel = (row) => [
   row.miroDoc ? `invoice ${row.miroDoc}` : row.accountingDoc ? `document ${row.accountingDoc}` : null,
 ].filter(Boolean).join(', ') || 'payment';
 
+// "Copied" shown on the button that was pressed, for a moment, alongside the
+// toast that says what to do with it: the confirmation lands where the
+// person is looking.
+function useCopied(ms = 1500) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef(null);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const flash = () => {
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), ms);
+  };
+  return [copied, flash];
+}
+
+// The copy icon, crossfading to a check while `copied`.
+function CopyIcon({ copied, className = 'size-4', strokeWidth = 1.75 }) {
+  return (
+    <span className="copy-icon relative inline-grid place-items-center" data-copied={copied ? '' : undefined} aria-hidden="true">
+      <Copy className={className} strokeWidth={strokeWidth} />
+      <Check className={`${className} text-success`} strokeWidth={2.25} />
+    </span>
+  );
+}
+
+// "Copy Form 16A request" on a TDS row; its own component so each row keeps
+// its own "Copied" moment.
+function CopyRequestButton({ onCopy }) {
+  const [copied, flash] = useCopied();
+  return (
+    <Button variant="ghost" size="sm" onClick={async () => { if (await onCopy()) flash(); }} title="Copy a Form 16A request to send to your buyer's finance team">
+      <CopyIcon copied={copied} className="size-4" strokeWidth={1.5} /> Copy Form 16A request
+    </Button>
+  );
+}
+
 // The "i" button on a payment row: the details that are not columns (UTR and
 // payment method, as SAP reported them — "—" rather than a guessed NEFT, issue
 // #351), plus the row's optional actions.
 function PaymentInfo({ label, utr, method, onCopy, onDownload }) {
+  const [copied, flash] = useCopied();
   return (
     <Popover.Root>
       <Popover.Trigger
@@ -66,19 +103,19 @@ function PaymentInfo({ label, utr, method, onCopy, onDownload }) {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className="rounded-lg border border-border bg-surface p-3 text-xs text-fg shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Popover.Popup className="rounded-lg border border-border bg-surface p-3 text-xs text-fg shadow-popover outline-none popup-motion">
             <div className="flex items-center justify-between gap-6">
               <Popover.Title className="text-[13px] font-semibold">Payment details</Popover.Title>
               {onCopy && (
                 <button
                   type="button"
-                  onClick={onCopy}
-                  title="Copy query for your buyer"
+                  onClick={async () => { if (await onCopy()) flash(); }}
+                  title={copied ? 'Copied' : 'Copy query for your buyer'}
                   aria-label="Copy query for your buyer"
                   style={{ color: '#6C2CF2', backgroundColor: '#E3EEFC' }}
                   className="grid size-7 cursor-pointer place-items-center rounded-full"
                 >
-                  <Copy className="size-4" strokeWidth={1.75} aria-hidden="true" />
+                  <CopyIcon copied={copied} />
                 </button>
               )}
             </div>
@@ -339,10 +376,12 @@ export default function PaymentTrackingView({ state }) {
     try {
       await navigator.clipboard.writeText(text);
       portal.addToast('success', `${what} copied. The portal cannot message your buyer — send this to their accounts team.`);
+      return true;
     } catch (err) {
       // Clipboard is unavailable over plain HTTP and in some browsers. Showing
       // the reference is still better than silently doing nothing.
       portal.addToast('info', `${what}: ${text}`);
+      return false;
     }
   };
 
@@ -607,9 +646,7 @@ export default function PaymentTrackingView({ state }) {
                 <EmptyState icon={MinusCircle} title="No TDS deducted yet" description="Tax withheld appears here once a payment with a TDS deduction is recorded against your account." />
               )}
               inlineActions={(row) => (
-                <Button variant="ghost" size="sm" onClick={() => handleRequestForm16A(row)} title="Copy a Form 16A request to send to your buyer's finance team">
-                  <Copy strokeWidth={1.5} /> Copy Form 16A request
-                </Button>
+                <CopyRequestButton onCopy={() => handleRequestForm16A(row)} />
               )}
             />
             <p className="mt-3 max-w-[72ch] text-xs text-fg-subtle">

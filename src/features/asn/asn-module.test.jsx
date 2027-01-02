@@ -143,6 +143,10 @@ describe('creating an ASN', () => {
     expect(await screen.findByText(/Required: the invoice is worth more than ₹50,000/)).toBeInTheDocument();
     expect(screen.getByText('Attach the invoice copy')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Submit ASN' })).not.toBeInTheDocument();
+    // "Says where" by taking the person there: focus lands on the first field
+    // to fix, marked for a moment so the eye finds it too.
+    await waitFor(() => expect(document.activeElement).toHaveAttribute('aria-invalid', 'true'));
+    expect(document.activeElement).toHaveClass('attention');
   });
 
   it('refuses more than is open on a line', async () => {

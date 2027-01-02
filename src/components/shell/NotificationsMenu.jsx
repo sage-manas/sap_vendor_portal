@@ -32,7 +32,7 @@ export default function NotificationsMenu() {
       </Popover.Trigger>
       <Popover.Portal>
         <Popover.Positioner align="end" sideOffset={6} className="z-50">
-          <Popover.Popup className="w-80 overflow-hidden rounded-lg border border-border bg-surface text-[13px] shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Popover.Popup className="w-80 overflow-hidden rounded-lg border border-border bg-surface text-[13px] shadow-popover outline-none popup-motion">
             <div className="flex items-center justify-between border-b border-border px-3 py-2">
               <Popover.Title className="font-medium text-fg">Notifications</Popover.Title>
               {notifications.length > 0 && (

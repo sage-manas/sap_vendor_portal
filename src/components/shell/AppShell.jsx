@@ -102,7 +102,7 @@ function MoreMenu({ items }) {
       </Menu.Trigger>
       <Menu.Portal>
         <Menu.Positioner align="center" sideOffset={8} className="z-50">
-          <Menu.Popup className="min-w-52 rounded-xl border border-border bg-surface p-1.5 text-[13px] shadow-popover outline-none data-[starting-style]:opacity-0 data-[ending-style]:opacity-0 transition-opacity duration-150">
+          <Menu.Popup className="min-w-52 rounded-xl border border-border bg-surface p-1.5 text-[13px] shadow-popover outline-none popup-motion">
             {items.map(({ item, inlineXl, separatorBefore }) => {
               const Icon = item.icon;
               return (
