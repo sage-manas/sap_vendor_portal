@@ -36,6 +36,22 @@ const formatDate = (dateStr) => {
 
 const sum = (rows, pick) => rows.reduce((total, row) => total + (Number(pick(row)) || 0), 0);
 
+// A row of the SAP ledger is the document it settled: the MIRO invoice, or
+// the accounting document of a direct FI posting that has none. Not the
+// clearing document — one payment run clears many invoices, and every row it
+// clears carries the same one (seven rows of 5300000019 on 25 Dec 2026).
+const sapRowDoc = (row) => row.miroDoc || row.accountingDoc || null;
+const sapRowId = (row, i) => {
+  const doc = sapRowDoc(row);
+  // The clearing document as well: one invoice paid in two runs is two rows.
+  return doc ? [row.companyCode, row.fiscalYear, doc, row.clearingDocument].join('/') : `row-${i}`;
+};
+// "5300000019, invoice 5105609853": the payment, then what it paid.
+const sapRowLabel = (row) => [
+  row.clearingDocument,
+  row.miroDoc ? `invoice ${row.miroDoc}` : row.accountingDoc ? `document ${row.accountingDoc}` : null,
+].filter(Boolean).join(', ') || 'payment';
+
 // The "i" button on a payment row: the details that are not columns (UTR and
 // payment method, as SAP reported them — "—" rather than a guessed NEFT, issue
 // #351), plus the row's optional actions.
@@ -529,12 +545,12 @@ export default function PaymentTrackingView({ state }) {
                 columns={sapColumns}
                 rows={sapPayments || []}
                 loading={sapStatus === 'loading'}
-                getRowId={(row, i) => row.clearingDocument || row.miroDoc || i}
-                rowLabel={(row) => row.clearingDocument || row.miroDoc || 'payment'}
+                getRowId={sapRowId}
+                rowLabel={sapRowLabel}
                 maxHeight="420px"
                 rowInfo={(row) => (
                   <PaymentInfo
-                    label={row.clearingDocument || row.miroDoc || 'payment'}
+                    label={sapRowLabel(row)}
                     utr={row.utrReference}
                     method={row.paymentMethod}
                   />
